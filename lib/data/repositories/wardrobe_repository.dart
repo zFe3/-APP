@@ -33,6 +33,7 @@ class WardrobeRepository {
           warmth: item.warmth,
           windBlock: Value(item.windBlock),
           waterproof: Value(item.waterproof),
+          formality: Value(item.formality),
           activityTags: Value(jsonEncode(item.activityTags)),
           createdAt: now,
           updatedAt: now,
@@ -48,10 +49,45 @@ class WardrobeRepository {
           breathability: Value(item.breathability),
           waterproof: Value(item.waterproof),
           soleGrip: Value(item.soleGrip),
+          formality: Value(item.formality),
           activityTags: Value(jsonEncode(item.activityTags)),
           createdAt: now,
           updatedAt: now,
         ));
+  }
+
+  /// 用户自己录入/编辑的那一件。id 由数据库持有，领域对象里的 id 不参与写入。
+  Future<void> updateClothing(int id, ClothingItem item) {
+    return (db.update(db.clothings)..where((t) => t.id.equals(id))).write(
+      ClothingsCompanion(
+        name: Value(item.name),
+        layerRole: Value(item.role),
+        sleeve: Value(item.sleeve),
+        warmth: Value(item.warmth),
+        rValue: Value(item.rOverride),
+        windBlock: Value(item.windBlock),
+        waterproof: Value(item.waterproof),
+        formality: Value(item.formality),
+        activityTags: Value(jsonEncode(item.activityTags)),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  Future<void> updateShoe(int id, ShoeItem item) {
+    return (db.update(db.shoes)..where((t) => t.id.equals(id))).write(
+      ShoesCompanion(
+        name: Value(item.name),
+        category: Value(item.category),
+        warmth: Value(item.warmth),
+        breathability: Value(item.breathability),
+        waterproof: Value(item.waterproof),
+        soleGrip: Value(item.soleGrip),
+        formality: Value(item.formality),
+        activityTags: Value(jsonEncode(item.activityTags)),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
   }
 
   /// 软删除：历史推荐里引用了这件衣服，硬删会把快照变成孤儿

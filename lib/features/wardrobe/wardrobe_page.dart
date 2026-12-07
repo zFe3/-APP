@@ -6,9 +6,9 @@ import '../../core/constants/enums.dart';
 import '../../data/db/app_database.dart';
 import '../../domain/demo_wardrobe.dart';
 import '../../domain/models.dart';
+import 'item_form.dart';
 
-/// 衣柜页：目前支持"从常用清单批量添加"和"归档"。
-/// 自定义录入（改保暖值、加图片）留到下一轮。
+/// 衣柜页：自己录入 / 从常用清单批量添加 / 编辑 / 归档。
 class WardrobePage extends ConsumerWidget {
   const WardrobePage({super.key});
 
@@ -30,7 +30,12 @@ class WardrobePage extends ConsumerWidget {
         data: (items) {
           final shoeList = shoes.value ?? const <Shoe>[];
           if (items.isEmpty && shoeList.isEmpty) {
-            return _EmptyState(onAdd: () => _openAdd(context, ref));
+            return _EmptyState(
+              onCustom: () => Navigator.of(context).push<bool>(
+                MaterialPageRoute(builder: (_) => const ClothingFormPage()),
+              ),
+              onPreset: () => _openPreset(context, ref),
+            );
           }
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
@@ -46,6 +51,7 @@ class WardrobePage extends ConsumerWidget {
                     title: Text(s.name),
                     subtitle: Text('保暖 ${s.warmth} · 透气 ${s.breathability}'
                         '${s.waterproof ? " · 防水" : ""}'),
+                    onTap: () => _openEditShoe(context, s),
                     trailing: IconButton(
                       tooltip: '移除',
                       icon: const Icon(Icons.remove_circle_outline),
@@ -80,6 +86,7 @@ class WardrobePage extends ConsumerWidget {
       LayerRole.shell,
       LayerRole.outerLight,
       LayerRole.bottom,
+      LayerRole.bottomInner,
       LayerRole.accessory,
     ];
     final widgets = <Widget>[];
@@ -102,6 +109,7 @@ class WardrobePage extends ConsumerWidget {
             if (c.windBlock >= 0.6) '防风',
             if (c.waterproof) '防水',
           ].join(' · ')),
+          onTap: () => _openEdit(context, c),
           trailing: IconButton(
             tooltip: '移除',
             icon: const Icon(Icons.remove_circle_outline),
@@ -117,6 +125,52 @@ class WardrobePage extends ConsumerWidget {
   }
 
   Future<void> _openAdd(BuildContext context, WidgetRef ref) async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.checkroom),
+              title: const Text('自己录入一件衣物'),
+              subtitle: const Text('填名称、类别、厚度，之后可随时修改'),
+              onTap: () => Navigator.of(ctx).pop('clothing'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.do_not_step_outlined),
+              title: const Text('自己录入一双鞋'),
+              subtitle: const Text('鞋型、保暖、透气、防滑'),
+              onTap: () => Navigator.of(ctx).pop('shoe'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.playlist_add),
+              title: const Text('从常用清单添加'),
+              subtitle: const Text('从示例里勾选你已经有的'),
+              onTap: () => Navigator.of(ctx).pop('preset'),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (!context.mounted || choice == null) return;
+    switch (choice) {
+      case 'clothing':
+        await Navigator.of(context).push<bool>(MaterialPageRoute(
+          builder: (_) => const ClothingFormPage(),
+        ));
+      case 'shoe':
+        await Navigator.of(context).push<bool>(MaterialPageRoute(
+          builder: (_) => const ShoeFormPage(),
+        ));
+      case 'preset':
+        await _openPreset(context, ref);
+    }
+  }
+
+  Future<void> _openPreset(BuildContext context, WidgetRef ref) async {
     final picked = await showModalBottomSheet<_Picked>(
       context: context,
       isScrollControlled: true,
@@ -134,6 +188,18 @@ class WardrobePage extends ConsumerWidget {
     ref.invalidate(wardrobeRowsProvider);
     ref.invalidate(shoeRowsProvider);
     ref.invalidate(outfitProvider);
+  }
+
+  Future<void> _openEdit(BuildContext context, Clothing row) async {
+    await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => ClothingFormPage(existing: row),
+    ));
+  }
+
+  Future<void> _openEditShoe(BuildContext context, Shoe row) async {
+    await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => ShoeFormPage(existing: row),
+    ));
   }
 }
 
@@ -158,9 +224,10 @@ IconData _roleIcon(LayerRole role) => switch (role) {
     };
 
 class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.onAdd});
+  const _EmptyState({required this.onCustom, required this.onPreset});
 
-  final VoidCallback onAdd;
+  final VoidCallback onCustom;
+  final VoidCallback onPreset;
 
   @override
   Widget build(BuildContext context) {
@@ -183,9 +250,15 @@ class _EmptyState extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             FilledButton.icon(
-              onPressed: onAdd,
+              onPressed: onCustom,
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('录入我自己的衣服'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: onPreset,
               icon: const Icon(Icons.playlist_add),
-              label: const Text('从常用清单添加'),
+              label: const Text('从常用清单挑几件'),
             ),
           ],
         ),

@@ -76,6 +76,40 @@ void main() {
       await repo.archiveClothing(id);
       expect(await repo.rows(), isEmpty);
     });
+
+    test('编辑后属性全部持久化，且不会多出一行', () async {
+      final id = await repo.addClothing(const ClothingItem(
+        id: 'z',
+        name: '灰卫衣',
+        role: LayerRole.base,
+        warmth: 6,
+      ));
+
+      await repo.updateClothing(
+        id,
+        const ClothingItem(
+          id: 'z',
+          name: '深灰抓绒',
+          role: LayerRole.outerLight,
+          warmth: 8,
+          windBlock: 0.35,
+          waterproof: true,
+          activityTags: ['daily', 'rain'],
+          formality: 3,
+        ),
+      );
+
+      final rows = await repo.rows();
+      expect(rows, hasLength(1));
+      final item = clothingToDomain(rows.single);
+      expect(item.name, '深灰抓绒');
+      expect(item.role, LayerRole.outerLight);
+      expect(item.warmth, 8);
+      expect(item.windBlock, 0.35);
+      expect(item.waterproof, isTrue);
+      expect(item.activityTags, containsAll(['daily', 'rain']));
+      expect(item.formality, 3);
+    });
   });
 
   group('鞋柜', () {
@@ -99,6 +133,29 @@ void main() {
       expect(await repo.shoeRows(), hasLength(1));
       await repo.archiveShoe(id);
       expect(await repo.shoeRows(), isEmpty);
+    });
+
+    test('鞋的编辑同样落库', () async {
+      final id = await repo.addShoe(const ShoeItem(id: 'q', name: '旧鞋'));
+      await repo.updateShoe(
+        id,
+        const ShoeItem(
+          id: 'q',
+          name: '黑雨靴',
+          category: ShoeCategory.rainBoot,
+          warmth: 6,
+          breathability: 1,
+          waterproof: true,
+          soleGrip: 5,
+          activityTags: ['daily', 'rain'],
+        ),
+      );
+      final shoe = shoeToDomain((await repo.shoeRows()).single);
+      expect(shoe.name, '黑雨靴');
+      expect(shoe.category, ShoeCategory.rainBoot);
+      expect(shoe.waterproof, isTrue);
+      expect(shoe.soleGrip, 5);
+      expect(shoe.activityTags, contains('rain'));
     });
   });
 }
