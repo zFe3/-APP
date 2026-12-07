@@ -27,8 +27,18 @@ class WeatherContext {
   factory WeatherContext.of(WeatherInput w) => WeatherContext(
         tempC: w.effectiveFeels,
         windScale: w.effectiveWind,
-        precipProb: w.precipProb,
+        precipProb: _asFraction(w.precipProb),
       );
+
+  /// 兜底：万一把百分数直接塞进来，也能按 0–1 理解。
+  ///
+  /// 上游 `HourlyPoint.precipProbPct` / `WeatherDigest.precipProb` 都是
+  /// 0–100 的百分数。单位混用不会报错，只会让"天天都在下雨"——
+  /// 这个坑真踩过：`smoothstep(10, 0.40, 0.90)` 直接饱和成 1。
+  static double _asFraction(double v) {
+    final f = v > 1.0 ? v / 100.0 : v;
+    return f.clamp(0.0, 1.0).toDouble();
+  }
 
   /// 已含风寒的体感温度（微风/强风的体感差由天气源给出，这里不重复折算）
   final double tempC;

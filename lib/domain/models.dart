@@ -69,6 +69,13 @@ class WeatherInput {
 
   final double feelsC;
   final int windScale;
+
+  /// 降水概率，**0–1 之间**的概率值（不是百分数）。
+  ///
+  /// 上游 `HourlyPoint.precipProbPct` 与 `WeatherDigest.precipProb` 都是
+  /// 0–100 的百分数，进这里之前必须除以 100；否则 `wetness` 的
+  /// smoothstep(0.40, 0.90) 会被任何一场「10% 降水」直接顶到饱和，
+  /// 变成天天都要挡雨。
   final double precipProb;
   final Activity activity;
 

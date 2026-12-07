@@ -2,7 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:student_overview/core/constants/enums.dart';
 import 'package:student_overview/data/datasources/weather/hourly_point.dart';
 import 'package:student_overview/domain/demo_wardrobe.dart';
+import 'package:student_overview/domain/models.dart';
 import 'package:student_overview/domain/outfit_service.dart';
+import 'package:student_overview/domain/weather_context.dart';
 import 'package:student_overview/domain/weather_digest.dart';
 
 HourlyPoint _h(int hour, {int wind = 4, double pop = 20, double temp = -5}) =>
@@ -110,6 +112,40 @@ void main() {
       )!;
 
       expect(rec.gaps.join(), contains('防水'));
+    });
+  });
+
+  group('降水单位（百分数 vs 0–1 概率）', () {
+    // 回归：WeatherDigest.precipProb 是百分数，WeatherContext 要的是 0–1。
+    // 直接把 20 塞进 smoothstep(0.40, 0.90) 会饱和成 1，于是「20% 降水」
+    // 和「100% 降水」等价——天天都要挡雨，墨水、雨靴全年无休。
+    test('20% 降水不会被当成大雨：不需要挡雨装备', () {
+      final rec = service.recommend(
+        digest: _digest(feels: 15, pop: 20, wind: 2),
+        wardrobe: demoWardrobe,
+        shoes: demoShoes,
+      )!;
+
+      expect(rec.rainNeedsGear, isFalse);
+      expect(rec.shoes.shoe!.name, isNot('防水短靴'));
+      expect(rec.solution.outer?.waterproof ?? false, isFalse);
+    });
+
+    test('文案里的降水是 20%，不是 2000%', () {
+      final rec = service.recommend(
+        digest: _digest(feels: 15, pop: 20, wind: 2),
+        wardrobe: demoWardrobe,
+        shoes: demoShoes,
+      )!;
+      expect(rec.digest.precipProb, 20);
+      expect(rec.solution.reasons.join(), isNot(contains('2000%')));
+    });
+
+    test('WeatherContext 会把百分数归一成概率', () {
+      expect(WeatherContext.of(const WeatherInput(feelsC: 10, precipProb: 20)).precipProb,
+          closeTo(0.2, 1e-9));
+      expect(WeatherContext.of(const WeatherInput(feelsC: 10, precipProb: 0.2)).precipProb,
+          closeTo(0.2, 1e-9));
     });
   });
 

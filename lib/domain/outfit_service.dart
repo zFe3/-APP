@@ -85,7 +85,8 @@ class OutfitService {
     final weather = WeatherInput(
       feelsC: digest.commuteFeels,
       windScale: digest.windScale,
-      precipProb: digest.precipProb,
+      // digest 用的是百分数（0–100），WeatherInput 要 0–1 的概率
+      precipProb: digest.precipProb / 100,
       activity: activity,
       peVenue: peVenue,
       zoneFeelsDelta: zoneFeelsDelta,
@@ -126,7 +127,7 @@ class OutfitService {
     WeatherInput at(double feels) => WeatherInput(
           feelsC: feels,
           windScale: digest.windScale,
-          precipProb: digest.precipProb,
+          precipProb: digest.precipProb / 100,
           activity: activity,
         );
 

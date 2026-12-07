@@ -36,7 +36,8 @@ class WeatherDigest {
   /// 白天窗口内最大风级（不是首小时）
   final int windScale;
 
-  /// 白天窗口内最大降水概率（漏报代价高于多带伞）
+  /// 白天窗口内最大降水概率，**0–100 的百分数**（与 `HourlyPoint.precipProbPct`
+  /// 同一口径）。进 `WeatherInput` 前要除以 100。
   final double precipProb;
 
   final double? tempLow;
