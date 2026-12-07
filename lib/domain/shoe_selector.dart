@@ -114,7 +114,9 @@ class ShoeSelector {
       var score = 100.0;
       score -= 12 * ((s.warmth - targetFoot).abs() / 9);
       if (pe && s.activityTags.contains('sports')) score += 10;
-      if (raining && s.waterproof) score += 6;
+      // 只在「带伞即可」的雨天给一点点倾斜：真需要防水时上面已经硬过滤了。
+      // 给 6 分会让 15℃ 的毛毛雨也把帆布鞋换成冬靴，和"带伞即可"自相矛盾。
+      if (raining && s.waterproof) score += 2;
       if (freezing) score += 3 * (s.soleGrip / 5);
       if (weather.activity == Activity.exam && s.formality >= 3) score += 6;
       if (weather.activity == Activity.lesson && s.formality == 1) score += 1;

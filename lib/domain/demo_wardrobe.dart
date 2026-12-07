@@ -12,6 +12,10 @@ const demoWardrobe = <ClothingItem>[
       role: LayerRole.base,
       warmth: 2,
       sleeve: Sleeve.short),
+  // 15–19℃ 这一段原来只有「短袖」和「保暖秋衣」两个选择，算法只能在
+  // 两者里挑一个，于是 16℃ 会推荐秋衣单穿——像把秋衣当 T 恤穿。
+  // 缺的其实是中间那档：薄长袖。
+  ClothingItem(id: 'top-longtee', name: '薄长袖', role: LayerRole.base, warmth: 4),
   ClothingItem(id: 'top-thermal', name: '保暖秋衣', role: LayerRole.base, warmth: 5),
   ClothingItem(id: 'top-hoodie', name: '卫衣', role: LayerRole.base, warmth: 6),
   ClothingItem(

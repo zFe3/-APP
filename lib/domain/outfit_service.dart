@@ -39,8 +39,18 @@ class OutfitRecommendation {
     final b = zones.binding;
     if (b.shortfall >= 0.04) return '${b.kindLabel}偏薄，建议加一件';
     if (b.shortfall > 0.005) return '${b.kindLabel}略薄';
-    if (b.excess >= 0.06) return '${b.kindLabel}偏厚，可以减一件';
-    if (b.excess > 0.005) return '${b.kindLabel}略厚';
+    // 「厚」只报那些**脱一件真能解决**的部位。胳膊和身体共用同一件衣服的袖子，
+    // 10℃ 的长袖+外套叠起来必然超出小臂需求，但脱掉外套会冻到躯干——
+    // 说「胳膊偏厚，可以减一件」是把模型的副作用当成建议讲给用户。
+    final fixable = zones.zones
+        .where((z) => z.excess > 0.005)
+        .where((z) => z.zone == BodyZone.torso || z.zone == BodyZone.legs);
+    if (fixable.isEmpty) return '刚刚好';
+    final t = fixable.reduce((a, b) => a.excess >= b.excess ? a : b);
+    if (t.excess >= 0.06) return '${t.kindLabel}偏厚，可以减一件';
+    // 舒适带有 0.12 的地板，薄裤子在 20℃ 以上会一直"超"出 0.006 —— 这种量级
+    // 不该变成一句提示，否则晴天永远挂着"下身略厚"。
+    if (t.excess >= 0.02) return '${t.kindLabel}略厚';
     return '刚刚好';
   }
 

@@ -275,7 +275,9 @@ class OutfitEngine {
     for (final g in [base, outer, shell]) {
       if (g != null) windBlock += g.windBlock;
     }
-    penalty -= params.windReward * ctx.windProofNeed * windBlock.clamp(0, 1);
+    // 防风只在"本来就冷"的时候值钱：15℃ 的风再大也不该为了挡风多穿一层，
+    // 否则就会出现"风越大穿越少"这种反直觉结果（短袖+冲锋衣优于长袖+冲锋衣）。
+    penalty -= params.windReward * ctx.windProofNeed * ctx.coldFactor * windBlock.clamp(0, 1);
 
     // 雨：连续的湿冷压力，挡不住就按比例罚。
     // 硬禁会让"11.5℃ 雨 90%"和"12.0℃ 雨 90%"给出两套完全不同的答案，
