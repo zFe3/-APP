@@ -6,6 +6,12 @@
 
 当前已落地首个模块：**天气 + 穿搭 + 个人衣柜**。
 
+## 下载安装（Android）
+
+[**v0.1.0 APK（55 MB，通用架构）**](https://github.com/zFe3/-APP/releases/download/v0.1.0/student-overview-v0.1.0.apk) · [全部版本](https://github.com/zFe3/-APP/releases)
+
+侧载安装：手机上下载后允许「安装未知来源应用」即可。这一版用调试密钥签名，只适合自己装来试，不能上架。
+
 ## 现在能做什么
 
 | 能力 | 状态 |
