@@ -200,7 +200,7 @@ class OutfitEngine {
                   (outer == null || outer.role == LayerRole.outerLight)) {
                 continue;
               }
-              if (!_shortSleeveOk(base, mid, outer, ctx, pe)) continue;
+              if (!_shortSleeveOk(base, mid, outer, ctx)) continue;
               for (final shell in _shellOptions(outer, shells, ctx, pe)) {
                 final draft = _evaluate(
                   base: base,
@@ -228,14 +228,16 @@ class OutfitEngine {
   /// ② 单穿或配外壳（12℃ 以下裸露胳膊）；
   /// ③ 配薄外套：12℃ 以下才拦。
   /// 另外短袖外面套不了长袖中层。
+  ///
+  /// 体育课也不例外：这套是"路上"的衣服，8:00 站在操场上等集合的时候
+  /// 没人热身。9℃ 穿「短袖 + 冲锋衣」不是运动装，是还没热起来的运动装。
   bool _shortSleeveOk(
     ClothingItem base,
     ClothingItem? mid,
     ClothingItem? outer,
     WeatherContext ctx,
-    bool pe,
   ) {
-    if (pe || base.sleeve != Sleeve.short) return true;
+    if (base.sleeve != Sleeve.short) return true;
     if (mid != null) return false;
     if (outer?.role == LayerRole.insulation) return false;
     if (outer?.role == LayerRole.outerLight) return ctx.tempC >= 12;
@@ -255,10 +257,11 @@ class OutfitEngine {
     };
   }
 
-  /// 壳只做「最外层」，**不再默认罩在羽绒外面**。
+  /// 壳只做「最外层」，**不默认罩在羽绒外面**。
   ///
-  /// 羽绒自己就挡风，罩一层壳进屋只能脱掉壳、越穿越热；只有体育课的
-  /// 洋葱式热身需要「羽绒 + 壳，热身后脱羽绒」这种叠法。
+  /// 羽绒自己就挡风，罩一层壳进屋只能脱掉壳、越穿越热。唯一的例外是
+  /// 室外体育课的洋葱式热身：`卫衣 + 薄羽绒 + 冲锋衣`，热完身脱掉薄羽绒
+  /// 只剩卫衣 + 冲锋衣——所以壳罩羽绒这条只在体育课、且冷到需要双层时开。
   List<ClothingItem?> _shellOptions(
     ClothingItem? outer,
     List<ClothingItem> shells,
@@ -267,7 +270,7 @@ class OutfitEngine {
   ) {
     if (outer == null || !pe) return const [null];
     if (outer.role != LayerRole.insulation) return const [null];
-    if (ctx.tempC > params.shellLayerMaxTemp) return const [null];
+    if (ctx.tempC > params.peShellOverInsulationMaxC) return const [null];
     return <ClothingItem?>[null, ...shells];
   }
 
@@ -304,9 +307,12 @@ class OutfitEngine {
       activeGarments = [
         base,
         if (outer?.role == LayerRole.shell) outer!,
-        // 壳在运动时只在真的需要挡雨/挡大风时才留着
+        // 壳在运动时只在真的需要挡雨/挡大风时才留着；室外体育课另算——
+        // 冬天操场上的风不是"大风预警"级别也照样吹，壳就是运动时的唯一外层
         if (shell != null &&
-            (ctx.rainNeedsGear || ctx.windProofNeed >= 0.7))
+            (ctx.rainNeedsGear ||
+                ctx.windProofNeed >= 0.7 ||
+                venue == PeVenue.outdoor))
           shell,
         bottom, ?inner,
       ];

@@ -66,6 +66,7 @@ class ThermalParams {
     this.insulationForbiddenAbove = 20.0,
     this.shellForbiddenAbove = 24.0,
     this.shellLayerMaxTemp = 4.0,
+    this.peShellOverInsulationMaxC = 12.0,
     this.maxPieces = 5,
     // ── 叠穿 ────────────────────────────────────────────────
     // 上身中层（卫衣/抓绒）只在 18℃ 以下出现；秋裤只在 6℃ 以下出现。
@@ -133,6 +134,9 @@ class ThermalParams {
   final double insulationForbiddenAbove;
   final double shellForbiddenAbove;
   final double shellLayerMaxTemp;
+
+  /// 室外体育课允许「壳罩羽绒」的上限温度。再暖就不需要两层外层了。
+  final double peShellOverInsulationMaxC;
   final int maxPieces;
   final double midLayerMaxTemp;
   final double bottomInnerMaxTemp;

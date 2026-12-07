@@ -114,6 +114,25 @@ void main() {
   });
 
   group('体育课：两个时段，不是一套硬扛', () {
+    test('室外冷到要叠穿时，冲锋衣罩在羽绒外面', () {
+      final s = _at(-5, act: Activity.pe, venue: PeVenue.outdoor);
+      expect(s.outer?.role, LayerRole.insulation);
+      expect(s.shell, isNotNull, reason: '洋葱式的壳要罩在羽绒外面');
+      // 热身完只脱羽绒，壳留着挡风
+      expect(s.phases.last.garments.map((g) => g.name), contains('冲锋衣'));
+      expect(
+        s.phases.last.garments.map((g) => g.name),
+        isNot(contains(s.outer!.name)),
+        reason: '运动时应该已经把羽绒脱掉了',
+      );
+    });
+
+    test('9℃ 不给「短袖 + 冲锋衣」那种还没热身就上场的穿法', () {
+      final s = _at(9, act: Activity.pe, venue: PeVenue.outdoor);
+      expect(s.base.sleeve, Sleeve.long);
+      final names = s.garments.map((g) => g.name).toList();
+      expect(names.length, greaterThanOrEqualTo(2), reason: '至少内搭 + 一层');
+    });
     test('−15℃ 室外体育课不裸臂', () {
       final s = _at(-15, act: Activity.pe, venue: PeVenue.outdoor);
       expect(s.base.sleeve, Sleeve.long);
