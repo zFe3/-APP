@@ -239,4 +239,44 @@ void main() {
       expect(rec.timeline, isEmpty);
     });
   });
+
+  group('体育课入口', () {
+    OutfitRecommendation? rec({
+      Activity activity = Activity.lesson,
+      PeVenue? venue,
+    }) =>
+        service.recommend(
+          digest: _digest(feels: -2, wind: 2, pop: 0),
+          wardrobe: demoWardrobe,
+          shoes: demoShoes,
+          activity: activity,
+          peVenue: venue,
+        );
+
+    test('没选体育课时就是普通一天的方案', () {
+      final r = rec()!;
+      expect(r.solution.isPe, isFalse);
+      expect(r.solution.phases, isEmpty);
+      expect(r.solution.peVenue, isNull);
+    });
+
+    test('室外体育课给出两段：出门一套、运动中一套', () {
+      final r = rec(activity: Activity.pe, venue: PeVenue.outdoor)!;
+      expect(r.solution.isPe, isTrue);
+      expect(r.solution.peVenue, PeVenue.outdoor);
+      expect(r.solution.phases.length, greaterThanOrEqualTo(2));
+      expect(r.solution.phases.first.label, contains('路上'));
+      expect(r.timeline, isNotEmpty);
+    });
+
+    test('室内体育课按供暖之后的温度算，运动那段比室外轻', () {
+      final out = rec(activity: Activity.pe, venue: PeVenue.outdoor)!;
+      final indoor = rec(activity: Activity.pe, venue: PeVenue.indoor)!;
+      expect(indoor.solution.phases.last.garments.length,
+          lessThanOrEqualTo(out.solution.phases.last.garments.length));
+      expect(indoor.solution.phases.length,
+          greaterThanOrEqualTo(out.solution.phases.length),
+          reason: '馆内下课还要穿回去，多一段回程');
+    });
+  });
 }

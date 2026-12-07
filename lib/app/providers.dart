@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/constants/enums.dart';
 import '../data/datasources/weather/weather_clients.dart';
 import '../data/db/app_database.dart';
 import '../data/repositories/wardrobe_repository.dart';
@@ -40,6 +41,20 @@ final shoeRowsProvider = FutureProvider<List<Shoe>>(
   (ref) => ref.watch(wardrobeRepositoryProvider).shoeRows(),
 );
 
+/// 今天有没有体育课、在哪上。null = 没有体育课。
+///
+/// 只存在内存里：这是"今天"的事实，明天本来就该重新选一次。
+/// 场馆必须由用户给——零下的室外体育课不是常态，但室内一定有供暖，
+/// 两者的穿法是两套，猜错比不猜更糟。
+class PeToday extends Notifier<PeVenue?> {
+  @override
+  PeVenue? build() => null;
+
+  void choose(PeVenue? venue) => state = venue;
+}
+
+final peTodayProvider = NotifierProvider<PeToday, PeVenue?>(PeToday.new);
+
 /// 今日穿搭；null 表示"还算不出来"（没天气或衣柜为空）
 final outfitProvider = FutureProvider<OutfitRecommendation?>((ref) async {
   final result = await ref.watch(weatherProvider.future);
@@ -48,11 +63,14 @@ final outfitProvider = FutureProvider<OutfitRecommendation?>((ref) async {
   final rows = await ref.watch(wardrobeRowsProvider.future);
   if (rows.isEmpty) return null;
   final shoes = await ref.watch(shoeRowsProvider.future);
+  final peVenue = ref.watch(peTodayProvider);
 
   return const OutfitService().recommend(
     digest: WeatherDigest.from(result.weather!),
     wardrobe: rows.map(clothingToDomain).toList(),
     shoes: shoes.map(shoeToDomain).toList(),
+    activity: peVenue == null ? Activity.lesson : Activity.pe,
+    peVenue: peVenue,
   );
 });
 

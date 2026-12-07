@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/providers.dart';
+import '../../core/constants/enums.dart';
 import '../settings/settings_page.dart';
 import '../wardrobe/wardrobe_page.dart';
 import 'widgets/outfit_card.dart';
@@ -67,6 +68,8 @@ class HomePage extends ConsumerWidget {
               },
             ),
             const SizedBox(height: 12),
+            const _PeSelector(),
+            const SizedBox(height: 10),
             outfit.when(
               loading: () => const _LoadingCard(height: 140),
               error: (e, _) => OutfitEmptyCard(
@@ -96,6 +99,41 @@ class HomePage extends ConsumerWidget {
   void _openWardrobe(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const WardrobePage()),
+    );
+  }
+}
+
+/// 今天有没有体育课。写在穿搭卡上面一行，因为它改的是"今天穿什么"本身：
+/// 室外体育课要能热身之后脱掉一层，室内体育课则按供暖之后的温度算。
+class _PeSelector extends ConsumerWidget {
+  const _PeSelector();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pe = ref.watch(peTodayProvider);
+    final theme = Theme.of(context);
+
+    Widget chip(String label, PeVenue? value) => ChoiceChip(
+          label: Text(label),
+          selected: pe == value,
+          visualDensity: VisualDensity.compact,
+          labelStyle: theme.textTheme.bodySmall,
+          onSelected: (_) => ref
+              .read(peTodayProvider.notifier)
+              .choose(pe == value ? null : value),
+        );
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Icon(Icons.school_outlined,
+            size: 16, color: theme.colorScheme.onSurfaceVariant),
+        chip('今天没体育课', null),
+        chip('体育课 · 室内', PeVenue.indoor),
+        chip('体育课 · 室外', PeVenue.outdoor),
+      ],
     );
   }
 }
