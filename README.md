@@ -1,17 +1,93 @@
-# student_overview
+# 学生每日总览（student_overview）
 
-A new Flutter project.
+把「一个学生今天该知道的事」收进一次打开：**天气 → 穿搭 → 衣柜**。
+一个 Flutter 应用，为「早上七点站在衣柜前」这个场景做的。
 
-## Getting Started
+> 本项目源于「攀登杯」赛题方向的持续迭代，算法部分经历过一次完整重构（v1 单标量热阻 → v2 分区热模型），
+> 重构前后的对照见 [`docs/算法设计.md`](docs/算法设计.md)，当时的诊断与方案见 [`docs/算法重构方案.md`](docs/算法重构方案.md)。
 
-This project is a starting point for a Flutter application.
+---
 
-A few resources to get you started if this is your first Flutter project:
+## 下载
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+- **Android APK（侧载）**：[Releases](https://github.com/zFe3/-APP/releases) 里下载最新的 `app-release.apk`。
+- 当前包使用 Flutter 模板的 debug 签名，**只能侧载，不能上架商店**；换 keystore 后才能发布。
+- 首次启动选城市；天气默认走 Open-Meteo（无需 Key），和风天气为可选项，在设置页填自己的 Key。
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+---
+
+## 功能
+
+### 天气
+- 双源合并：Open-Meteo（免 Key）+ 和风天气（BYOK），气温差 ≤1.5℃ 才取均值，超过则回退并降置信度。
+- 五状态仓储：`fresh` / `cachedFresh` / `cachedStale` / `quotaExhausted` / `failed`。
+  取数失败不会变成「没有结果」——有缓存就给缓存并标时效；API 配额计数落库，进程被杀也不清零。
+- 天气卡显示今天/明天的气温区间、体感、风级、降水概率，以及早/中/晚三段的体感差异。
+
+### 穿搭（v2 分区热模型）
+- **按部位分别算需求**：上身、胳膊、下身各自有舒适区间，再按衣柜实际供给做匹配。
+  这是 v1 最大的结构性缺陷——v1 把全身压成一个热阻总和，于是「上身够暖、下身差一截」也算过关。
+- **非对称惩罚**：少了罚得重（3.0 线性），多了罚得轻（1.0 平方）。宁可略捂，不能冻着。
+- **风是减法不是加法**：风不增加保暖需求，只削弱不防风那几层衣服的有效热阻（v1 用「防风热阻加成」，和体感温度里已经含的风寒重复计了一次）。
+- **衣柜可行性分档**：给出解的同时算 `coverage`（最紧部位的满足率）。低于 0.85 会明说「衣柜不足以应对 −15℃：上身缺 0.3，建议补一件更厚的外层」，而不是硬凑一套看着像样但会冷的东西。
+- **早晚温差**：主方案按早上出门的体感求解，再给「中午能脱哪一件」和「傍晚要不要加回来」。中午那一档靠逐层做减法验证（`OutfitEngine.inspect`），不会凭空换一身。
+- **体育课**：区分室内/室外。室外给两阶段——「路上 / 8:00」全副武装出门，到操场脱掉保暖中层只留防风外壳；室内会加一段「下课回程，刚运动完最容易着凉」。
+- **配件分两类**：围巾/手套/棉帽**参与保暖计算**（有对应部位需求才触发，30℃ 大风不会给围巾）；棒球帽/袖套/墨镜只是提示，不影响保暖。
+- **鞋与衣共用同一套降水判据**：湿冷且下雨才强制防水鞋，只是「带伞即可」的雨天不让鞋跟着换季。
+
+### 衣柜
+- 本地 drift 数据库（12 张表，schema v2），衣物与鞋可增删改；演示衣柜内置 10 件衣 + 4 双鞋。
+- 记录每件衣物的保暖档、袖长、防风、防水、适用场景，作为求解器的输入。
+
+---
+
+## 代码结构
+
+```
+lib/
+  core/constants/      枚举：部位、层角色、袖长、场景、体育课场地……
+  domain/              纯 Dart，无 IO，可单测
+    thermal_model.dart   分区需求曲线、衣物覆盖向量、风衰减、舒适带
+    weather_context.dart 体感/风/湿度的连续量（风压、湿冷压力、是否需要挡雨）
+    outfit_engine.dart   枚举候选 × 硬剪枝 × 分区罚分 × 稳定择优
+    outfit_service.dart  组装：主方案 + 早晚时间线 + 鞋 + 人话评价
+    shoe_selector.dart   鞋的硬过滤与打分
+    weather_digest.dart  逐小时 → 早/中/晚三段均值 + 决策窗口极值
+  data/                drift 表、双源天气客户端与合并、secure storage
+  features/            首启页、天气卡、穿搭卡、衣柜页、设置页
+tool/                  诊断探针（真实天气链路、温度表、分区自检）
+test/                  90 个单测：求解器边界、单位回归、时间线、仓储状态机
+```
+
+---
+
+## 已知限制
+
+- 没有接课表：`Activity` 恒为普通上课，体育课需要手动切换（入口已在领域层留好）。
+- 数据仅本地：没有账号、没有云同步。
+- 校准闭环（`Feedback` + `calibration_bins` 表）已建表但未接入算法。
+- 无通知与 7:00 预取，需要打开 App 才拉天气。
+
+## Roadmap
+
+- [ ] 课表导入 → 自动识别体育课与场地（室内/室外）
+- [ ] 用户反馈闭环：穿完点一下「冷/正好/热」，按部位回写偏置
+- [ ] 衣柜拍照录入与颜色/风格搭配
+- [ ] 通知与清晨预取
+
+---
+
+## 开发
+
+```bash
+flutter pub get
+flutter test          # 90 项
+flutter build apk --release
+```
+
+国内网络下构建可能需要 `FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn`，
+以及一个能解析 `io.flutter:*` 引擎产物的 Maven 镜像（见 `docs/` 与项目 memory）。
+
+## License
+
+[The Unlicense](LICENSE) —— 公有领域，随意取用。
