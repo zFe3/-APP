@@ -54,6 +54,10 @@ const demoWardrobe = <ClothingItem>[
       warmth: 10,
       windBlock: 0.30),
   ClothingItem(id: 'bot-thin', name: '薄裤子', role: LayerRole.bottom, warmth: 3),
+  // 20℃ 上下的主力：牛仔/工装这类"正常裤子"。没有它，模型只能在
+  // 「薄裤」和「厚裤」之间选，于是 20℃ 给出厚裤子，体感是夏天穿冬裤。
+  ClothingItem(
+      id: 'bot-jeans', name: '牛仔裤', role: LayerRole.bottom, warmth: 5),
   ClothingItem(id: 'bot-thick', name: '厚裤子', role: LayerRole.bottom, warmth: 7),
   // 冬天真正管用的下装：秋裤贴身穿，外面再压一条加绒冬裤。
   // 以前只有"薄裤/厚裤"两个单件，10℃ 以下只能二选一，于是 10℃ 会给出
@@ -96,6 +100,17 @@ const demoShoes = <ShoeItem>[
       breathability: 2,
       formality: 3,
       activityTags: ['formal']),
+  // 干冷天真正需要的不是"防水的鞋"，而是"厚一点的鞋"。防水短靴的保暖只有 7，
+  // 在 −5℃ 会被选出来只因为它是衣柜里最厚的那双——补一双棉靴，让"干冷"和
+  // "雨雪"走两条不同的路。
+  ShoeItem(
+      id: 'shoe-cotton-boot',
+      name: '棉靴',
+      category: ShoeCategory.boot,
+      warmth: 9,
+      breathability: 2,
+      soleGrip: 4,
+      activityTags: ['daily']),
   // 南方暴雨 / 北方化雪：地面积水，鞋湿了要晾一整天。雨靴不是"更防水的鞋"，
   // 是另一类装备，所以单独列出来而不是靠 waterproof 打分了事。
   ShoeItem(

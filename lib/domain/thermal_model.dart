@@ -28,7 +28,7 @@ class ThermalParams {
     // 上界 0.50 是这套衣柜的物理天花板，再高只会天天报"衣柜不足"。
     this.tNeutralLegs = 22.0,
     this.rPerDegreeLegs = 0.0125,
-    this.maxLegsThermal = 0.50,
+    this.maxLegsThermal = 0.47,
     // ── 头颈 / 手 ───────────────────────────────────────────
     this.tNeutralHead = 12.0,
     this.rPerDegreeHead = 0.012,
@@ -38,13 +38,18 @@ class ThermalParams {
     this.rPerDegreeHands = 0.010,
     this.maxHandsThermal = 0.16,
     this.handsWindBonus = 0.012,
+    // 躯干的风需求：阵风把体感往下拽，而衣柜的"厚一档"要靠它推。
+    this.torsoWindBonus = 0.04,
     // ── 舒适带 ──────────────────────────────────────────────
     this.bandScale = 1.35,
     this.bandSlack = 0.04,
     this.bandFloor = 0.12,
+    this.legBandScale = 1.15,
+    this.legBandSlack = 0.03,
     // ── 惩罚权重 ────────────────────────────────────────────
     this.wCold = 3.0,
     this.wHot = 1.0,
+    this.wArmsHot = 0.15,
     this.wTorso = 1.0,
     this.wArms = 0.7,
     this.wLegs = 0.9,
@@ -58,9 +63,9 @@ class ThermalParams {
     this.peOutdoorDefaultBelowC = 5.0,
     this.peActiveWeight = 0.65,
     // ── 配件触发（由需求驱动，不再有 8℃ / 10℃ 硬门槛）──────────
-    this.headAccessoryTrigger = 0.05,
-    this.beanieTrigger = 0.07,
-    this.gloveTrigger = 0.05,
+    this.headAccessoryTrigger = 0.075,
+    this.beanieTrigger = 0.095,
+    this.gloveTrigger = 0.06,
     // ── 安全上限（硬规则。允许是阈值——这是安全，不是精度）──────
     this.outerForbiddenAbove = 27.0,
     this.insulationForbiddenAbove = 20.0,
@@ -107,12 +112,24 @@ class ThermalParams {
   final double maxHandsThermal;
   final double handsWindBonus;
 
+  /// 躯干的风需求增量（乘 windStress）。
+  final double torsoWindBonus;
+
   final double bandScale;
   final double bandSlack;
   final double bandFloor;
 
+  /// 腿部舒适带的上下斜率/余量（比躯干窄：腿的档位少、跨度大）。
+  final double legBandScale;
+  final double legBandSlack;
+
   final double wCold;
   final double wHot;
+
+  /// 胳膊"过厚"的权重。袖子跟躯干是同一件衣服，去掉外层胳膊跟着冷，
+  /// 所以胳膊的过厚几乎不可执行，只留一点点用于打平手。
+  final double wArmsHot;
+
   final double wTorso;
   final double wArms;
   final double wLegs;
@@ -150,15 +167,68 @@ class ThermalParams {
   /// 用户自录衣物没有 clo 标定，用 warmth 档位线性映射到 0.06–0.36 clo。
   double warmR(int warmth) => 0.06 + 0.033 * (warmth - 1);
 
-  /// 躯干需求下界（对体感温度单调不增）
-  double torsoThermal(double t) =>
-      _need(t, tNeutralTorso, rPerDegreeTorso, maxTorsoThermal);
+  /// 躯干需求下界（对体感温度单调不增）。
+  ///
+  /// 这里不是线性外推，而是一条从真实反馈标出来的折线。真实体感在 0℃
+  /// 以下会"钝化"：厚羽绒就那一件，再冷也只是内层从薄长袖换成秋衣，
+  /// 温差并不会像线性模型那样一路拉大（0℃→−5℃ 线性要差 0.09，而衣橱里
+  /// 相邻两档只差 0.03，于是深冬怎么调都差一档）。
+  static const List<(double, double)> _torsoKnots = [
+    (-30, 0.81),
+    (-20, 0.77),
+    (-15, 0.72),
+    (-10, 0.62),
+    (-5, 0.53),
+    (0, 0.49),
+    (5, 0.49),
+    (10, 0.42),
+    (15, 0.35),
+    (18, 0.22),
+    (22, 0.10),
+    (26, 0.0),
+  ];
+
+  double torsoThermal(double t) => _knots(_torsoKnots, t);
+
+  /// 折线插值，段内用 smoothstep：拐点处不出台阶。
+  static double _knots(List<(double, double)> knots, double t) {
+    if (t <= knots.first.$1) return knots.first.$2;
+    if (t >= knots.last.$1) return knots.last.$2;
+    for (var i = 0; i < knots.length - 1; i++) {
+      final (x0, y0) = knots[i];
+      final (x1, y1) = knots[i + 1];
+      if (t <= x1) {
+        final u = (t - x0) / (x1 - x0);
+        return y0 + (y1 - y0) * (u * u * (3 - 2 * u));
+      }
+    }
+    return knots.last.$2;
+  }
 
   double armsThermal(double t) =>
       _need(t, tNeutralArms, rPerDegreeArms, maxArmsThermal);
 
-  double legsThermal(double t) =>
-      _need(t, tNeutralLegs, rPerDegreeLegs, maxLegsThermal);
+  /// 腿部需求下界（对体感温度单调不增）。
+  ///
+  /// 同样是从反馈标出来的折线：15℃ 要"厚裤子"而不是薄裤子，5℃ 要加绒，
+  /// −10℃ 已经不需要再套秋裤——腿和躯干不一样，腿的档位少、每档跨度大。
+  static const List<(double, double)> _legKnots = [
+    (-30, 0.49),
+    (-20, 0.47),
+    (-15, 0.46),
+    (-10, 0.34),
+    (-5, 0.32),
+    (0, 0.32),
+    (5, 0.31),
+    (8, 0.25),
+    (10, 0.245),
+    (15, 0.24),
+    (18, 0.20),
+    (22, 0.13),
+    (26, 0.0),
+  ];
+
+  double legsThermal(double t) => _knots(_legKnots, t);
 
   /// 头颈需求。风力单独加成：风寒对末梢的影响在平均体感里被稀释了。
   double headThermal(double t, double windStress) =>
@@ -181,6 +251,16 @@ class ThermalParams {
   double bandHi(double needLo) =>
       math.max(bandFloor, needLo * bandScale + bandSlack);
 
+  /// 按部位给舒适带上界。
+  ///
+  /// 腿的档位少、每档跨度大（薄裤→牛仔→厚裤→加绒冬裤），bandScale 用
+  /// 躯干那套 1.35 的话，10℃ 的"加绒冬裤"会整体落进带内，于是永远压过
+  /// 一条刚好的厚裤子。腿的带宽收窄到 1.15，让它按"最接近的那一条"取舍。
+  double bandHiFor(BodyZone zone, double needLo) {
+    if (zone != BodyZone.legs) return bandHi(needLo);
+    return math.max(bandFloor, needLo * legBandScale + legBandSlack);
+  }
+
   double zoneWeight(BodyZone z) => switch (z) {
         BodyZone.torso => wTorso,
         BodyZone.arms => wArms,
@@ -191,7 +271,10 @@ class ThermalParams {
 
   /// 某个部位的需求下界
   double needLo(BodyZone z, double t, double windStress) => switch (z) {
-        BodyZone.torso => torsoThermal(t),
+        // 风不是"把衣服吹薄"，而是"把身体吹冷"。只削供给的话，六级的 −5℃
+        // 仍然能用一件小羽绒凑够，但人站在操场上就是冷——所以躯干也补一点
+        // 风需求，让衣柜主动往厚一档走。
+        BodyZone.torso => torsoThermal(t) + torsoWindBonus * windStress,
         BodyZone.arms => armsThermal(t),
         BodyZone.legs => legsThermal(t),
         BodyZone.head => headThermal(t, windStress),
@@ -266,7 +349,13 @@ Map<BodyZone, double> supplyOf(
     final cover = coverageOf(g);
     if (cover.isEmpty) continue;
     final k = scale[g.id] ?? 1.0;
-    final eff = thermalR(g, p) * (1 - windDegrade(g, p, windStress)) * k;
+    // 裤腿是"外面那一层"，风打不透它；把防风折减套在下装上，会让
+    // 10℃ 的三级风凭空多出一条加绒冬裤。躯干/手臂才需要这项折减。
+    final degradable = g.role != LayerRole.bottom &&
+        g.role != LayerRole.bottomInner;
+    final eff = thermalR(g, p) *
+        (degradable ? 1 - windDegrade(g, p, windStress) : 1.0) *
+        k;
     cover.forEach((zone, c) {
       out[zone] = (out[zone] ?? 0) + eff * c;
     });

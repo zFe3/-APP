@@ -67,7 +67,12 @@ class WeatherContext {
       (0.20 + 0.80 * math.max(coldFactor, rainWindFactor));
 
   /// 雨水是否必须由装备解决（否则只是"带伞"）
-  bool get rainNeedsGear => wetness >= 0.50;
+  ///
+  /// 除了连续压力，还有一条硬常识：15℃ 以下、降水概率过半，伞撑不住裤子
+  /// 和肩膀，靠一件挡雨外层比靠伞稳。这条曾经漏掉，于是 10℃ 的雨给出了
+  /// 「卫衣 + 薄外套」——淋十分钟就透，用户直接回"上身冷了"。
+  bool get rainNeedsGear =>
+      wetness >= 0.50 || (precipProb >= 0.50 && tempC <= 15);
 
   /// 雨"值得为它换外层"的连续压力。
   ///

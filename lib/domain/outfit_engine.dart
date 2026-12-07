@@ -200,6 +200,9 @@ class OutfitEngine {
                   (outer == null || outer.role == LayerRole.outerLight)) {
                 continue;
               }
+              // 冲锋衣罩在薄外套外面 = 两张皮：挡风的还是那层膜，中间却夹了
+              // 一件不防风的布。要么外套当中层（外面配羽绒），要么只穿冲锋衣。
+              if (coatAsMid && outer!.role == LayerRole.shell) continue;
               if (!_shortSleeveOk(base, mid, outer, ctx)) continue;
               for (final shell in _shellOptions(outer, shells, ctx, pe)) {
                 final draft = _evaluate(
@@ -239,8 +242,11 @@ class OutfitEngine {
   ) {
     if (base.sleeve != Sleeve.short) return true;
     if (mid != null) return false;
+    // 壳罩在光胳膊上没有任何意义：壳挡的是风，不是冷。
     if (outer?.role == LayerRole.insulation) return false;
-    if (outer?.role == LayerRole.outerLight) return ctx.tempC >= 12;
+    if (outer?.role == LayerRole.shell) return false;
+    // 短袖配一件厚外壳（抓绒、冲锋衣）是"胳膊光着穿冬衣"，不是穿法。
+    if (outer != null && outer.warmth > 6) return false;
     return ctx.tempC >= 14;
   }
 
@@ -286,6 +292,11 @@ class OutfitEngine {
     required PeVenue? venue,
   }) {
     final garments = <ClothingItem>[base, ?mid, ?outer, ?shell, bottom, ?inner];
+    // 同一件不能穿两遍。衣柜里没有内搭时 base 会退化成「薄外套」，
+    // 若外层又挑了同一件，就会出现「薄外套 + 薄外套」这种幽灵解。
+    if (garments.map((g) => g.id).toSet().length != garments.length) {
+      return null;
+    }
     final scale = <String, double>{
       if (mid != null) mid.id: midLayerScale,
       if (inner != null) inner.id: innerBottomScale,
@@ -329,6 +340,16 @@ class OutfitEngine {
     // 防风只在"本来就冷"的时候值钱：15℃ 的风再大也不该为了挡风多穿一层，
     // 否则就会出现"风越大穿越少"这种反直觉结果（短袖+冲锋衣优于长袖+冲锋衣）。
     penalty -= params.windReward * ctx.windProofNeed * ctx.coldFactor * windBlock.clamp(0, 1);
+    // 凉天的风衣/冲锋衣比一件"更厚的抓绒"更实用：抓绒挡不住风，风一吹
+    // 体感还要再掉一档。给防风材料一点点冷天奖励，10℃ 就会选"卫衣 + 冲锋衣"
+    // 而不是"薄长袖 + 抓绒"——后者看着厚，实际漏风。
+    //
+    // 但这条奖励只在"凉"的区间成立（−2℃ 起线性生效，5℃ 以上给满）。深冬的
+    // 对手是羽绒服，不是抓绒：羽绒本身不透风，再为"防风"加分就会把 −10℃
+    // 的羽绒换成"抓绒 + 冲锋衣"，看着像户外玩家，实际冻得发抖。
+    final coolBand = ((ctx.tempC - 2) / 6).clamp(0.0, 1.0);
+    penalty -=
+        params.windReward * 0.6 * ctx.coldFactor * coolBand * windBlock.clamp(0, 1);
 
     // 雨：连续的湿冷压力，挡不住就按比例罚。
     // 硬禁会让"11.5℃ 雨 90%"和"12.0℃ 雨 90%"给出两套完全不同的答案，
@@ -386,7 +407,7 @@ class OutfitEngine {
       zones.add(ZoneFit(
         zone: zone,
         needLo: lo,
-        needHi: params.bandHi(lo),
+        needHi: params.bandHiFor(zone, lo),
         actual: supply[zone] ?? 0,
       ));
     }
@@ -399,9 +420,11 @@ class OutfitEngine {
     for (final z in report.zones) {
       final w = params.zoneWeight(z.zone);
       if (w <= 0) continue;
-      total += w *
-          (params.wCold * z.shortfall +
-              params.wHot * z.excess * z.excess);
+      // 胳膊的"过厚"不是可执行反馈：袖子长在身上，脱掉外层胳膊就一起冻着。
+      // 于是胳膊只罚欠保暖，几乎不罚偏厚——否则 15℃ 会为了"胳膊别太热"
+      // 挑出「短袖 + 抓绒」这种现实中没人这么穿的组合。
+      final hotW = z.zone == BodyZone.arms ? params.wArmsHot : params.wHot;
+      total += w * (params.wCold * z.shortfall + hotW * z.excess * z.excess);
     }
     return total;
   }

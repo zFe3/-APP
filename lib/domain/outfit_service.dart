@@ -144,18 +144,11 @@ class OutfitService {
     // 中午：只做减法。人已经在学校，不会为了中午另换一件内搭，
     // 所以只在「早上已经穿出来的这套」上判断能否脱掉外壳/外层。
     final midday = digest.feelsFor(DayPeriod.midday);
+    var removedAtMidday = const <String>[];
     if (midday - digest.commuteFeels >= 2.0) {
       final weather = at(midday);
-      var kept = main.garments.toList();
-      final removed = <String>[];
-      for (final layer in [main.shell, main.outer].whereType<ClothingItem>()) {
-        final trial = kept.where((g) => g.id != layer.id).toList();
-        final report = engine.inspect(garments: trial, weather: weather);
-        if (report.totalShortfall <= 0.05) {
-          kept = trial;
-          removed.add(layer.name);
-        }
-      }
+      final (kept, removed) = _removeLayers(engine, main, weather);
+      removedAtMidday = removed;
       if (removed.isNotEmpty) {
         out.add(
           OutfitPhase(
@@ -164,12 +157,29 @@ class OutfitService {
             action: '脱掉${removed.join("、")}（放学再穿回来）',
           ),
         );
+      } else {
+        // 脱不掉任何一层（比如早上是羽绒，中午 13℃ 只穿内搭会冷），
+        // 那就按中午的温度重新配一套，并如实说清"加了什么、脱了什么"。
+        final noon = engine.solve(wardrobe: wardrobe, weather: weather);
+        if (noon != null) {
+          final action = _diffAction(main, noon);
+          if (action.isNotEmpty) {
+            out.add(
+              OutfitPhase(
+                label: '中午 ${midday.round()}℃',
+                garments: noon.garments,
+                action: action,
+              ),
+            );
+          }
+        }
       }
     }
 
-    // 傍晚：比早上冷就加，比早上暖就减，允许翻整个衣柜。
     final evening = digest.feelsFor(DayPeriod.evening);
-    if ((evening - digest.commuteFeels).abs() >= 2.0) {
+    final delta = evening - digest.commuteFeels;
+    if (delta <= -2.0) {
+      // 傍晚比出门时更冷：允许翻整个衣柜加层。
       final other = engine.solve(wardrobe: wardrobe, weather: at(evening));
       if (other != null) {
         final action = _diffAction(main, other);
@@ -183,8 +193,51 @@ class OutfitService {
           );
         }
       }
+    } else if (delta >= 2.0) {
+      // 傍晚还没凉下来：和中午一样做减法，不换衣服。
+      final (kept, removed) = _removeLayers(engine, main, at(evening));
+      if (removed.isNotEmpty) {
+        out.add(
+          OutfitPhase(
+            label: '${DayPeriod.evening.label} ${evening.round()}℃',
+            garments: kept,
+            action: '先别急着穿回去，脱着${removed.join("、")}回家也行',
+          ),
+        );
+      }
+    } else if (removedAtMidday.isNotEmpty) {
+      // 傍晚回落到和早上差不多：白天脱掉的要穿回去，但不必换整套。
+      out.add(
+        OutfitPhase(
+          label: '${DayPeriod.evening.label} ${evening.round()}℃',
+          garments: main.garments,
+          action: '把中午脱掉的${removedAtMidday.join("、")}穿回去',
+        ),
+      );
     }
     return out;
+  }
+
+  /// 在「出门这套」上逐层做减法，返回保留下来的衣物与脱掉的层名。
+  ///
+  /// 只从外壳往内脱（壳 → 外层），不碰内搭：内搭是贴身穿的，中午在教室
+  /// 里换内搭不现实。某个部位缺口超过 0.05 就说明这层脱不得，停止。
+  (List<ClothingItem>, List<String>) _removeLayers(
+    OutfitEngine engine,
+    OutfitSolution main,
+    WeatherInput weather,
+  ) {
+    var kept = main.garments.toList();
+    final removed = <String>[];
+    for (final layer in [main.shell, main.outer].whereType<ClothingItem>()) {
+      final trial = kept.where((g) => g.id != layer.id).toList();
+      final report = engine.inspect(garments: trial, weather: weather);
+      if (report.totalShortfall <= 0.05) {
+        kept = trial;
+        removed.add(layer.name);
+      }
+    }
+    return (kept, removed);
   }
 
   /// 从出门装到某个时段的换装动作：只说要脱什么、换什么。
