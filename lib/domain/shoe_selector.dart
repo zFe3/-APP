@@ -52,6 +52,11 @@ class ShoeSelector {
     final t = ctx.tempC;
     final pe = weather.activity == Activity.pe;
     final raining = ctx.precipProb >= rainThreshold;
+    /// 雨基本会下：地面积水，鞋一定会湿
+    final rainLikely = ctx.precipProb >= 0.50;
+
+    /// 大到需要雨靴的程度
+    final heavyRain = ctx.precipProb >= 0.75;
     // 与穿衣共用同一个"雨要不要靠装备解决"的判据
     final rainForcesWaterproof = ctx.rainNeedsGear;
     final hot = t >= heatThreshold;
@@ -61,6 +66,12 @@ class ShoeSelector {
     final warnings = <String>[];
 
     List<ShoeItem> pool = shoes;
+
+    // 雨靴是雨具，不是"更保暖的鞋"：不下雨时不该出现在候选里。
+    // 否则干天会因为鞋底防滑分高被选中，出现 10℃ 晴天穿雨靴这种事。
+    if (!rainLikely) {
+      pool = pool.where((s) => s.category != ShoeCategory.rainBoot).toList();
+    }
 
     if (pe) {
       final sports =
@@ -73,20 +84,27 @@ class ShoeSelector {
       }
     }
 
+    final dryShoes = pool.where((s) => s.waterproof).toList();
     if (rainForcesWaterproof) {
-      final dry = pool.where((s) => s.waterproof).toList();
-      if (dry.isEmpty) {
-        warnings.add(
-            '降雨 ${(ctx.precipProb * 100).round()}% 且湿冷，没有防水鞋；尽量走干路');
+      if (dryShoes.isEmpty) {
+        warnings.add('降水 ${(ctx.precipProb * 100).round()}% 又冷：鞋柜里没有防水鞋，'
+            '出门套个防水鞋套，回宿舍把鞋晾开');
       } else {
-        pool = dry;
+        pool = dryShoes;
         reasons.add('湿冷有雨 → 只保留防水鞋');
       }
     } else if (raining) {
-      warnings.add('有雨，带伞即可；鞋子不必为此换成防水款');
+      // 下雨不是"带伞就不用管鞋"：鞋湿了会一直湿到晚上，地面湿滑也不便行动。
+      if (dryShoes.isEmpty) {
+        warnings.add('有雨（${(ctx.precipProb * 100).round()}%）：鞋会湿、回家还得晾，'
+            '鞋柜里没有防水鞋，可以套个防水鞋套');
+      } else {
+        reasons.add('有雨 → 优先防水鞋');
+      }
     }
 
-    if (hot) {
+    // 高温排除闷热鞋款；但雨天要留防水鞋的活路，否则等于"下雨只能湿脚"
+    if (hot && !rainLikely) {
       final breathable =
           pool.where((s) => s.breathability >= 3 && s.warmth <= 6).toList();
       if (breathable.isEmpty) {
@@ -114,9 +132,10 @@ class ShoeSelector {
       var score = 100.0;
       score -= 12 * ((s.warmth - targetFoot).abs() / 9);
       if (pe && s.activityTags.contains('sports')) score += 10;
-      // 只在「带伞即可」的雨天给一点点倾斜：真需要防水时上面已经硬过滤了。
-      // 给 6 分会让 15℃ 的毛毛雨也把帆布鞋换成冬靴，和"带伞即可"自相矛盾。
-      if (raining && s.waterproof) score += 2;
+      // 下雨天防水鞋要明显加分：鞋湿了会一路湿到晚上，这不是小事
+      if (raining && s.waterproof) score += 8;
+      // 大雨再给雨靴一票（南方暴雨、地面积水）
+      if (heavyRain && s.category == ShoeCategory.rainBoot) score += 6;
       if (freezing) score += 3 * (s.soleGrip / 5);
       if (weather.activity == Activity.exam && s.formality >= 3) score += 6;
       if (weather.activity == Activity.lesson && s.formality == 1) score += 1;

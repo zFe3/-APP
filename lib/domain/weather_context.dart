@@ -69,12 +69,19 @@ class WeatherContext {
   /// 雨水是否必须由装备解决（否则只是"带伞"）
   bool get rainNeedsGear => wetness >= 0.50;
 
-  /// 雨"值得为它换外层"的连续压力：只在冷的时候才有分量。
+  /// 雨"值得为它换外层"的连续压力。
   ///
-  /// 30℃ 的雨再大也是伞的事——`wetness` 里的 0.2 底数是给鞋的硬判据用的，
-  /// 不能直接拿来罚"外层不防水"，否则 20℃ 阵雨会逼出一件冲锋衣。
+  /// 三件事决定它有多大：降水概率、**降水是不是液态**（−2℃ 以下是雪，
+  /// 雪不会把外套打透，旧公式在 −10℃ 反而压力最大，于是雪天逼出冲锋衣）、
+  /// 以及温度是不是凉到需要一件挡雨外层（16℃ 以上淋一会儿不至于冷，
+  /// 交给伞；否则 20℃ 阵雨也会被逼着套冲锋衣，还会自相矛盾地判"偏厚"）。
+  double get liquidPrecip => smoothstep(tempC, -2, 6);
+
   double get rainGearPressure =>
-      smoothstep(precipProb, 0.40, 0.90) * coldFactor;
+      smoothstep(precipProb, 0.40, 0.90) *
+      liquidPrecip *
+      (0.50 + 0.50 * rainWindFactor) *
+      (1 - smoothstep(tempC, 10, 16));
 
   /// 有雨提示（即使不需要装备）
   bool get wetHint => precipProb >= 0.30;

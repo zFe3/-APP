@@ -49,9 +49,12 @@ void main() {
     });
 
     test('不存在「越冷穿越少」：下装保暖随温度不增', () {
+      // 下装现在是「秋裤 + 外裤」两层，比较的是合起来的保暖档
+      double legMass(OutfitSolution s) =>
+          (s.bottom.warmth + (s.bottomInner?.warmth ?? 0)).toDouble();
       double? previous;
       for (var t = -20.0; t <= 30.0; t += 0.5) {
-        final warmth = _at(t).bottom.warmth.toDouble();
+        final warmth = legMass(_at(t));
         if (previous != null) {
           expect(warmth, lessThanOrEqualTo(previous),
               reason: '$t℃ 的下装比更冷时还薄');

@@ -210,9 +210,11 @@ class OutfitPhase {
 class OutfitSolution {
   OutfitSolution({
     required this.base,
+    this.mid,
     required this.outer,
     this.shell,
     required this.bottom,
+    this.bottomInner,
     required this.accessories,
     this.optionalAccessories = const [],
     required this.rNeed,
@@ -227,11 +229,17 @@ class OutfitSolution {
   });
 
   final ClothingItem base;
+
+  /// 上身中层（卫衣 / 抓绒）。只在冷天出现，且必须压在外层下面。
+  final ClothingItem? mid;
   final ClothingItem? outer;
 
-  /// 仅在体感 ≤ shellLayerMaxTemp 时出现，叠在 insulation 之上
+  /// 仅在体育课的洋葱式热身里出现，叠在 insulation 之上
   final ClothingItem? shell;
   final ClothingItem bottom;
+
+  /// 下装内层（秋裤）。冷天才穿，压在外裤下面。
+  final ClothingItem? bottomInner;
 
   /// **参与保暖计算**的配件（围巾/手套/棉帽）。缺了会冷，所以算法自动加。
   final List<ClothingItem> accessories;
@@ -267,9 +275,11 @@ class OutfitSolution {
   String get signature {
     final ids = <String>[
       base.id,
+      if (mid != null) mid!.id,
       if (outer != null) outer!.id,
       if (shell != null) shell!.id,
       bottom.id,
+      if (bottomInner != null) bottomInner!.id,
       ...accessories.map((a) => a.id),
     ]..sort();
     return ids.join('+');
@@ -280,20 +290,24 @@ class OutfitSolution {
   String get garmentSignature {
     final ids = <String>[
       base.id,
+      if (mid != null) mid!.id,
       if (outer != null) outer!.id,
       if (shell != null) shell!.id,
       bottom.id,
+      if (bottomInner != null) bottomInner!.id,
     ]..sort();
     return ids.join('+');
   }
 
-  List<ClothingItem> get garments => [base, ?outer, ?shell, bottom];
+  List<ClothingItem> get garments =>
+      [base, ?mid, ?outer, ?shell, bottom, ?bottomInner];
 
   @override
   String toString() =>
       '${base.name}'
+      '${mid != null ? " + ${mid!.name}" : ""}'
       '${outer != null ? "/${outer!.name}" : ""}'
-      '${shell != null ? "/${shell!.name}" : ""}/${bottom.name} '
+      '${shell != null ? "/${shell!.name}" : ""}/${bottom.name}'
       '(R=${rWear.toStringAsFixed(2)} need=${rNeed.toStringAsFixed(2)} '
       'score=${score.toStringAsFixed(1)})';
 }

@@ -22,9 +22,13 @@ class ThermalParams {
     this.rPerDegreeArms = 0.014,
     this.maxArmsThermal = 0.60,
     // ── 下肢 ────────────────────────────────────────────────
-    this.tNeutralLegs = 18.0,
-    this.rPerDegreeLegs = 0.011,
-    this.maxLegsThermal = 0.22,
+    // 腿比躯干耐寒，但不是"10℃ 一条薄裤就行"：薄裤 0.13 clo 在 10℃
+    // 明显不够，厚裤才是正常选择。中性温度 22℃、每度 0.0125 clo，
+    // 于是 10℃ 需要 0.15、0℃ 需要 0.28、−10℃ 需要 0.40（秋裤+厚裤才够）。
+    // 上界 0.50 是这套衣柜的物理天花板，再高只会天天报"衣柜不足"。
+    this.tNeutralLegs = 22.0,
+    this.rPerDegreeLegs = 0.0125,
+    this.maxLegsThermal = 0.50,
     // ── 头颈 / 手 ───────────────────────────────────────────
     this.tNeutralHead = 12.0,
     this.rPerDegreeHead = 0.012,
@@ -63,6 +67,11 @@ class ThermalParams {
     this.shellForbiddenAbove = 24.0,
     this.shellLayerMaxTemp = 4.0,
     this.maxPieces = 5,
+    // ── 叠穿 ────────────────────────────────────────────────
+    // 上身中层（卫衣/抓绒）只在 18℃ 以下出现；秋裤只在 6℃ 以下出现。
+    // 再高就是"为了叠而叠"，只会让方案变臃肿。
+    this.midLayerMaxTemp = 18.0,
+    this.bottomInnerMaxTemp = 6.0,
     // ── 择优 ────────────────────────────────────────────────
     this.tieEpsilon = 0.0015,
     this.windReward = 0.03,
@@ -122,6 +131,8 @@ class ThermalParams {
   final double shellForbiddenAbove;
   final double shellLayerMaxTemp;
   final int maxPieces;
+  final double midLayerMaxTemp;
+  final double bottomInnerMaxTemp;
 
   final double tieEpsilon;
   final double windReward;
@@ -194,6 +205,8 @@ Map<BodyZone, double> coverageOf(ClothingItem c) => switch (c.role) {
       LayerRole.insulation => const {BodyZone.torso: 0.95, BodyZone.arms: 0.65},
       LayerRole.shell => const {BodyZone.torso: 0.88, BodyZone.arms: 0.82},
       LayerRole.bottom => const {BodyZone.legs: 1.0},
+      // 秋裤贴身穿，外裤压在外面，实际贡献由 supplyOf 的叠穿折减再打折
+      LayerRole.bottomInner => const {BodyZone.legs: 1.0},
       // 配件不在这里——它们由 `accessoryCover` 单独描述
       LayerRole.accessory => const {},
     };
@@ -222,12 +235,20 @@ double windDegrade(ClothingItem c, ThermalParams p, double windStress) {
   return p.windPenetration * windStress * (1 - shield);
 }
 
+/// 叠穿折减：中层被外层压住、秋裤被外裤压住，实际贡献小于单穿。
+/// 不折减会让「秋裤+薄裤」顶得上一条冬裤，冷天就会一直建议穿两条薄衣服。
+const double midLayerScale = 0.80;
+const double innerBottomScale = 0.60;
+
 /// 一组衣物在某一阵风下的分区供给
+///
+/// [scale] 按衣物 id 给贡献打折，用于叠穿折减：`{mid.id: 0.8, 秋裤.id: 0.55}`。
 Map<BodyZone, double> supplyOf(
   List<ClothingItem> garments,
   ThermalParams p,
-  double windStress,
-) {
+  double windStress, {
+  Map<String, double> scale = const {},
+}) {
   final out = <BodyZone, double>{
     BodyZone.torso: 0,
     BodyZone.arms: 0,
@@ -236,7 +257,8 @@ Map<BodyZone, double> supplyOf(
   for (final g in garments) {
     final cover = coverageOf(g);
     if (cover.isEmpty) continue;
-    final eff = thermalR(g, p) * (1 - windDegrade(g, p, windStress));
+    final k = scale[g.id] ?? 1.0;
+    final eff = thermalR(g, p) * (1 - windDegrade(g, p, windStress)) * k;
     cover.forEach((zone, c) {
       out[zone] = (out[zone] ?? 0) + eff * c;
     });

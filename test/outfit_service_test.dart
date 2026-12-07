@@ -64,7 +64,7 @@ void main() {
       expect(outer.waterproof || outer.windBlock >= 0.6, isTrue);
     });
 
-    test('回归：30℃ 降雨 96% 不该逼出防水靴', () {
+    test('回归：30℃ 大雨给雨靴（雨具），但不加外套、不报缺口', () {
       final rec = service.recommend(
         digest: _digest(feels: 30, pop: 96, wind: 2),
         wardrobe: demoWardrobe,
@@ -72,8 +72,12 @@ void main() {
       )!;
 
       expect(rec.solution.outer, isNull, reason: '热天不加外套');
-      expect(rec.shoes.shoe!.name, isNot('防水短靴'));
-      expect(rec.shoes.shoe!.breathability, greaterThanOrEqualTo(3));
+      // 雨靴是雨具、不是保暖鞋：地面湿了湿鞋要晾一整天，所以雨天该给
+      expect(rec.shoes.shoe!.waterproof, isTrue);
+      expect(
+          rec.shoes.shoe!.category,
+          anyOf(ShoeCategory.rainBoot, ShoeCategory.boot),
+          reason: '湿天只该在防水鞋里挑');
       expect(rec.rainNeedsGear, isFalse);
       expect(rec.gaps.join(), isNot(contains('防水')));
     });

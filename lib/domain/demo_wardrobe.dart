@@ -46,6 +46,13 @@ const demoWardrobe = <ClothingItem>[
       windBlock: 0.30),
   ClothingItem(id: 'bot-thin', name: '薄裤子', role: LayerRole.bottom, warmth: 3),
   ClothingItem(id: 'bot-thick', name: '厚裤子', role: LayerRole.bottom, warmth: 7),
+  // 冬天真正管用的下装：秋裤贴身穿，外面再压一条加绒冬裤。
+  // 以前只有"薄裤/厚裤"两个单件，10℃ 以下只能二选一，于是 10℃ 会给出
+  // 薄裤子、−10℃ 也只是厚裤子——腿的保暖被系统性低估。
+  ClothingItem(
+      id: 'bot-thermal', name: '保暖秋裤', role: LayerRole.bottomInner, warmth: 5),
+  ClothingItem(
+      id: 'bot-winter', name: '加绒冬裤', role: LayerRole.bottom, warmth: 10),
 ];
 
 /// 鞋柜示例。实际由用户录入，这里用于验证"体育课 → 运动鞋"这类硬约束。
@@ -80,4 +87,15 @@ const demoShoes = <ShoeItem>[
       breathability: 2,
       formality: 3,
       activityTags: ['formal']),
+  // 南方暴雨 / 北方化雪：地面积水，鞋湿了要晾一整天。雨靴不是"更防水的鞋"，
+  // 是另一类装备，所以单独列出来而不是靠 waterproof 打分了事。
+  ShoeItem(
+      id: 'shoe-rainboot',
+      name: '雨靴',
+      category: ShoeCategory.rainBoot,
+      warmth: 5,
+      breathability: 1,
+      waterproof: true,
+      soleGrip: 5,
+      activityTags: ['daily', 'rain']),
 ];

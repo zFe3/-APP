@@ -67,7 +67,11 @@ class OutfitCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 14),
-            _Line(label: '上身', value: s.base.name, icon: Icons.checkroom),
+            _Line(
+              label: '上身',
+              value: [s.base.name, if (s.mid != null) s.mid!.name].join(' + '),
+              icon: Icons.checkroom,
+            ),
             if (outerLayers.isNotEmpty)
               _Line(
                 label: '外层',
@@ -76,7 +80,10 @@ class OutfitCard extends StatelessWidget {
               ),
             _Line(
               label: '下装',
-              value: s.bottom.name,
+              value: [
+                if (s.bottomInner != null) s.bottomInner!.name,
+                s.bottom.name,
+              ].join(' + '),
               icon: Icons.accessibility_new,
             ),
             _Line(

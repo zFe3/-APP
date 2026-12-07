@@ -33,9 +33,18 @@ void main() {
       return;
     }
     final s = rec.solution;
-    final top = [s.base.name, if (s.outer != null) s.outer!.name, if (s.shell != null) s.shell!.name];
+    final top = [
+      s.base.name,
+      if (s.mid != null) s.mid!.name,
+      if (s.outer != null) s.outer!.name,
+      if (s.shell != null) s.shell!.name,
+    ];
+    final low = [
+      if (s.bottomInner != null) s.bottomInner!.name,
+      s.bottom.name,
+    ];
     print('$label ${feels.toStringAsFixed(0)}℃ 风$wind 降水${pop.toStringAsFixed(0)}% -> '
-        '${top.join(' + ')} / ${s.bottom.name} / ${rec.shoes.shoe?.name ?? '—'}'
+        '${top.join(' + ')} / ${low.join(' + ')} / ${rec.shoes.shoe?.name ?? '—'}'
         '  [${rec.fitLabel}]${rec.rainNeedsGear ? ' 需挡雨' : ''}');
   }
 

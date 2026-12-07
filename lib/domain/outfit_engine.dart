@@ -50,12 +50,10 @@ class OutfitEngine {
     final pe = weather.activity == Activity.pe;
     final venue = pe ? _resolveVenue(weather, ctx) : null;
 
-    final bases = _basePool(wardrobe);
-    final bottoms = wardrobe.where((c) => c.role == LayerRole.bottom).toList();
-    final outers = wardrobe.where(_isOuterish).toList();
-    if (bases.isEmpty || bottoms.isEmpty) return null;
+    final pools = _poolsOf(wardrobe);
+    if (pools.bases.isEmpty || pools.bottoms.isEmpty) return null;
 
-    final best = _search(bases, outers, bottoms, weather, ctx, pe, venue);
+    final best = _search(pools, weather, ctx, pe, venue);
     return best == null ? null : _finish(best, weather, ctx, pe, venue);
   }
 
@@ -67,10 +65,11 @@ class OutfitEngine {
   ZoneReport inspect({
     required List<ClothingItem> garments,
     required WeatherInput weather,
+    Map<String, double> scale = const {},
   }) {
     final ctx = WeatherContext.of(weather);
     return _report(
-      supplyOf(garments, params, ctx.windStress),
+      supplyOf(garments, params, ctx.windStress, scale: scale),
       ctx,
       ctx.tempC,
     );
@@ -109,97 +108,40 @@ class OutfitEngine {
     final ctx = WeatherContext.of(weather);
     final pe = weather.activity == Activity.pe;
     final venue = pe ? _resolveVenue(weather, ctx) : null;
-    final bases = _basePool(wardrobe);
-    final bottoms = wardrobe.where((c) => c.role == LayerRole.bottom).toList();
-    final outers = wardrobe.where(_isOuterish).toList();
-    final shells =
-        outers.where((o) => o.role == LayerRole.shell).toList(growable: false);
-
-    final drafts = <_Draft>[];
-    for (final base in bases) {
-      if (pe && base.warmth > 7) continue;
-      for (final bottom in bottoms) {
-        for (final outer in <ClothingItem?>[null, ...outers]) {
-          if (outer != null && !_outerAllowed(outer, ctx)) continue;
-          for (final shell in _shellOptions(outer, shells, ctx)) {
-            final d = _evaluate(
-              base: base,
-              outer: outer,
-              shell: shell,
-              bottom: bottom,
-              ctx: ctx,
-              pe: pe,
-              venue: venue,
-            );
-            if (d != null) drafts.add(d);
-          }
-        }
-      }
-    }
-    drafts.sort((a, b) => a.penalty.compareTo(b.penalty));
+    final drafts = _enumerate(_poolsOf(wardrobe), ctx, pe, venue)
+      ..sort((a, b) => a.penalty.compareTo(b.penalty));
     return [
       for (final d in drafts.take(limit))
         (
-          signature: '${d.base.name}'
-              '${d.outer != null ? "/${d.outer!.name}" : ""}'
-              '${d.shell != null ? "+${d.shell!.name}" : ""}/${d.bottom.name}',
+          signature: d.garments.map((g) => g.name).join(' + '),
           penalty: d.penalty,
           coverage: d.report.coverage,
         ),
     ];
   }
 
+  SearchPools _poolsOf(List<ClothingItem> wardrobe) => SearchPools(
+        bases: _basePool(wardrobe),
+        mids: wardrobe
+            .where((c) => c.role == LayerRole.base && c.sleeve == Sleeve.long)
+            .toList(),
+        outers: wardrobe.where(_isOuterish).toList(),
+        bottoms: wardrobe.where((c) => c.role == LayerRole.bottom).toList(),
+        bottomInners: wardrobe
+            .where((c) => c.role == LayerRole.bottomInner)
+            .toList(),
+      );
+
   // ── 搜索 ───────────────────────────────────────────────────────────────
 
   _Draft? _search(
-    List<ClothingItem> bases,
-    List<ClothingItem> outers,
-    List<ClothingItem> bottoms,
+    SearchPools pools,
     WeatherInput weather,
     WeatherContext ctx,
     bool pe,
     PeVenue? venue,
   ) {
-    final shells =
-        outers.where((o) => o.role == LayerRole.shell).toList(growable: false);
-    final outerOptions = <ClothingItem?>[null, ...outers];
-
-    final drafts = <_Draft>[];
-
-    for (final base in bases) {
-      if (pe && base.warmth > 7) continue; // 体育课不穿厚内层
-      for (final bottom in bottoms) {
-        for (final outer in outerOptions) {
-          if (outer != null && !_outerAllowed(outer, ctx)) continue;
-          // 短袖的三种不合理，各自有物理含义：
-          // ① 配羽绒（胳膊冻着，躯干再暖也不成立）；
-          // ② 单穿或配外壳（12℃ 以下裸露胳膊；旧版是 `t<14 && (t<12 || 外层是羽绒)`
-          //    的一条混写禁令，把"短袖+薄外套在 15℃"和"短袖+冲锋衣在 3℃"混为一谈）；
-          // ③ 配薄外套：12℃ 以下才拦。
-          if (!pe && base.sleeve == Sleeve.short) {
-            if (outer?.role == LayerRole.insulation) continue;
-            if (outer?.role == LayerRole.outerLight) {
-              if (ctx.tempC < 12) continue;
-            } else if (ctx.tempC < 14) {
-              continue;
-            }
-          }
-          for (final shell in _shellOptions(outer, shells, ctx)) {
-            final draft = _evaluate(
-              base: base,
-              outer: outer,
-              shell: shell,
-              bottom: bottom,
-              ctx: ctx,
-              pe: pe,
-              venue: venue,
-            );
-            if (draft != null) drafts.add(draft);
-          }
-        }
-      }
-    }
-
+    final drafts = _enumerate(pools, ctx, pe, venue);
     if (drafts.isEmpty) return null;
 
     drafts.sort((a, b) => a.penalty.compareTo(b.penalty));
@@ -208,6 +150,80 @@ class OutfitEngine {
         drafts.where((d) => d.penalty <= best + params.tieEpsilon).toList()
           ..sort(_stableOrder);
     return near.first;
+  }
+
+  /// 全部候选：base × 中层 × 外裤 × 秋裤 × 外层 × 壳。
+  List<_Draft> _enumerate(
+    SearchPools pools,
+    WeatherContext ctx,
+    bool pe,
+    PeVenue? venue,
+  ) {
+    final shells =
+        pools.outers.where((o) => o.role == LayerRole.shell).toList(growable: false);
+    final outerOptions = <ClothingItem?>[null, ...pools.outers];
+
+    final drafts = <_Draft>[];
+    for (final base in pools.bases) {
+      if (pe && base.warmth > 7) continue; // 体育课不穿厚内层
+      final midOptions = <ClothingItem?>[
+        null,
+        if (!pe &&
+            base.sleeve == Sleeve.long &&
+            ctx.tempC <= params.midLayerMaxTemp)
+          ...pools.mids.where((m) =>
+              m.id != base.id && m.warmth >= base.warmth + 2),
+      ];
+      for (final mid in midOptions) {
+        for (final bottom in pools.bottoms) {
+          final innerOptions = <ClothingItem?>[
+            null,
+            if (ctx.tempC <= params.bottomInnerMaxTemp)
+              ...pools.bottomInners.where((i) => i.warmth < bottom.warmth),
+          ];
+          for (final inner in innerOptions) {
+            for (final outer in outerOptions) {
+              if (outer != null && !_outerAllowed(outer, ctx)) continue;
+              if (!_shortSleeveOk(base, mid, outer, ctx, pe)) continue;
+              for (final shell in _shellOptions(outer, shells, ctx, pe)) {
+                final draft = _evaluate(
+                  base: base,
+                  mid: mid,
+                  outer: outer,
+                  shell: shell,
+                  bottom: bottom,
+                  inner: inner,
+                  ctx: ctx,
+                  pe: pe,
+                  venue: venue,
+                );
+                if (draft != null) drafts.add(draft);
+              }
+            }
+          }
+        }
+      }
+    }
+    return drafts;
+  }
+
+  /// 短袖的三种不合理，各自有物理含义：
+  /// ① 配羽绒（胳膊冻着，躯干再暖也不成立）；
+  /// ② 单穿或配外壳（12℃ 以下裸露胳膊）；
+  /// ③ 配薄外套：12℃ 以下才拦。
+  /// 另外短袖外面套不了长袖中层。
+  bool _shortSleeveOk(
+    ClothingItem base,
+    ClothingItem? mid,
+    ClothingItem? outer,
+    WeatherContext ctx,
+    bool pe,
+  ) {
+    if (pe || base.sleeve != Sleeve.short) return true;
+    if (mid != null) return false;
+    if (outer?.role == LayerRole.insulation) return false;
+    if (outer?.role == LayerRole.outerLight) return ctx.tempC >= 12;
+    return ctx.tempC >= 14;
   }
 
   bool _outerAllowed(ClothingItem outer, WeatherContext ctx) {
@@ -220,13 +236,17 @@ class OutfitEngine {
     };
   }
 
-  /// 外壳只能叠在保暖层上，且只在很冷时
+  /// 壳只做「最外层」，**不再默认罩在羽绒外面**。
+  ///
+  /// 羽绒自己就挡风，罩一层壳进屋只能脱掉壳、越穿越热；只有体育课的
+  /// 洋葱式热身需要「羽绒 + 壳，热身后脱羽绒」这种叠法。
   List<ClothingItem?> _shellOptions(
     ClothingItem? outer,
     List<ClothingItem> shells,
     WeatherContext ctx,
+    bool pe,
   ) {
-    if (outer == null) return const [null];
+    if (outer == null || !pe) return const [null];
     if (outer.role != LayerRole.insulation) return const [null];
     if (ctx.tempC > params.shellLayerMaxTemp) return const [null];
     return <ClothingItem?>[null, ...shells];
@@ -234,16 +254,22 @@ class OutfitEngine {
 
   _Draft? _evaluate({
     required ClothingItem base,
+    required ClothingItem? mid,
     required ClothingItem? outer,
     required ClothingItem? shell,
     required ClothingItem bottom,
+    required ClothingItem? inner,
     required WeatherContext ctx,
     required bool pe,
     required PeVenue? venue,
   }) {
-    final garments = <ClothingItem>[base, ?outer, ?shell, bottom];
+    final garments = <ClothingItem>[base, ?mid, ?outer, ?shell, bottom, ?inner];
+    final scale = <String, double>{
+      if (mid != null) mid.id: midLayerScale,
+      if (inner != null) inner.id: innerBottomScale,
+    };
 
-    final supply = supplyOf(garments, params, ctx.windStress);
+    final supply = supplyOf(garments, params, ctx.windStress, scale: scale);
     final report = _report(supply, ctx, ctx.tempC);
 
     var penalty = _penalty(report);
@@ -263,7 +289,7 @@ class OutfitEngine {
         if (shell != null &&
             (ctx.rainNeedsGear || ctx.windProofNeed >= 0.7))
           shell,
-        bottom,
+        bottom, ?inner,
       ];
       active = _report(
           supplyOf(activeGarments, params, ctx.windStress), ctx, activeTemp);
@@ -272,7 +298,7 @@ class OutfitEngine {
 
     // 风：偏好防风外层（少量，只在与"不防风"打平时起作用）
     var windBlock = 0.0;
-    for (final g in [base, outer, shell]) {
+    for (final g in [base, mid, outer, shell]) {
       if (g != null) windBlock += g.windBlock;
     }
     // 防风只在"本来就冷"的时候值钱：15℃ 的风再大也不该为了挡风多穿一层，
@@ -292,9 +318,11 @@ class OutfitEngine {
 
     return _Draft(
       base: base,
+      mid: mid,
       outer: outer,
       shell: shell,
       bottom: bottom,
+      inner: inner,
       garments: garments,
       report: report,
       active: active,
@@ -435,6 +463,8 @@ class OutfitEngine {
       phases: phases,
       peVenue: venue,
       coverage: report.coverage,
+      mid: draft.mid,
+      bottomInner: draft.inner,
     );
   }
 
@@ -513,13 +543,33 @@ class OutfitEngine {
   static String _pop(double p) => '${(p * 100).round()}%';
 }
 
+/// 衣柜里参与枚举的候选池。中层与秋裤单独成池，因为它们不是"另选一件外层"，
+/// 而是**叠在已有衣物下面**的内层件。
+class SearchPools {
+  const SearchPools({
+    required this.bases,
+    required this.mids,
+    required this.outers,
+    required this.bottoms,
+    required this.bottomInners,
+  });
+
+  final List<ClothingItem> bases;
+  final List<ClothingItem> mids;
+  final List<ClothingItem> outers;
+  final List<ClothingItem> bottoms;
+  final List<ClothingItem> bottomInners;
+}
+
 /// 候选草稿。解本身在打分阶段还不需要，先把体检单和罚分备好。
 class _Draft {
   _Draft({
     required this.base,
+    required this.mid,
     required this.outer,
     required this.shell,
     required this.bottom,
+    required this.inner,
     required this.garments,
     required this.report,
     required this.active,
@@ -529,9 +579,11 @@ class _Draft {
   }) : warnings = <String>[];
 
   final ClothingItem base;
+  final ClothingItem? mid;
   final ClothingItem? outer;
   final ClothingItem? shell;
   final ClothingItem bottom;
+  final ClothingItem? inner;
   final List<ClothingItem> garments;
   final ZoneReport report;
   final ZoneReport? active;

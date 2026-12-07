@@ -143,6 +143,7 @@ String _roleLabel(LayerRole role) => switch (role) {
       LayerRole.shell => '防风外壳',
       LayerRole.outerLight => '薄外套',
       LayerRole.bottom => '下装',
+      LayerRole.bottomInner => '秋裤',
       LayerRole.accessory => '配件',
     };
 
@@ -152,6 +153,7 @@ IconData _roleIcon(LayerRole role) => switch (role) {
       LayerRole.shell => Icons.wind_power,
       LayerRole.outerLight => Icons.dry_cleaning,
       LayerRole.bottom => Icons.accessibility_new,
+      LayerRole.bottomInner => Icons.thermostat,
       LayerRole.accessory => Icons.watch,
     };
 
