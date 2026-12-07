@@ -72,6 +72,9 @@ class ThermalParams {
     // 再高就是"为了叠而叠"，只会让方案变臃肿。
     this.midLayerMaxTemp = 18.0,
     this.bottomInnerMaxTemp = 6.0,
+    // 外套当"中层"（秋衣 + 薄外套 + 厚羽绒）只在 8℃ 以下成立；
+    // 暖天里两件外套叠着只是笨重。
+    this.coatMidMaxTemp = 8.0,
     // ── 择优 ────────────────────────────────────────────────
     this.tieEpsilon = 0.0015,
     this.windReward = 0.03,
@@ -133,6 +136,7 @@ class ThermalParams {
   final int maxPieces;
   final double midLayerMaxTemp;
   final double bottomInnerMaxTemp;
+  final double coatMidMaxTemp;
 
   final double tieEpsilon;
   final double windReward;

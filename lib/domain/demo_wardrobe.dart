@@ -24,6 +24,15 @@ const demoWardrobe = <ClothingItem>[
       role: LayerRole.outerLight,
       warmth: 5,
       windBlock: 0.35),
+  // 冬天真正缺的一件：抓绒/厚针织，穿在秋衣或卫衣外、羽绒内。
+  // 北方 -10℃ 上下靠"秋衣 + 厚外套 + 厚羽绒"才够，只靠两件的话
+  // 要么羽绒里空荡荡，要么被迫把冲锋衣也套上。
+  ClothingItem(
+      id: 'out-coat',
+      name: '厚外套（抓绒）',
+      role: LayerRole.outerLight,
+      warmth: 8,
+      windBlock: 0.30),
   ClothingItem(
       id: 'out-shell',
       name: '冲锋衣',

@@ -122,8 +122,12 @@ class OutfitEngine {
 
   SearchPools _poolsOf(List<ClothingItem> wardrobe) => SearchPools(
         bases: _basePool(wardrobe),
+        // 中层可以是长袖内搭（卫衣/秋衣），也可以是长袖薄外套/厚外套——
+        // 「秋衣 + 薄外套 + 厚羽绒」里的薄外套就是中层，不是第二件外套。
         mids: wardrobe
-            .where((c) => c.role == LayerRole.base && c.sleeve == Sleeve.long)
+            .where((c) =>
+                c.sleeve == Sleeve.long &&
+                (c.role == LayerRole.base || c.role == LayerRole.outerLight))
             .toList(),
         outers: wardrobe.where(_isOuterish).toList(),
         bottoms: wardrobe.where((c) => c.role == LayerRole.bottom).toList(),
@@ -172,9 +176,15 @@ class OutfitEngine {
             base.sleeve == Sleeve.long &&
             ctx.tempC <= params.midLayerMaxTemp)
           ...pools.mids.where((m) =>
-              m.id != base.id && m.warmth >= base.warmth + 2),
+              m.id != base.id &&
+              m.warmth >=
+                  base.warmth + (m.role == LayerRole.outerLight ? 0 : 2)),
       ];
       for (final mid in midOptions) {
+        // 外套当中层时，外面必须再有一件真正的保暖外层，否则就是
+        // 「薄外套 + 薄外套」这种伪叠穿；而外套当外层时，中层只能是内搭。
+        final coatAsMid = mid != null && mid.role == LayerRole.outerLight;
+        if (coatAsMid && ctx.tempC > params.coatMidMaxTemp) continue;
         for (final bottom in pools.bottoms) {
           final innerOptions = <ClothingItem?>[
             null,
@@ -184,6 +194,12 @@ class OutfitEngine {
           for (final inner in innerOptions) {
             for (final outer in outerOptions) {
               if (outer != null && !_outerAllowed(outer, ctx)) continue;
+              // 外套当中层时，外面必须是羽绒/冲锋衣这类真外层；
+              // 而外套当外层时不可能再有外套中层（coatAsMid 已限定）。
+              if (coatAsMid &&
+                  (outer == null || outer.role == LayerRole.outerLight)) {
+                continue;
+              }
               if (!_shortSleeveOk(base, mid, outer, ctx, pe)) continue;
               for (final shell in _shellOptions(outer, shells, ctx, pe)) {
                 final draft = _evaluate(
@@ -232,6 +248,9 @@ class OutfitEngine {
     return switch (outer.role) {
       LayerRole.insulation => t < params.insulationForbiddenAbove,
       LayerRole.shell => t < params.shellForbiddenAbove,
+      // 薄外套/抓绒挡不住零下的风：热阻算得够也不该让它当最外层
+      // （−10℃ 给「短袖 + 卫衣 + 抓绒」就是这么来的）
+      LayerRole.outerLight => t > 0,
       _ => true,
     };
   }

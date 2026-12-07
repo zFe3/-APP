@@ -81,6 +81,38 @@ void main() {
     });
   });
 
+  group('叠穿：厚外套当地层，不当地皮', () {
+    test('−20℃ 上身至少三层，且最外层是羽绒', () {
+      final s = _at(-20);
+      expect(s.garments.length, greaterThanOrEqualTo(3),
+          reason: '−20℃ 只穿两件上身是 v1 的症状');
+      expect(s.outer?.role, LayerRole.insulation);
+    });
+
+    test('0℃ 以下不让薄外套/抓绒当最外层', () {
+      for (var t = -20.0; t <= 0.0; t += 1.0) {
+        final s = _at(t);
+        expect(s.outer?.role, isNot(LayerRole.outerLight),
+            reason: '$t℃ 把薄外套当最外层，风一吹就透了');
+      }
+    });
+
+    test('外套当中层时，外面一定还有真外层', () {
+      for (var t = -20.0; t <= 8.0; t += 1.0) {
+        final s = _at(t);
+        final mid = s.mid;
+        if (mid == null || mid.role != LayerRole.outerLight) continue;
+        expect(s.outer, isNotNull, reason: '$t℃ 只有两层外套叠着，等于没穿羽绒');
+        expect(s.outer!.role, isNot(LayerRole.outerLight));
+      }
+    });
+
+    test('衣柜里有厚外套时，−18℃ 会用它而不是硬扛两件', () {
+      final s = _at(-18);
+      expect(s.garments.map((g) => g.name), contains('厚外套（抓绒）'));
+    });
+  });
+
   group('体育课：两个时段，不是一套硬扛', () {
     test('−15℃ 室外体育课不裸臂', () {
       final s = _at(-15, act: Activity.pe, venue: PeVenue.outdoor);
