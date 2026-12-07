@@ -1,0 +1,158 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:student_overview/core/constants/enums.dart';
+import 'package:student_overview/domain/demo_wardrobe.dart';
+import 'package:student_overview/domain/models.dart';
+import 'package:student_overview/domain/outfit_engine.dart';
+import 'package:student_overview/domain/thermal_model.dart';
+
+const _engine = OutfitEngine(ThermalParams());
+
+OutfitSolution _at(
+  double t, {
+  int wind = 2,
+  double pop = 0,
+  Activity act = Activity.lesson,
+  PeVenue? venue,
+}) =>
+    _engine.solve(
+      wardrobe: demoWardrobe,
+      weather: WeatherInput(
+        feelsC: t,
+        windScale: wind,
+        precipProb: pop,
+        activity: act,
+        peVenue: venue,
+      ),
+    )!;
+
+ZoneFit _zone(OutfitSolution s, BodyZone z) => s.zones!.byZone(z)!;
+
+void main() {
+  group('分区热平衡：下身不再给上身腾地方', () {
+    test('−15℃ 不能是「厚羽绒 + 薄裤子」', () {
+      final s = _at(-15);
+      expect(s.bottom.warmth, greaterThanOrEqualTo(7),
+          reason: '−15℃ 穿薄裤子是 v1 的典型产物');
+      expect(_zone(s, BodyZone.legs).ratio, greaterThanOrEqualTo(0.9));
+    });
+
+    test('−20~20℃ 每个部位都基本够暖', () {
+      for (var t = -20.0; t <= 20.0; t += 1.0) {
+        final s = _at(t);
+        for (final zone in s.zones!.zones) {
+          if (!zone.isBinding) continue;
+          expect(zone.ratio, greaterThanOrEqualTo(0.85),
+              reason: '$t℃ ${zone.kindLabel} 供给 ${zone.actual} / '
+                  '需求 ${zone.needLo}');
+        }
+      }
+    });
+
+    test('不存在「越冷穿越少」：下装保暖随温度不增', () {
+      double? previous;
+      for (var t = -20.0; t <= 30.0; t += 0.5) {
+        final warmth = _at(t).bottom.warmth.toDouble();
+        if (previous != null) {
+          expect(warmth, lessThanOrEqualTo(previous),
+              reason: '$t℃ 的下装比更冷时还薄');
+        }
+        previous = warmth;
+      }
+    });
+  });
+
+  group('配件与需求挂钩', () {
+    test('≥20℃ 不给围巾/棉帽/手套，即使风大', () {
+      for (final wind in [4, 6]) {
+        final s = _at(20, wind: wind);
+        expect(s.accessories, isEmpty);
+        final hot = _at(30, wind: 6);
+        expect(hot.accessories, isEmpty);
+      }
+    });
+
+    test('−15℃ 给齐保暖配件', () {
+      final s = _at(-15);
+      final names = s.accessories.map((a) => a.name).toList();
+      expect(names, containsAll(<String>['棉帽', '围巾', '手套']));
+    });
+  });
+
+  group('体育课：两个时段，不是一套硬扛', () {
+    test('−15℃ 室外体育课不裸臂', () {
+      final s = _at(-15, act: Activity.pe, venue: PeVenue.outdoor);
+      expect(s.base.sleeve, Sleeve.long);
+      expect(_zone(s, BodyZone.arms).ratio, greaterThanOrEqualTo(0.85),
+          reason: '短袖上体育课在 −15℃ 是 v1 的症状');
+      expect(s.accessories, isNotEmpty);
+      expect(s.phases.length, greaterThanOrEqualTo(2));
+      expect(s.phases.first.garments.length,
+          greaterThan(s.phases[1].garments.length),
+          reason: '运动时应该可以脱掉一层');
+    });
+
+    test('室内体育课有供暖下限，运动装更轻', () {
+      final indoor = _at(0, act: Activity.pe, venue: PeVenue.indoor);
+      final outdoor = _at(0, act: Activity.pe, venue: PeVenue.outdoor);
+      expect(indoor.garments.length, lessThanOrEqualTo(outdoor.garments.length));
+      expect(indoor.phases.last.label, contains('回程'));
+    });
+  });
+
+  group('雨是连续的，不是 0.5℃ 的开关', () {
+    test('10~13℃ 降水 90% 方案一致（都给能挡雨的外层）', () {
+      final sigs = <String>{};
+      for (var t = 10.0; t <= 13.0; t += 0.5) {
+        final s = _at(t, pop: 0.9, wind: 4);
+        expect(s.outer, isNotNull);
+        expect(s.outer!.waterproof || s.outer!.windBlock >= 0.6, isTrue,
+            reason: '$t℃ 湿冷有雨却没有挡雨外层');
+        sigs.add(s.garmentSignature);
+      }
+      expect(sigs.length, lessThanOrEqualTo(2), reason: '0.5℃ 内不该换好几套');
+    });
+
+    test('热天大雨由伞解决，不逼出防水壳', () {
+      final s = _at(30, pop: 0.96, wind: 2);
+      expect(s.outer, isNull);
+    });
+  });
+
+  test('高温段不再恒为「偏厚」', () {
+    for (final t in [22.0, 25.0, 30.0, 33.0]) {
+      final b = _at(t).zones!.binding;
+      expect(b.excess, lessThan(0.01), reason: '$t℃ 被判过厚');
+    }
+  });
+
+  test('短袖永远不配羽绒', () {
+    for (var t = -20.0; t <= 30.0; t += 0.5) {
+      final s = _at(t);
+      if (s.base.sleeve != Sleeve.short) continue;
+      expect(s.outer?.role, isNot(LayerRole.insulation), reason: '$t℃ 短袖配羽绒');
+    }
+  });
+
+  test('衣柜不够时明说缺口，而不是给凑数解', () {
+    final thin = demoWardrobe
+        .where((c) => !c.name.contains('羽绒') && c.role != LayerRole.shell)
+        .toList();
+    final s = OutfitEngine(const ThermalParams()).solve(
+      wardrobe: thin,
+      weather: const WeatherInput(feelsC: -15, windScale: 2),
+    )!;
+    expect(s.coverage, lessThan(0.85));
+    expect(s.wardrobeSufficient, isFalse);
+    expect(s.warnings.join(), contains('衣柜不足以应对'));
+  });
+
+  test('方案不来回翻转：不出现 A→B→A', () {
+    final sigs = [
+      for (var t = -20.0; t <= 30.0; t += 0.5) _at(t).garmentSignature,
+    ];
+    for (var i = 0; i + 2 < sigs.length; i++) {
+      expect(sigs[i] == sigs[i + 2] && sigs[i] != sigs[i + 1], isFalse,
+          reason: '${-20 + i * 0.5}℃ 起出现 A→B→A 抖动');
+    }
+  });
+}

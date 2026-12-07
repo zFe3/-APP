@@ -1,0 +1,283 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/providers.dart';
+import '../../core/constants/enums.dart';
+import '../../data/db/app_database.dart';
+import '../../domain/demo_wardrobe.dart';
+import '../../domain/models.dart';
+
+/// 衣柜页：目前支持"从常用清单批量添加"和"归档"。
+/// 自定义录入（改保暖值、加图片）留到下一轮。
+class WardrobePage extends ConsumerWidget {
+  const WardrobePage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rows = ref.watch(wardrobeRowsProvider);
+    final shoes = ref.watch(shoeRowsProvider);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('衣柜')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _openAdd(context, ref),
+        icon: const Icon(Icons.add),
+        label: const Text('添加'),
+      ),
+      body: rows.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('读取失败：${e.runtimeType}')),
+        data: (items) {
+          final shoeList = shoes.value ?? const <Shoe>[];
+          if (items.isEmpty && shoeList.isEmpty) {
+            return _EmptyState(onAdd: () => _openAdd(context, ref));
+          }
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+            children: [
+              ..._clothingSections(context, ref, items),
+              if (shoeList.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text('鞋柜', style: Theme.of(context).textTheme.titleSmall),
+                for (final s in shoeList)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.do_not_step_outlined),
+                    title: Text(s.name),
+                    subtitle: Text('保暖 ${s.warmth} · 透气 ${s.breathability}'
+                        '${s.waterproof ? " · 防水" : ""}'),
+                    trailing: IconButton(
+                      tooltip: '移除',
+                      icon: const Icon(Icons.remove_circle_outline),
+                      onPressed: () async {
+                        await ref
+                            .read(wardrobeRepositoryProvider)
+                            .archiveShoe(s.id);
+                        ref.invalidate(shoeRowsProvider);
+                      },
+                    ),
+                  ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  List<Widget> _clothingSections(
+    BuildContext context,
+    WidgetRef ref,
+    List<Clothing> items,
+  ) {
+    final byRole = <LayerRole, List<Clothing>>{};
+    for (final c in items) {
+      byRole.putIfAbsent(c.layerRole, () => []).add(c);
+    }
+    const order = [
+      LayerRole.base,
+      LayerRole.insulation,
+      LayerRole.shell,
+      LayerRole.outerLight,
+      LayerRole.bottom,
+      LayerRole.accessory,
+    ];
+    final widgets = <Widget>[];
+    for (final role in order) {
+      final list = byRole[role];
+      if (list == null || list.isEmpty) continue;
+      widgets.add(Padding(
+        padding: const EdgeInsets.only(top: 8, bottom: 4),
+        child: Text(_roleLabel(role),
+            style: Theme.of(context).textTheme.titleSmall),
+      ));
+      for (final c in list) {
+        widgets.add(ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(_roleIcon(role)),
+          title: Text(c.name),
+          subtitle: Text([
+            '保暖 ${c.warmth}',
+            if (c.sleeve == Sleeve.short) '短袖',
+            if (c.windBlock >= 0.6) '防风',
+            if (c.waterproof) '防水',
+          ].join(' · ')),
+          trailing: IconButton(
+            tooltip: '移除',
+            icon: const Icon(Icons.remove_circle_outline),
+            onPressed: () async {
+              await ref.read(wardrobeRepositoryProvider).archiveClothing(c.id);
+              ref.invalidate(wardrobeRowsProvider);
+            },
+          ),
+        ));
+      }
+    }
+    return widgets;
+  }
+
+  Future<void> _openAdd(BuildContext context, WidgetRef ref) async {
+    final picked = await showModalBottomSheet<_Picked>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => const _PresetSheet(),
+    );
+    if (picked == null) return;
+    final repo = ref.read(wardrobeRepositoryProvider);
+    for (final c in picked.clothing) {
+      await repo.addClothing(c);
+    }
+    for (final s in picked.shoes) {
+      await repo.addShoe(s);
+    }
+    ref.invalidate(wardrobeRowsProvider);
+    ref.invalidate(shoeRowsProvider);
+    ref.invalidate(outfitProvider);
+  }
+}
+
+String _roleLabel(LayerRole role) => switch (role) {
+      LayerRole.base => '上身',
+      LayerRole.insulation => '保暖外层',
+      LayerRole.shell => '防风外壳',
+      LayerRole.outerLight => '薄外套',
+      LayerRole.bottom => '下装',
+      LayerRole.accessory => '配件',
+    };
+
+IconData _roleIcon(LayerRole role) => switch (role) {
+      LayerRole.base => Icons.checkroom,
+      LayerRole.insulation => Icons.ac_unit,
+      LayerRole.shell => Icons.wind_power,
+      LayerRole.outerLight => Icons.dry_cleaning,
+      LayerRole.bottom => Icons.accessibility_new,
+      LayerRole.accessory => Icons.watch,
+    };
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({required this.onAdd});
+
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.checkroom,
+                size: 48, color: theme.colorScheme.onSurfaceVariant),
+            const SizedBox(height: 12),
+            Text('衣柜是空的', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 6),
+            Text(
+              '至少需要一件上身、一件外层、一件下装，才能算出搭配。',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: onAdd,
+              icon: const Icon(Icons.playlist_add),
+              label: const Text('从常用清单添加'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Picked {
+  const _Picked({required this.clothing, required this.shoes});
+  final List<ClothingItem> clothing;
+  final List<ShoeItem> shoes;
+}
+
+/// 常用清单：勾选后一次写入。清单来自 domain/demo_wardrobe.dart，
+/// 与求解器测试用的是同一份数据，避免"演示能穿、真机穿不了"。
+class _PresetSheet extends StatefulWidget {
+  const _PresetSheet();
+
+  @override
+  State<_PresetSheet> createState() => _PresetSheetState();
+}
+
+class _PresetSheetState extends State<_PresetSheet> {
+  final _pickedC = <String>{};
+  final _pickedS = <String>{};
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 16,
+        right: 16,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('从常用清单添加', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text('勾选你实际有的。之后可以再单独改保暖档。',
+              style: theme.textTheme.bodySmall),
+          const SizedBox(height: 8),
+          Flexible(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final c in demoWardrobe)
+                  CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    value: _pickedC.contains(c.id),
+                    title: Text('${c.name}（${_roleLabel(c.role)}）'),
+                    subtitle: Text('保暖 ${c.warmth}'
+                        '${c.windBlock >= 0.6 ? " · 防风" : ""}'
+                        '${c.waterproof ? " · 防水" : ""}'),
+                    onChanged: (v) => setState(() {
+                      v == true ? _pickedC.add(c.id) : _pickedC.remove(c.id);
+                    }),
+                  ),
+                const Divider(),
+                for (final s in demoShoes)
+                  CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    value: _pickedS.contains(s.id),
+                    title: Text(s.name),
+                    subtitle: Text('保暖 ${s.warmth} · 透气 ${s.breathability}'
+                        '${s.waterproof ? " · 防水" : ""}'),
+                    onChanged: (v) => setState(() {
+                      v == true ? _pickedS.add(s.id) : _pickedS.remove(s.id);
+                    }),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: _pickedC.isEmpty && _pickedS.isEmpty
+                ? null
+                : () => Navigator.of(context).pop(_Picked(
+                      clothing: demoWardrobe
+                          .where((c) => _pickedC.contains(c.id))
+                          .toList(),
+                      shoes:
+                          demoShoes.where((s) => _pickedS.contains(s.id)).toList(),
+                    )),
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            child: Text('添加 ${_pickedC.length + _pickedS.length} 件'),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -1,0 +1,202 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:student_overview/core/constants/enums.dart';
+import 'package:student_overview/data/datasources/weather/hourly_point.dart';
+import 'package:student_overview/domain/demo_wardrobe.dart';
+import 'package:student_overview/domain/outfit_service.dart';
+import 'package:student_overview/domain/weather_digest.dart';
+
+HourlyPoint _h(int hour, {int wind = 4, double pop = 20, double temp = -5}) =>
+    HourlyPoint(
+      localTime: DateTime(2026, 12, 7, hour),
+      tempC: temp,
+      feelsC: temp - 7,
+      humidityPct: 40,
+      windScale: wind,
+      windSpeedMs: 7,
+      precipProbPct: pop,
+    );
+
+WeatherDigest _digest({
+  double feels = -12,
+  int wind = 4,
+  double pop = 20,
+}) =>
+    WeatherDigest.ofHours(feels, [_h(10, wind: wind, pop: pop)]);
+
+void main() {
+  const service = OutfitService();
+
+  group('穿搭推荐', () {
+    test('衣柜为空时不硬凑，返回 null', () {
+      final rec = service.recommend(
+        digest: _digest(),
+        wardrobe: const [],
+        shoes: demoShoes,
+      );
+      expect(rec, isNull);
+    });
+
+    test('−12℃：必须有外层，且给出鞋', () {
+      final rec = service.recommend(
+        digest: _digest(),
+        wardrobe: demoWardrobe,
+        shoes: demoShoes,
+      )!;
+
+      expect(rec.solution.base.role, LayerRole.base);
+      expect(rec.solution.outer, isNotNull, reason: '−12℃ 不该只穿一件');
+      expect(rec.solution.bottom.role, LayerRole.bottom);
+      expect(rec.shoes.shoe, isNotNull);
+      // 保暖上限内应基本满足需求
+      expect(rec.solution.rWear, greaterThan(rec.solution.rNeed * 0.7));
+    });
+
+    test('降水 80%：外层必须防水或强防风', () {
+      final rec = service.recommend(
+        digest: _digest(feels: 5, pop: 80),
+        wardrobe: demoWardrobe,
+        shoes: demoShoes,
+      )!;
+
+      final outer = rec.solution.outer!;
+      expect(outer.waterproof || outer.windBlock >= 0.6, isTrue);
+    });
+
+    test('回归：30℃ 降雨 96% 不该逼出防水靴', () {
+      final rec = service.recommend(
+        digest: _digest(feels: 30, pop: 96, wind: 2),
+        wardrobe: demoWardrobe,
+        shoes: demoShoes,
+      )!;
+
+      expect(rec.solution.outer, isNull, reason: '热天不加外套');
+      expect(rec.shoes.shoe!.name, isNot('防水短靴'));
+      expect(rec.shoes.shoe!.breathability, greaterThanOrEqualTo(3));
+      expect(rec.rainNeedsGear, isFalse);
+      expect(rec.gaps.join(), isNot(contains('防水')));
+    });
+
+    test('体育课：鞋必须是运动鞋', () {
+      final rec = service.recommend(
+        digest: _digest(feels: 15, pop: 0),
+        wardrobe: demoWardrobe,
+        shoes: demoShoes,
+        activity: Activity.pe,
+      )!;
+
+      expect(rec.shoes.shoe!.activityTags, contains('sports'));
+    });
+
+    test('没鞋时仍给衣服，但把缺口讲清楚', () {
+      final rec = service.recommend(
+        digest: _digest(),
+        wardrobe: demoWardrobe,
+        shoes: const [],
+      )!;
+
+      expect(rec.solution.base, isNotNull);
+      expect(rec.shoes.shoe, isNull);
+      expect(rec.gaps.join(), contains('鞋柜'));
+    });
+
+    test('雨天缺防水装备时列入缺口', () {
+      final noRainGear = demoWardrobe
+          .where((c) => !c.waterproof)
+          .toList(growable: false);
+      final rec = service.recommend(
+        digest: _digest(feels: 5, pop: 90),
+        wardrobe: noRainGear,
+        shoes: const [],
+      )!;
+
+      expect(rec.gaps.join(), contains('防水'));
+    });
+  });
+
+  group('fitLabel 评价', () {
+    test('输出是带部位的人话（不再是一个全身总和的判断）', () {
+      final rec = service.recommend(
+        digest: _digest(),
+        wardrobe: demoWardrobe,
+        shoes: demoShoes,
+      )!;
+      expect(rec.fitLabel, contains('刚刚好'));
+    });
+
+    test('极端高温也只是「刚刚好」，不是恒定的「偏厚」', () {
+      final rec = service.recommend(
+        digest: _digest(feels: 30, pop: 0, wind: 2),
+        wardrobe: demoWardrobe,
+        shoes: demoShoes,
+      )!;
+      expect(rec.fitLabel, contains('刚刚好'));
+    });
+  });
+
+  group('一天里的温差', () {
+    // 早上 4℃、中午 20℃、傍晚 10℃ 的典型秋冬日
+    List<HourlyPoint> day({double morning = 4, double midday = 20, double evening = 10}) => [
+          _h(7, temp: morning),
+          _h(8, temp: morning),
+          _h(12, temp: midday),
+          _h(13, temp: midday),
+          _h(18, temp: evening),
+        ];
+
+    test('时段体感从逐小时数据里拆出来，不再只有一个日均值', () {
+      final digest = WeatherDigest.ofHours(12, day());
+      expect(digest.morningFeels, closeTo(-3, 0.01));
+      expect(digest.middayFeels, closeTo(13, 0.01));
+      expect(digest.eveningFeels, closeTo(3, 0.01));
+      expect(digest.swing, greaterThan(10));
+    });
+
+    test('时段均值用全天数据，不受 8–18 决策窗口限制', () {
+      final digest = WeatherDigest.ofHours(10, [
+        _h(6, temp: -10),
+        _h(19, temp: 20),
+      ]);
+      expect(digest.morningFeels, closeTo(-17, 0.01));
+      expect(digest.eveningFeels, closeTo(13, 0.01));
+    });
+
+    test('基准取早上出门，不是日均', () {
+      final digest = WeatherDigest.ofHours(12, day());
+      expect(digest.commuteFeels, closeTo(-3, 0.01));
+    });
+
+    test('温差大时给「中午脱、傍晚加」的时间线', () {
+      final rec = service.recommend(
+        // 傍晚比早上更冷，才会出现「加衣服」
+        digest: WeatherDigest.ofHours(12, day(evening: -8)),
+        wardrobe: demoWardrobe,
+        shoes: demoShoes,
+      )!;
+
+      expect(rec.timeline, isNotEmpty);
+      final midday = rec.timeline.firstWhere((p) => p.label.contains('中午'));
+      expect(midday.action, contains('脱掉'), reason: '中午更暖，应当脱');
+      final evening = rec.timeline.firstWhere((p) => p.label.contains('傍晚'));
+      expect(evening.action, contains('加上'), reason: '傍晚更冷，应当加');
+    });
+
+    test('温差不到 2℃ 就不生成时间线（避免噪音）', () {
+      final rec = service.recommend(
+        digest: WeatherDigest.ofHours(12, day(morning: 12, midday: 13, evening: 12.5)),
+        wardrobe: demoWardrobe,
+        shoes: demoShoes,
+      )!;
+      expect(rec.timeline, isEmpty);
+    });
+
+    test('没有逐时数据时退回日均，行为和以前一致', () {
+      final rec = service.recommend(
+        digest: _digest(),
+        wardrobe: demoWardrobe,
+        shoes: demoShoes,
+      )!;
+      expect(rec.digest.morningFeels, isNull);
+      expect(rec.timeline, isEmpty);
+    });
+  });
+}

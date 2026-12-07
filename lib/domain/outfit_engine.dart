@@ -1,0 +1,545 @@
+import 'dart:math' as math;
+
+import '../core/constants/enums.dart';
+import 'models.dart';
+import 'thermal_model.dart';
+import 'weather_context.dart';
+
+/// 求解器 v2：分区热平衡。
+///
+/// 与最早那版「全身热阻总和」的根本差别在**约束的对象**：
+/// - 旧版只有一个标量热阻 R，先把全身需求合成一个数，再把上下身供给合成
+///   一个数，最后比大小。于是"下身不够"不是要满足的约束，只是上身穿够
+///   之后剩下的余数——`厚羽绒 + 薄裤子` 是它的直接产物。
+/// - v2 按躯干 / 上肢 / 下肢分别求需求带，每件衣物带一个覆盖向量，
+///   任何部位低于下界都要付代价，且**冷是线性罚、热是平方罚**：
+///   宁可多穿一点，不能局部冻着。
+///
+/// 其余三处结构性修正：
+/// - 风是**减法**：只削弱不防风那几层的有效热阻，不再给供给"加成"
+///   （体感本身已含风寒，旧版等于算了两遍）；
+/// - 雨是**连续**的：湿冷压力由温度、风、降水概率平滑合成，衣物与鞋共用
+///   同一个判据，不再各自写一份 12℃/6 级；
+/// - 体育课是**两个时段**：路上按真实温度穿，运动中按 +6℃（室内有下限）
+///   选，两者加权取最小，并给出脱穿节点。
+class OutfitEngine {
+  const OutfitEngine(this.params);
+
+  final ThermalParams params;
+
+  static const List<ClothingItem> accessoryPool = [
+    ClothingItem(
+        id: 'acc-gloves', name: '手套', role: LayerRole.accessory, warmth: 5),
+    ClothingItem(
+        id: 'acc-scarf', name: '围巾', role: LayerRole.accessory, warmth: 6),
+    ClothingItem(
+        id: 'acc-beanie', name: '棉帽', role: LayerRole.accessory, warmth: 6),
+    ClothingItem(
+        id: 'acc-cap', name: '棒球帽', role: LayerRole.accessory, warmth: 1),
+    ClothingItem(
+        id: 'acc-sleevelet', name: '袖套', role: LayerRole.accessory, warmth: 3),
+    ClothingItem(
+        id: 'acc-sunglasses', name: '墨镜', role: LayerRole.accessory, warmth: 1),
+  ];
+
+  OutfitSolution? solve({
+    required List<ClothingItem> wardrobe,
+    required WeatherInput weather,
+  }) {
+    final ctx = WeatherContext.of(weather);
+    final pe = weather.activity == Activity.pe;
+    final venue = pe ? _resolveVenue(weather, ctx) : null;
+
+    final bases = _basePool(wardrobe);
+    final bottoms = wardrobe.where((c) => c.role == LayerRole.bottom).toList();
+    final outers = wardrobe.where(_isOuterish).toList();
+    if (bases.isEmpty || bottoms.isEmpty) return null;
+
+    final best = _search(bases, outers, bottoms, weather, ctx, pe, venue);
+    return best == null ? null : _finish(best, weather, ctx, pe, venue);
+  }
+
+  /// 给**指定的**一身衣服做分区体检。
+  ///
+  /// 用来回答"中午能脱掉哪一件"这类局部问题：不重新挑衣服，只在
+  /// 已经穿出门的那套上做减法，避免给出"把卫衣换成秋衣"这种在学校
+  /// 根本做不到的建议。
+  ZoneReport inspect({
+    required List<ClothingItem> garments,
+    required WeatherInput weather,
+  }) {
+    final ctx = WeatherContext.of(weather);
+    return _report(
+      supplyOf(garments, params, ctx.windStress),
+      ctx,
+      ctx.tempC,
+    );
+  }
+
+  // ── 候选池 ─────────────────────────────────────────────────────────────
+
+  List<ClothingItem> _basePool(List<ClothingItem> wardrobe) {
+    final base = wardrobe.where((c) => c.role == LayerRole.base).toList();
+    if (base.isNotEmpty) return base;
+    // 衣柜里没有正经内层时，允许薄外套当内层（总比给不出方案好）
+    return wardrobe
+        .where((c) => c.role == LayerRole.outerLight && c.sleeve == Sleeve.long)
+        .toList();
+  }
+
+  bool _isOuterish(ClothingItem c) =>
+      c.role == LayerRole.outerLight ||
+      c.role == LayerRole.insulation ||
+      c.role == LayerRole.shell;
+
+  PeVenue _resolveVenue(WeatherInput w, WeatherContext ctx) =>
+      w.peVenue ??
+      (ctx.tempC >= params.peOutdoorDefaultBelowC
+          ? PeVenue.outdoor
+          : PeVenue.indoor);
+
+  // ── 诊断 ───────────────────────────────────────────────────────────────
+
+  /// 只读诊断：把所有候选按罚分升序返回（调试/影子对比用）。
+  List<({String signature, double penalty, double coverage})> debugRanking({
+    required List<ClothingItem> wardrobe,
+    required WeatherInput weather,
+    int limit = 8,
+  }) {
+    final ctx = WeatherContext.of(weather);
+    final pe = weather.activity == Activity.pe;
+    final venue = pe ? _resolveVenue(weather, ctx) : null;
+    final bases = _basePool(wardrobe);
+    final bottoms = wardrobe.where((c) => c.role == LayerRole.bottom).toList();
+    final outers = wardrobe.where(_isOuterish).toList();
+    final shells =
+        outers.where((o) => o.role == LayerRole.shell).toList(growable: false);
+
+    final drafts = <_Draft>[];
+    for (final base in bases) {
+      if (pe && base.warmth > 7) continue;
+      for (final bottom in bottoms) {
+        for (final outer in <ClothingItem?>[null, ...outers]) {
+          if (outer != null && !_outerAllowed(outer, ctx)) continue;
+          for (final shell in _shellOptions(outer, shells, ctx)) {
+            final d = _evaluate(
+              base: base,
+              outer: outer,
+              shell: shell,
+              bottom: bottom,
+              ctx: ctx,
+              pe: pe,
+              venue: venue,
+            );
+            if (d != null) drafts.add(d);
+          }
+        }
+      }
+    }
+    drafts.sort((a, b) => a.penalty.compareTo(b.penalty));
+    return [
+      for (final d in drafts.take(limit))
+        (
+          signature: '${d.base.name}'
+              '${d.outer != null ? "/${d.outer!.name}" : ""}'
+              '${d.shell != null ? "+${d.shell!.name}" : ""}/${d.bottom.name}',
+          penalty: d.penalty,
+          coverage: d.report.coverage,
+        ),
+    ];
+  }
+
+  // ── 搜索 ───────────────────────────────────────────────────────────────
+
+  _Draft? _search(
+    List<ClothingItem> bases,
+    List<ClothingItem> outers,
+    List<ClothingItem> bottoms,
+    WeatherInput weather,
+    WeatherContext ctx,
+    bool pe,
+    PeVenue? venue,
+  ) {
+    final shells =
+        outers.where((o) => o.role == LayerRole.shell).toList(growable: false);
+    final outerOptions = <ClothingItem?>[null, ...outers];
+
+    final drafts = <_Draft>[];
+
+    for (final base in bases) {
+      if (pe && base.warmth > 7) continue; // 体育课不穿厚内层
+      for (final bottom in bottoms) {
+        for (final outer in outerOptions) {
+          if (outer != null && !_outerAllowed(outer, ctx)) continue;
+          // 短袖的三种不合理，各自有物理含义：
+          // ① 配羽绒（胳膊冻着，躯干再暖也不成立）；
+          // ② 单穿或配外壳（12℃ 以下裸露胳膊；旧版是 `t<14 && (t<12 || 外层是羽绒)`
+          //    的一条混写禁令，把"短袖+薄外套在 15℃"和"短袖+冲锋衣在 3℃"混为一谈）；
+          // ③ 配薄外套：12℃ 以下才拦。
+          if (!pe && base.sleeve == Sleeve.short) {
+            if (outer?.role == LayerRole.insulation) continue;
+            if (outer?.role == LayerRole.outerLight) {
+              if (ctx.tempC < 12) continue;
+            } else if (ctx.tempC < 14) {
+              continue;
+            }
+          }
+          for (final shell in _shellOptions(outer, shells, ctx)) {
+            final draft = _evaluate(
+              base: base,
+              outer: outer,
+              shell: shell,
+              bottom: bottom,
+              ctx: ctx,
+              pe: pe,
+              venue: venue,
+            );
+            if (draft != null) drafts.add(draft);
+          }
+        }
+      }
+    }
+
+    if (drafts.isEmpty) return null;
+
+    drafts.sort((a, b) => a.penalty.compareTo(b.penalty));
+    final best = drafts.first.penalty;
+    final near =
+        drafts.where((d) => d.penalty <= best + params.tieEpsilon).toList()
+          ..sort(_stableOrder);
+    return near.first;
+  }
+
+  bool _outerAllowed(ClothingItem outer, WeatherContext ctx) {
+    final t = ctx.tempC;
+    if (t >= params.outerForbiddenAbove) return false;
+    return switch (outer.role) {
+      LayerRole.insulation => t < params.insulationForbiddenAbove,
+      LayerRole.shell => t < params.shellForbiddenAbove,
+      _ => true,
+    };
+  }
+
+  /// 外壳只能叠在保暖层上，且只在很冷时
+  List<ClothingItem?> _shellOptions(
+    ClothingItem? outer,
+    List<ClothingItem> shells,
+    WeatherContext ctx,
+  ) {
+    if (outer == null) return const [null];
+    if (outer.role != LayerRole.insulation) return const [null];
+    if (ctx.tempC > params.shellLayerMaxTemp) return const [null];
+    return <ClothingItem?>[null, ...shells];
+  }
+
+  _Draft? _evaluate({
+    required ClothingItem base,
+    required ClothingItem? outer,
+    required ClothingItem? shell,
+    required ClothingItem bottom,
+    required WeatherContext ctx,
+    required bool pe,
+    required PeVenue? venue,
+  }) {
+    final garments = <ClothingItem>[base, ?outer, ?shell, bottom];
+
+    final supply = supplyOf(garments, params, ctx.windStress);
+    final report = _report(supply, ctx, ctx.tempC);
+
+    var penalty = _penalty(report);
+
+    // 体育课：运动中会热，按 +6℃ 再体检一次（室内有供暖下限）
+    ZoneReport? active;
+    List<ClothingItem> activeGarments = garments;
+    double? activeTemp;
+    if (pe && venue != null) {
+      activeTemp = venue == PeVenue.indoor
+          ? math.max(ctx.tempC + params.peMetabolicBonus, params.peIndoorFloorC)
+          : ctx.tempC + params.peMetabolicBonus;
+      activeGarments = [
+        base,
+        if (outer?.role == LayerRole.shell) outer!,
+        // 壳在运动时只在真的需要挡雨/挡大风时才留着
+        if (shell != null &&
+            (ctx.rainNeedsGear || ctx.windProofNeed >= 0.7))
+          shell,
+        bottom,
+      ];
+      active = _report(
+          supplyOf(activeGarments, params, ctx.windStress), ctx, activeTemp);
+      penalty += params.peActiveWeight * _penalty(active);
+    }
+
+    // 风：偏好防风外层（少量，只在与"不防风"打平时起作用）
+    var windBlock = 0.0;
+    for (final g in [base, outer, shell]) {
+      if (g != null) windBlock += g.windBlock;
+    }
+    penalty -= params.windReward * ctx.windProofNeed * windBlock.clamp(0, 1);
+
+    // 雨：连续的湿冷压力，挡不住就按比例罚。
+    // 硬禁会让"11.5℃ 雨 90%"和"12.0℃ 雨 90%"给出两套完全不同的答案，
+    // 而雨本身没有在那个温度上发生任何事。
+    if (ctx.rainGearPressure > 0.02) {
+      penalty += params.wRain * ctx.rainGearPressure * (1 - _shieldOf(outer, shell));
+    }
+
+    penalty += params.piecePenalty * garments.length;
+    // 体育课偏好轻便下装，但冷是硬道理：只是轻微偏好，不是禁用
+    if (pe && bottom.warmth >= 7) penalty += 0.015;
+
+    return _Draft(
+      base: base,
+      outer: outer,
+      shell: shell,
+      bottom: bottom,
+      garments: garments,
+      report: report,
+      active: active,
+      activeGarments: activeGarments,
+      activeTemp: activeTemp,
+      penalty: penalty,
+    );
+  }
+
+  // ── 体检与打分 ─────────────────────────────────────────────────────────
+
+  /// 外层对雨的阻挡能力 0–1：实测防水 1.0，强防风 0.7，普通 0（有壳则取最大）
+  double _shieldOf(ClothingItem? outer, ClothingItem? shell) {
+    double one(ClothingItem? c) {
+      if (c == null) return 0;
+      if (c.waterproof) return 1.0;
+      if (c.windBlock >= 0.6) return 0.7;
+      return 0.0;
+    }
+
+    return math.max(one(outer), one(shell));
+  }
+
+  ZoneReport _report(
+    Map<BodyZone, double> supply,
+    WeatherContext ctx,
+    double tempC,
+  ) {
+    final zones = <ZoneFit>[];
+    for (final zone in const [
+      BodyZone.torso,
+      BodyZone.arms,
+      BodyZone.legs,
+    ]) {
+      final lo = params.needLo(zone, tempC, ctx.windStress);
+      zones.add(ZoneFit(
+        zone: zone,
+        needLo: lo,
+        needHi: params.bandHi(lo),
+        actual: supply[zone] ?? 0,
+      ));
+    }
+    return ZoneReport(zones);
+  }
+
+  /// 冷：线性（少一档都难受）；热：平方（多穿一点可以忍）。
+  double _penalty(ZoneReport report) {
+    var total = 0.0;
+    for (final z in report.zones) {
+      final w = params.zoneWeight(z.zone);
+      if (w <= 0) continue;
+      total += w *
+          (params.wCold * z.shortfall +
+              params.wHot * z.excess * z.excess);
+    }
+    return total;
+  }
+
+  /// 打平时的确定性次序：件数少 → 总热阻低 → 签名序
+  int _stableOrder(_Draft a, _Draft b) {
+    final p = a.garments.length.compareTo(b.garments.length);
+    if (p != 0) return p;
+    final r = a.totalR.compareTo(b.totalR);
+    if (r != 0) return r;
+    return a.signature.compareTo(b.signature);
+  }
+
+  // ── 组装成品 ───────────────────────────────────────────────────────────
+
+  OutfitSolution _finish(
+    _Draft draft,
+    WeatherInput weather,
+    WeatherContext ctx,
+    bool pe,
+    PeVenue? venue,
+  ) {
+    final acc = _accessories(draft, ctx, pe, venue);
+    final report = draft.report;
+    final binding = report.binding;
+
+    final reasons = <String>[];
+    final torso = report.byZone(BodyZone.torso)!;
+    final legs = report.byZone(BodyZone.legs)!;
+    reasons.add('按部位分别满足 ${_fmt(ctx.tempC)}℃：'
+        '上身 ${_fmt(torso.actual)}/${_fmt(torso.needLo)}、'
+        '下身 ${_fmt(legs.actual)}/${_fmt(legs.needLo)}');
+    if (ctx.windScale >= params.windPenetrationFrom) {
+      reasons.add('风 ${ctx.windScale} 级：选防风外层，热量不被风带走');
+    }
+    final shield = _shieldOf(draft.outer, draft.shell);
+    if (ctx.wetness >= 0.50) {
+      reasons.add(shield >= 0.7
+          ? '雨 ${_pop(ctx.precipProb)} + ${_fmt(ctx.tempC)}℃ 湿冷：'
+              '外层能挡雨，雨伞顶不住这种冷'
+          : '雨 ${_pop(ctx.precipProb)} + ${_fmt(ctx.tempC)}℃ 湿冷：'
+              '没有挡雨的外层，带伞、少在户外停留');
+    } else if (shield >= 0.7 && ctx.rainGearPressure > 0.15) {
+      reasons.add('有雨（${_pop(ctx.precipProb)}）且偏凉：这层外层顺手挡了雨');
+    } else if (ctx.wetHint) {
+      reasons.add('有雨（${_pop(ctx.precipProb)}）：带伞即可，不用为雨换外层');
+    }
+    if (draft.shell != null && draft.outer != null) {
+      reasons.add('${_fmt(ctx.tempC)}℃ 有风：${draft.shell!.name}叠在'
+          '${draft.outer!.name}外面，进屋先脱外面这层');
+    }
+
+    final warnings = List<String>.from(draft.warnings);
+    if (ctx.wetness >= 0.50 && shield < 0.7) {
+      warnings.add('没有挡雨的外层：雨里只能这样穿，带伞、别在户外久留');
+    }
+    if (report.coverage < 0.85) {
+      final d = report.deficits.isEmpty ? null : report.deficits.first;
+      warnings.add(d == null
+          ? '衣柜不足以应对 ${_fmt(ctx.tempC)}℃，建议补一件更厚的外层'
+          : '衣柜不足以应对 ${_fmt(ctx.tempC)}℃：${d.kindLabel}缺 '
+              '${_fmt(d.shortfall)}，建议补一件更厚的${d.kindLabel == '下身' ? '裤子' : '外层'}');
+    }
+    if (report.coverage >= 0.85 && report.coverage < 0.95) {
+      warnings.add('这套略薄（衣柜上限约 ${(report.coverage * 100).round()}%），'
+          '长时间在外记得活动一下');
+    }
+
+    final phases = _phases(draft, venue, ctx);
+
+    return OutfitSolution(
+      base: draft.base,
+      outer: draft.outer,
+      shell: draft.shell,
+      bottom: draft.bottom,
+      accessories: acc.warm,
+      optionalAccessories: acc.optional,
+      rNeed: binding.needLo,
+      rWear: binding.actual,
+      score: 100 / (1 + 40 * math.max(0, draft.penalty)),
+      reasons: reasons,
+      warnings: warnings,
+      zones: report,
+      phases: phases,
+      peVenue: venue,
+      coverage: report.coverage,
+    );
+  }
+
+  /// 配件由**需求**触发，不再有「≤8℃ 给手套」这类和需求脱节的硬门槛。
+  /// 头颈/手不参与衣物组合打分——没围巾不该把"穿哪件上衣"带偏。
+  ({List<ClothingItem> warm, List<ClothingItem> optional}) _accessories(
+    _Draft draft,
+    WeatherContext ctx,
+    bool pe,
+    PeVenue? venue,
+  ) {
+    final headNeed = params.needLo(BodyZone.head, ctx.tempC, ctx.windStress);
+    final handsNeed = params.needLo(BodyZone.hands, ctx.tempC, ctx.windStress);
+    final armsNeed = params.needLo(BodyZone.arms, ctx.tempC, ctx.windStress);
+    final t = ctx.tempC;
+
+    final warm = <ClothingItem>[];
+    if (headNeed >= params.beanieTrigger) warm.add(_acc('acc-beanie'));
+    if (headNeed >= params.headAccessoryTrigger) warm.add(_acc('acc-scarf'));
+    if (handsNeed >= params.gloveTrigger) warm.add(_acc('acc-gloves'));
+
+    // 体育课穿短袖、又是室外：袖套把短袖临时变长袖，算进保暖
+    final armsShort = draft.base.sleeve == Sleeve.short &&
+        (armsNeed - (supplyOf([draft.base], params, ctx.windStress)[BodyZone.arms] ?? 0)) > 0.05;
+    if (pe && armsShort) warm.add(_acc('acc-sleevelet'));
+
+    final optional = <ClothingItem>[];
+    final beanieOn = warm.any((a) => a.id == 'acc-beanie');
+    if (!beanieOn && t >= 15) optional.add(_acc('acc-cap'));
+    if (ctx.sunExposure && t >= 10) optional.add(_acc('acc-sunglasses'));
+    if (!pe && draft.base.sleeve == Sleeve.short && armsShort) {
+      optional.add(_acc('acc-sleevelet'));
+    }
+
+    return (warm: warm, optional: optional);
+  }
+
+  List<OutfitPhase> _phases(
+      _Draft draft, PeVenue? venue, WeatherContext ctx) {
+    if (venue == null) return const [];
+    final warm = draft.garments;
+    final active = draft.activeGarments;
+    final removed = warm.where((g) => !active.contains(g)).toList();
+    final at = draft.activeTemp ?? ctx.tempC + params.peMetabolicBonus;
+    final place = venue == PeVenue.indoor ? '馆内' : '操场';
+
+    final phases = <OutfitPhase>[
+      OutfitPhase(
+        label: '路上 / 8:00',
+        garments: warm,
+        action: '按这套出门，到$place之前别减层',
+      ),
+      OutfitPhase(
+        label: '$place运动中 ≈${_fmt(at)}℃',
+        garments: active,
+        action: removed.isEmpty
+            ? '这套已经够轻，热了把拉链敞开'
+            : '到了$place就脱掉${removed.map((g) => g.name).join('、')}',
+      ),
+    ];
+    if (venue == PeVenue.indoor && draft.outer?.role != LayerRole.shell) {
+      phases.add(OutfitPhase(
+        label: '下课回程',
+        garments: warm,
+        action: '出门前把${draft.outer?.name ?? '外层'}穿回去，刚运动完最容易着凉',
+      ));
+    }
+    return phases;
+  }
+
+  ClothingItem _acc(String id) =>
+      accessoryPool.firstWhere((a) => a.id == id);
+
+  static String _fmt(double v) => v.toStringAsFixed(1);
+
+  static String _pop(double p) => '${(p * 100).round()}%';
+}
+
+/// 候选草稿。解本身在打分阶段还不需要，先把体检单和罚分备好。
+class _Draft {
+  _Draft({
+    required this.base,
+    required this.outer,
+    required this.shell,
+    required this.bottom,
+    required this.garments,
+    required this.report,
+    required this.active,
+    required this.activeGarments,
+    required this.activeTemp,
+    required this.penalty,
+  }) : warnings = <String>[];
+
+  final ClothingItem base;
+  final ClothingItem? outer;
+  final ClothingItem? shell;
+  final ClothingItem bottom;
+  final List<ClothingItem> garments;
+  final ZoneReport report;
+  final ZoneReport? active;
+  final List<ClothingItem> activeGarments;
+  final double? activeTemp;
+  final double penalty;
+  final List<String> warnings;
+
+  double get totalR =>
+      garments.fold(0.0, (s, g) => s + (g.rOverride ?? 0) + g.warmth);
+
+  String get signature => (garments.map((g) => g.id).toList()..sort()).join('+');
+}
