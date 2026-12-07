@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 天气要联网。Flutter 模板只在 debug/profile 的 manifest 里声明了这条，
+         release 包不合并它们，不写在这里就会「网络不可达」。 -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="student_overview"
         android:name="${applicationName}"

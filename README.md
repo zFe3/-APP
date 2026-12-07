@@ -8,9 +8,11 @@
 
 ## 下载安装（Android）
 
-[**v0.1.0 APK（55 MB，通用架构）**](https://github.com/zFe3/-APP/releases/download/v0.1.0/student-overview-v0.1.0.apk) · [全部版本](https://github.com/zFe3/-APP/releases)
+[**最新 APK（55 MB，通用架构）**](https://github.com/zFe3/-APP/releases/latest) · [全部版本](https://github.com/zFe3/-APP/releases)
 
 侧载安装：手机上下载后允许「安装未知来源应用」即可。这一版用调试密钥签名，只适合自己装来试，不能上架。
+
+> `v0.1.1` 修了 release 包缺 `INTERNET` 权限导致「网络不可达」的问题，装过 `v0.1.0` 的直接覆盖安装。
 
 ## 现在能做什么
 
