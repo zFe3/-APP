@@ -288,21 +288,41 @@ class ThermalParams {
 /// 由 `role + sleeve` 推导，**不需要数据库新增列**：现有 `warmth` 列继续用，
 /// 只是解释成 clo 档位；袖长决定上肢覆盖度，于是"短袖"第一次有了独立的
 /// 后果（以前只在 ≤14℃ 被一条禁令间接管着）。
-Map<BodyZone, double> coverageOf(ClothingItem c) => switch (c.role) {
-      LayerRole.base => c.sleeve == Sleeve.short
-          ? const {BodyZone.torso: 0.95, BodyZone.arms: 0.30}
-          : const {BodyZone.torso: 1.0, BodyZone.arms: 0.95},
-      LayerRole.outerLight => const {BodyZone.torso: 0.90, BodyZone.arms: 0.85},
-      LayerRole.insulation => const {BodyZone.torso: 0.95, BodyZone.arms: 0.65},
-      LayerRole.shell => const {BodyZone.torso: 0.88, BodyZone.arms: 0.82},
-      LayerRole.bottom => const {BodyZone.legs: 1.0},
-      // 秋裤贴身穿，外裤压在外面，实际贡献由 supplyOf 的叠穿折减再打折
-      LayerRole.bottomInner => const {BodyZone.legs: 1.0},
-      // 配件不在这里——它们由 `accessoryCover` 单独描述
-      LayerRole.accessory => const {},
-    };
+Map<BodyZone, double> coverageOf(ClothingItem c) {
+  final arms = c.sleeve == Sleeve.short ? 0.30 : 0.95;
+  switch (c.category) {
+    case 'skirt':
+      // 裙子只盖住一部分腿：同样保暖档下，它挡不住裤腿那一圈风
+      return const {BodyZone.legs: 0.55};
+    case 'dress':
+    case 'qipao':
+      // 连体衣物：上身盖住、下摆只到大腿，腿要靠秋裤/打底
+      return {BodyZone.torso: 0.95, BodyZone.arms: arms, BodyZone.legs: 0.45};
+    case 'hat':
+      return const {BodyZone.head: 0.85};
+    case 'scarf':
+      return const {BodyZone.head: 0.60};
+    case 'gloves':
+      return const {BodyZone.hands: 1.0};
+    case 'sleevelet':
+      return const {BodyZone.arms: 0.55};
+  }
+  return switch (c.role) {
+    LayerRole.base => c.sleeve == Sleeve.short
+        ? const {BodyZone.torso: 0.95, BodyZone.arms: 0.30}
+        : const {BodyZone.torso: 1.0, BodyZone.arms: 0.95},
+    LayerRole.outerLight => const {BodyZone.torso: 0.90, BodyZone.arms: 0.85},
+    LayerRole.insulation => const {BodyZone.torso: 0.95, BodyZone.arms: 0.65},
+    LayerRole.shell => const {BodyZone.torso: 0.88, BodyZone.arms: 0.82},
+    LayerRole.bottom => const {BodyZone.legs: 1.0},
+    // 秋裤贴身穿，外裤压在外面，实际贡献由 supplyOf 的叠穿折减再打折
+    LayerRole.bottomInner => const {BodyZone.legs: 1.0},
+    // 配件不在这里——它们由 `accessoryCover` 单独描述
+    LayerRole.accessory => const {},
+  };
+}
 
-/// 配件的覆盖向量（按 id）。配件不进衣物组合打分，只按需求阈值决定加不加。
+/// 配件的覆盖向量：先认内置 id，再认用户录入时选的品类。
 const Map<String, Map<BodyZone, double>> accessoryCover = {
   'acc-gloves': {BodyZone.hands: 1.0},
   'acc-scarf': {BodyZone.head: 0.60},
@@ -310,7 +330,16 @@ const Map<String, Map<BodyZone, double>> accessoryCover = {
   'acc-cap': {BodyZone.head: 0.30},
   'acc-sleevelet': {BodyZone.arms: 0.55},
   'acc-sunglasses': {},
+  // 用户自己录入的配件按品类归位
+  'hat': {BodyZone.head: 0.80},
+  'scarf': {BodyZone.head: 0.60},
+  'gloves': {BodyZone.hands: 1.0},
+  'sleevelet': {BodyZone.arms: 0.55},
+  'sunglasses': {},
 };
+
+Map<BodyZone, double>? accessoryCoverOf(ClothingItem a) =>
+    accessoryCover[a.id] ?? accessoryCover[a.category];
 
 /// 单件衣物的等效热阻（clo）。优先用显式标定值。
 double thermalR(ClothingItem c, ThermalParams p) =>
@@ -370,7 +399,7 @@ Map<BodyZone, double> accessorySupplyOf(
 ) {
   final out = <BodyZone, double>{BodyZone.head: 0, BodyZone.hands: 0};
   for (final a in accessories) {
-    final cover = accessoryCover[a.id];
+    final cover = accessoryCoverOf(a);
     if (cover == null || cover.isEmpty) continue;
     final r = thermalR(a, p);
     cover.forEach((zone, c) {

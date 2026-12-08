@@ -10,7 +10,7 @@
 
 ## 下载
 
-- **Android APK（侧载）**：[v0.2.0](https://github.com/zFe3/-APP/releases/tag/v0.2.0) 直接下载 `student_overview-0.2.0.apk`；旧版本在 [Releases](https://github.com/zFe3/-APP/releases) 列表里。
+- **Android APK（侧载）**：[v0.2.3](https://github.com/zFe3/-APP/releases/tag/v0.2.3) 直接下载 `student_overview-0.2.3.apk`；旧版本在 [Releases](https://github.com/zFe3/-APP/releases) 列表里。
 - 当前包使用 Flutter 模板的 debug 签名，**只能侧载，不能上架商店**；换 keystore 后才能发布。
 - 首次启动选城市；天气默认走 Open-Meteo（无需 Key），和风天气为可选项，在设置页填自己的 Key。
 

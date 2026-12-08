@@ -54,7 +54,44 @@ class OutfitEngine {
     if (pools.bases.isEmpty || pools.bottoms.isEmpty) return null;
 
     final best = _search(pools, weather, ctx, pe, venue);
-    return best == null ? null : _finish(best, weather, ctx, pe, venue);
+    return best == null
+        ? null
+        : _finish(best, weather, ctx, pe, venue, wardrobe);
+  }
+
+  /// 候选方案（第一套就是 [solve] 会给的那套）。
+  ///
+  /// 「换一套」按钮用它：按罚分升序，**同一身衣服只留一版**——配件随温度
+  /// 变不算换了一套。`limit` 只是防呆上限，正常衣柜不会枚举到那么多。
+  List<OutfitSolution> solveAll({
+    required List<ClothingItem> wardrobe,
+    required WeatherInput weather,
+    int limit = 8,
+    // 与最优解相差超过这个罚分就不再算「换一套」——那时它不是另一种穿法，
+    // 而是明显不够穿（比如把厚羽绒换成卫衣）。
+    double maxPenaltyGap = 0.05,
+  }) {
+    final ctx = WeatherContext.of(weather);
+    final pe = weather.activity == Activity.pe;
+    final venue = pe ? _resolveVenue(weather, ctx) : null;
+
+    final pools = _poolsOf(wardrobe);
+    if (pools.bases.isEmpty || pools.bottoms.isEmpty) return const [];
+
+    final ranked = _ranked(pools, ctx, pe, venue);
+    if (ranked.isEmpty) return const [];
+
+    final floor_ = ranked.map((d) => d.penalty).reduce(math.min);
+    final seen = <String>{};
+    final picked = <_Draft>[];
+    for (final d in ranked) {
+      if (d.penalty > floor_ + maxPenaltyGap) break;
+      if (seen.add(d.signature) && d.garments.isNotEmpty) picked.add(d);
+      if (picked.length >= limit) break;
+    }
+    return picked
+        .map((d) => _finish(d, weather, ctx, pe, venue, wardrobe))
+        .toList();
   }
 
   /// 给**指定的**一身衣服做分区体检。
@@ -90,6 +127,10 @@ class OutfitEngine {
       c.role == LayerRole.outerLight ||
       c.role == LayerRole.insulation ||
       c.role == LayerRole.shell;
+
+  /// 连体衣：一件衣服同时盖住上身和一部分腿，因此不再选下装。
+  bool _isOnePiece(ClothingItem c) =>
+      c.category == 'dress' || c.category == 'qipao';
 
   PeVenue _resolveVenue(WeatherInput w, WeatherContext ctx) =>
       w.peVenue ??
@@ -145,15 +186,28 @@ class OutfitEngine {
     bool pe,
     PeVenue? venue,
   ) {
+    final ranked = _ranked(pools, ctx, pe, venue);
+    return ranked.isEmpty ? null : ranked.first;
+  }
+
+  /// 候选排序：先取罚分最低的一批（`tieEpsilon` 内视为等价，按稳定序挑），
+  /// 其余按罚分升序跟在后面。
+  List<_Draft> _ranked(
+    SearchPools pools,
+    WeatherContext ctx,
+    bool pe,
+    PeVenue? venue,
+  ) {
     final drafts = _enumerate(pools, ctx, pe, venue);
-    if (drafts.isEmpty) return null;
+    if (drafts.isEmpty) return const [];
 
     drafts.sort((a, b) => a.penalty.compareTo(b.penalty));
     final best = drafts.first.penalty;
     final near =
         drafts.where((d) => d.penalty <= best + params.tieEpsilon).toList()
           ..sort(_stableOrder);
-    return near.first;
+    final rest = drafts.where((d) => d.penalty > best + params.tieEpsilon);
+    return [...near, ...rest];
   }
 
   /// 全部候选：base × 中层 × 外裤 × 秋裤 × 外层 × 壳。
@@ -185,11 +239,21 @@ class OutfitEngine {
         // 「薄外套 + 薄外套」这种伪叠穿；而外套当外层时，中层只能是内搭。
         final coatAsMid = mid != null && mid.role == LayerRole.outerLight;
         if (coatAsMid && ctx.tempC > params.coatMidMaxTemp) continue;
-        for (final bottom in pools.bottoms) {
+        // 连体衣（连衣裙/旗袍）自带下摆，不再另配裤子/裙子——
+        // 否则会出现「连衣裙 + 裙子」这种谁都穿不出去的组合。
+        // 冷天可以在里面加一条打底（秋裤），但外面不再套下装。
+        final onePiece = _isOnePiece(base);
+        final bottomOptions = onePiece
+            ? <ClothingItem?>[null]
+            : pools.bottoms.cast<ClothingItem?>();
+        for (final bottom in bottomOptions) {
           final innerOptions = <ClothingItem?>[
             null,
             if (ctx.tempC <= params.bottomInnerMaxTemp)
-              ...pools.bottomInners.where((i) => i.warmth < bottom.warmth),
+              if (bottom == null)
+                ...pools.bottomInners
+              else
+                ...pools.bottomInners.where((i) => i.warmth < bottom.warmth),
           ];
           for (final inner in innerOptions) {
             for (final outer in outerOptions) {
@@ -285,13 +349,13 @@ class OutfitEngine {
     required ClothingItem? mid,
     required ClothingItem? outer,
     required ClothingItem? shell,
-    required ClothingItem bottom,
+    required ClothingItem? bottom,
     required ClothingItem? inner,
     required WeatherContext ctx,
     required bool pe,
     required PeVenue? venue,
   }) {
-    final garments = <ClothingItem>[base, ?mid, ?outer, ?shell, bottom, ?inner];
+    final garments = <ClothingItem>[base, ?mid, ?outer, ?shell, ?bottom, ?inner];
     // 同一件不能穿两遍。衣柜里没有内搭时 base 会退化成「薄外套」，
     // 若外层又挑了同一件，就会出现「薄外套 + 薄外套」这种幽灵解。
     if (garments.map((g) => g.id).toSet().length != garments.length) {
@@ -325,7 +389,7 @@ class OutfitEngine {
                 ctx.windProofNeed >= 0.7 ||
                 venue == PeVenue.outdoor))
           shell,
-        bottom, ?inner,
+        ?bottom, ?inner,
       ];
       active = _report(
           supplyOf(activeGarments, params, ctx.windStress), ctx, activeTemp);
@@ -360,7 +424,7 @@ class OutfitEngine {
 
     penalty += params.piecePenalty * garments.length;
     // 体育课偏好轻便下装，但冷是硬道理：只是轻微偏好，不是禁用
-    if (pe && bottom.warmth >= 7) penalty += 0.015;
+    if (pe && bottom != null && bottom.warmth >= 7) penalty += 0.015;
 
     return _Draft(
       base: base,
@@ -446,8 +510,9 @@ class OutfitEngine {
     WeatherContext ctx,
     bool pe,
     PeVenue? venue,
+    List<ClothingItem> wardrobe,
   ) {
-    final acc = _accessories(draft, ctx, pe, venue);
+    final acc = _accessories(draft, ctx, pe, venue, wardrobe);
     final report = draft.report;
     final binding = report.binding;
 
@@ -523,31 +588,52 @@ class OutfitEngine {
     WeatherContext ctx,
     bool pe,
     PeVenue? venue,
+    List<ClothingItem> wardrobe,
   ) {
     final headNeed = params.needLo(BodyZone.head, ctx.tempC, ctx.windStress);
     final handsNeed = params.needLo(BodyZone.hands, ctx.tempC, ctx.windStress);
     final armsNeed = params.needLo(BodyZone.arms, ctx.tempC, ctx.windStress);
     final t = ctx.tempC;
 
+    // 衣柜里有自己录的帽子/围巾/手套，就优先用它；没有才退回内置那几件
+    final hat = _own(wardrobe, 'hat') ?? _acc('acc-beanie');
+    final scarf = _own(wardrobe, 'scarf') ?? _acc('acc-scarf');
+    final gloves = _own(wardrobe, 'gloves') ?? _acc('acc-gloves');
+    final sleevelet = _own(wardrobe, 'sleevelet') ?? _acc('acc-sleevelet');
+
     final warm = <ClothingItem>[];
-    if (headNeed >= params.beanieTrigger) warm.add(_acc('acc-beanie'));
-    if (headNeed >= params.headAccessoryTrigger) warm.add(_acc('acc-scarf'));
-    if (handsNeed >= params.gloveTrigger) warm.add(_acc('acc-gloves'));
+    if (headNeed >= params.beanieTrigger) warm.add(hat);
+    if (headNeed >= params.headAccessoryTrigger) warm.add(scarf);
+    if (handsNeed >= params.gloveTrigger) warm.add(gloves);
 
     // 体育课穿短袖、又是室外：袖套把短袖临时变长袖，算进保暖
     final armsShort = draft.base.sleeve == Sleeve.short &&
         (armsNeed - (supplyOf([draft.base], params, ctx.windStress)[BodyZone.arms] ?? 0)) > 0.05;
-    if (pe && armsShort) warm.add(_acc('acc-sleevelet'));
+    if (pe && armsShort) warm.add(sleevelet);
 
     final optional = <ClothingItem>[];
-    final beanieOn = warm.any((a) => a.id == 'acc-beanie');
+    final beanieOn = warm.contains(hat);
     if (!beanieOn && t >= 15) optional.add(_acc('acc-cap'));
     if (ctx.sunExposure && t >= 10) optional.add(_acc('acc-sunglasses'));
     if (!pe && draft.base.sleeve == Sleeve.short && armsShort) {
-      optional.add(_acc('acc-sleevelet'));
+      optional.add(sleevelet);
     }
 
     return (warm: warm, optional: optional);
+  }
+
+  /// 用户自己录入的配件：同品类挑第一件**参与保暖**的。
+  ///
+  /// 不参与保暖的配件（录入时关掉那个开关，`rValue == 0`）只存在衣柜里，
+  /// 不会被推荐，也不影响任何计算。
+  ClothingItem? _own(List<ClothingItem> wardrobe, String category) {
+    for (final c in wardrobe) {
+      if (c.role != LayerRole.accessory) continue;
+      if (c.category != category) continue;
+      if (thermalR(c, params) <= 0) continue;
+      return c;
+    }
+    return null;
   }
 
   List<OutfitPhase> _phases(
@@ -568,9 +654,12 @@ class OutfitEngine {
       OutfitPhase(
         label: '$place运动中 ≈${_fmt(at)}℃',
         garments: active,
-        action: removed.isEmpty
-            ? '这套已经够轻，热了把拉链敞开'
-            : '到了$place就脱掉${removed.map((g) => g.name).join('、')}',
+        action: removed.isNotEmpty
+            ? '到了$place就脱掉${removed.map((g) => g.name).join('、')}'
+            // 没外套可脱时才谈「拉开拉链」——光穿一件短袖说这话是废话
+            : _hasZipLayer(draft)
+                ? '这套已经够轻，热了把拉链敞开'
+                : '',
       ),
     ];
     if (venue == PeVenue.indoor && draft.outer?.role != LayerRole.shell) {
@@ -582,6 +671,9 @@ class OutfitEngine {
     }
     return phases;
   }
+
+  /// 这身衣服里有没有能拉拉链的外套。拉链只在外套上，短袖和裤子没有。
+  bool _hasZipLayer(_Draft draft) => draft.outer != null || draft.shell != null;
 
   ClothingItem _acc(String id) =>
       accessoryPool.firstWhere((a) => a.id == id);
@@ -630,7 +722,7 @@ class _Draft {
   final ClothingItem? mid;
   final ClothingItem? outer;
   final ClothingItem? shell;
-  final ClothingItem bottom;
+  final ClothingItem? bottom;
   final ClothingItem? inner;
   final List<ClothingItem> garments;
   final ZoneReport report;

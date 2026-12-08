@@ -32,7 +32,7 @@ void main() {
   print('体感：早 ${digest.morningFeels?.toStringAsFixed(1)} / '
       '午 ${digest.middayFeels?.toStringAsFixed(1)} / '
       '晚 ${digest.eveningFeels?.toStringAsFixed(1)}  基准 ${digest.commuteFeels.toStringAsFixed(1)}℃');
-  print('出门装：${s.base.name} / ${s.outer?.name ?? "—"} / ${s.bottom.name}'
+  print('出门装：${s.base.name} / ${s.outer?.name ?? "—"} / ${s.bottom?.name ?? "—"}'
       '${s.shell != null ? " + ${s.shell!.name}" : ""}');
   print('评价：${rec.fitLabel}    配件：${s.accessories.map((a) => a.name).join("·")}');
   print('时间线：');

@@ -31,7 +31,7 @@ void main() {
   group('分区热平衡：下身不再给上身腾地方', () {
     test('−15℃ 不能是「厚羽绒 + 薄裤子」', () {
       final s = _at(-15);
-      expect(s.bottom.warmth, greaterThanOrEqualTo(7),
+      expect(s.bottom!.warmth, greaterThanOrEqualTo(7),
           reason: '−15℃ 穿薄裤子是 v1 的典型产物');
       expect(_zone(s, BodyZone.legs).ratio, greaterThanOrEqualTo(0.9));
     });
@@ -51,7 +51,7 @@ void main() {
     test('不存在「越冷穿越少」：下装保暖随温度不增', () {
       // 下装现在是「秋裤 + 外裤」两层，比较的是合起来的保暖档
       double legMass(OutfitSolution s) =>
-          (s.bottom.warmth + (s.bottomInner?.warmth ?? 0)).toDouble();
+          ((s.bottom?.warmth ?? 0) + (s.bottomInner?.warmth ?? 0)).toDouble();
       double? previous;
       for (var t = -20.0; t <= 30.0; t += 0.5) {
         final warmth = legMass(_at(t));
@@ -151,6 +151,22 @@ void main() {
       expect(indoor.garments.length, lessThanOrEqualTo(outdoor.garments.length));
       expect(indoor.phases.last.label, contains('回程'));
     });
+
+    test('没外套就别让人「拉开拉链」', () {
+      final warm = _at(26, act: Activity.pe, venue: PeVenue.outdoor);
+      expect(warm.outer, isNull, reason: '26℃ 的体育课本来就不该有外套');
+      for (final p in warm.phases) {
+        expect(p.action, isNot(contains('拉链')));
+      }
+      // 反过来：只要说了拉链，身上就真得有件外套
+      for (var t = -20.0; t <= 30.0; t += 2.5) {
+        final s = _at(t, wind: 6, act: Activity.pe, venue: PeVenue.outdoor);
+        if (s.phases.length < 2) continue;
+        if (!s.phases[1].action.contains('拉链')) continue;
+        expect(s.outer != null || s.shell != null, isTrue,
+            reason: '$t℃ 说了拉链，却没有外套');
+      }
+    });
   });
 
   group('雨是连续的，不是 0.5℃ 的开关', () {
@@ -221,5 +237,122 @@ void main() {
       expect(sigs[i] == sigs[i + 2] && sigs[i] != sigs[i + 1], isFalse,
           reason: '${-20 + i * 0.5}℃ 起出现 A→B→A 抖动');
     }
+  });
+
+  group('品类：裙装、连体衣、自己录的配件', () {
+    test('同保暖档下，裙子对腿的贡献只有裤子的一半多', () {
+      const skirt = ClothingItem(
+          id: 'k1',
+          name: '裙子',
+          role: LayerRole.bottom,
+          warmth: 7,
+          category: 'skirt');
+      const pants = ClothingItem(
+          id: 'p1',
+          name: '裤子',
+          role: LayerRole.bottom,
+          warmth: 7,
+          category: 'pants');
+      expect(coverageOf(skirt)[BodyZone.legs], closeTo(0.55, 1e-9));
+      expect(coverageOf(pants)[BodyZone.legs], 1.0);
+    });
+
+    test('连衣裙盖住上身，腿只算一部分', () {
+      const dress = ClothingItem(
+          id: 'd1',
+          name: '连衣裙',
+          role: LayerRole.base,
+          warmth: 5,
+          category: 'dress');
+      final cover = coverageOf(dress);
+      expect(cover[BodyZone.torso]!, greaterThan(0.9));
+      expect(cover[BodyZone.legs]!, closeTo(0.45, 1e-9));
+    });
+
+    test('衣柜里有自己录的帽子，就用自己那顶', () {
+      const mine = ClothingItem(
+          id: 'my-hat',
+          name: '我的毛线帽',
+          role: LayerRole.accessory,
+          warmth: 6,
+          category: 'hat');
+      final s = OutfitEngine(const ThermalParams()).solve(
+        wardrobe: [...demoWardrobe, mine],
+        weather: const WeatherInput(feelsC: -10, windScale: 2),
+      )!;
+      expect(s.accessories.map((a) => a.name), contains('我的毛线帽'));
+      expect(s.accessories.map((a) => a.name), isNot(contains('棉帽')));
+    });
+
+    test('不参与保暖的配件不会被推荐', () {
+      const cap = ClothingItem(
+          id: 'my-cap',
+          name: '我的棒球帽',
+          role: LayerRole.accessory,
+          warmth: 5,
+          category: 'hat',
+          rOverride: 0);
+      final s = OutfitEngine(const ThermalParams()).solve(
+        wardrobe: [...demoWardrobe, cap],
+        weather: const WeatherInput(feelsC: -10, windScale: 2),
+      )!;
+      expect(s.accessories.map((a) => a.name), isNot(contains('我的棒球帽')));
+    });
+  });
+
+  group('连体衣：一件顶两件', () {
+    const dress = ClothingItem(
+      id: 'test-dress',
+      name: '连衣裙',
+      role: LayerRole.base,
+      warmth: 4,
+      sleeve: Sleeve.short,
+      category: 'dress',
+    );
+
+    test('穿连衣裙时不再另配下装（不会出现「连衣裙 + 裙子」）', () {
+      // 衣柜里只有这一件上身 → 一定穿它；此时下装槽位必须留空
+      final s = OutfitEngine(const ThermalParams()).solve(
+        wardrobe: [dress, ...demoWardrobe.where((c) => c.role != LayerRole.base)],
+        weather: const WeatherInput(feelsC: 24, windScale: 2),
+      )!;
+      expect(s.base.id, 'test-dress');
+      expect(s.bottom, isNull, reason: '连体衣自带下摆，再给一条裤子就穿不出去');
+      expect(s.garments.where((g) => g.role == LayerRole.bottom), isEmpty);
+    });
+
+    test('连体衣自己盖住一部分腿，腿的供给不为 0', () {
+      final s = OutfitEngine(const ThermalParams()).solve(
+        wardrobe: [dress, ...demoWardrobe.where((c) => c.role != LayerRole.base)],
+        weather: const WeatherInput(feelsC: 24, windScale: 2),
+      )!;
+      expect(_zone(s, BodyZone.legs).actual, greaterThan(0));
+    });
+  });
+
+  group('换一套：候选必须真的换了衣服', () {    test('第一套和 solve 一致，其余每一套的衣物签名都不同', () {
+      const weather = WeatherInput(feelsC: 8, windScale: 2);
+      final main = _engine.solve(wardrobe: demoWardrobe, weather: weather)!;
+      final all = _engine.solveAll(wardrobe: demoWardrobe, weather: weather);
+      expect(all.length, greaterThan(1), reason: '8℃ 应该有好几套能穿');
+      expect(all.first.garmentSignature, main.garmentSignature);
+      final sigs = all.map((s) => s.garmentSignature).toList();
+      expect(sigs.toSet().length, sigs.length,
+          reason: '同一身衣服不能出现两次（配件不同不算新方案）');
+    });
+
+    test('体育课也能换，且每套都带两阶段', () {
+      const weather = WeatherInput(
+        feelsC: 5,
+        windScale: 3,
+        activity: Activity.pe,
+        peVenue: PeVenue.outdoor,
+      );
+      final all = _engine.solveAll(wardrobe: demoWardrobe, weather: weather);
+      expect(all.length, greaterThan(1));
+      for (final s in all) {
+        expect(s.phases, isNotEmpty);
+      }
+    });
   });
 }

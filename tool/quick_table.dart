@@ -41,7 +41,7 @@ void main() {
     ];
     final low = [
       if (s.bottomInner != null) s.bottomInner!.name,
-      s.bottom.name,
+      s.bottom?.name ?? '—',
     ];
     print('$label ${feels.toStringAsFixed(0)}℃ 风$wind 降水${pop.toStringAsFixed(0)}% -> '
         '${top.join(' + ')} / ${low.join(' + ')} / ${rec.shoes.shoe?.name ?? '—'}'
@@ -70,7 +70,7 @@ void main() {
       peVenue: PeVenue.outdoor,
     );
     final s = rec!.solution;
-    print('PE ${t.toStringAsFixed(0)}℃ -> ${s.base.name} / ${s.outer?.name ?? '—'} / ${s.bottom.name}，'
+    print('PE ${t.toStringAsFixed(0)}℃ -> ${s.base.name} / ${s.outer?.name ?? '—'} / ${s.bottom?.name ?? '—'}，'
         '阶段 ${s.phases.length}：${s.phases.map((p) => '${p.label}[${p.garmentNames}]').join(' | ')}');
   }
 }

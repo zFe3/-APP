@@ -44,15 +44,29 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// 表单比一屏长，ListView 是懒构建的：没滚到的控件根本没建出来，
+  /// 所以先滚到它出现，再点。
+  Future<void> tapChip(WidgetTester tester, String text) async {
+    final f = find.text(text);
+    if (f.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(f, 120,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+    }
+    await tester.ensureVisible(f);
+    await tester.pumpAndSettle();
+    await tester.tap(f);
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('新增衣物：名称、类别、防风、防水都写进库', (tester) async {
     await pumpForm(tester, const ClothingFormPage());
 
     await tester.enterText(find.byType(TextField).first, '灰色抓绒');
-    await tester.tap(find.text('薄外套/抓绒'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('一般（薄外套）'));
-    await tester.tap(find.text('能挡雨'));
-    await tester.pumpAndSettle();
+    // 类别是两级的：先选「上身」，再选子类「外套」，最后选外套类型
+    await tapChip(tester, '外套');
+    await tapChip(tester, '一般（薄外套）');
+    await tapChip(tester, '能挡雨');
 
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
@@ -62,6 +76,7 @@ void main() {
     final row = rows.single;
     expect(row.name, '灰色抓绒');
     expect(row.layerRole, LayerRole.outerLight);
+    expect(row.category, 'coat');
     expect(row.windBlock, 0.35);
     expect(row.waterproof, isTrue);
     expect(find.text('open'), findsOneWidget, reason: '保存后应回到上一页');
@@ -116,5 +131,52 @@ void main() {
     expect(rows.single.name, '黑雨靴');
     expect(rows.single.category, ShoeCategory.rainBoot);
     expect(rows.single.waterproof, isTrue);
+  });
+
+  testWidgets('配件可以不参与保暖：不问厚度，落库 rValue 为 0', (tester) async {
+    await pumpForm(tester, const ClothingFormPage());
+
+    await tester.enterText(find.byType(TextField).first, '羊毛帽');
+    await tapChip(tester, '配件');
+    // 名字里带「帽」，会自动归到头部；关掉保暖后不该再问厚度
+    await tapChip(tester, '参与保暖计算');
+    expect(find.textContaining('有多厚'), findsNothing);
+
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    final row = (await db.select(db.clothings).get()).single;
+    expect(row.layerRole, LayerRole.accessory);
+    expect(row.category, 'hat');
+    expect(row.rValue, 0);
+  });
+
+  testWidgets('下身分裤子/裙子：裙子记成 skirt，可以当外裤', (tester) async {
+    await pumpForm(tester, const ClothingFormPage());
+
+    await tester.enterText(find.byType(TextField).first, '格子裙');
+    await tapChip(tester, '下身');
+    await tapChip(tester, '裙子');
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    final row = (await db.select(db.clothings).get()).single;
+    expect(row.layerRole, LayerRole.bottom);
+    expect(row.category, 'skirt');
+  });
+
+  testWidgets('特殊类：连衣裙记成 dress，按内层参与叠穿', (tester) async {
+    await pumpForm(tester, const ClothingFormPage());
+
+    await tester.enterText(find.byType(TextField).first, '碎花连衣裙');
+    await tapChip(tester, '特殊');
+    expect(find.text('连衣裙'), findsOneWidget);
+    await tapChip(tester, '连衣裙');
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    final row = (await db.select(db.clothings).get()).single;
+    expect(row.layerRole, LayerRole.base);
+    expect(row.category, 'dress');
   });
 }

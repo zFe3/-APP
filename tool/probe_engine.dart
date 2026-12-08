@@ -28,7 +28,7 @@ OutfitSolution at(double t,
 
 String d(OutfitSolution s) =>
     '${s.base.name}/${s.outer?.name ?? "—"}/'
-    '${s.bottom.name}${s.shell != null ? " +${s.shell!.name}" : ""}'
+    '${s.bottom?.name ?? "—"}${s.shell != null ? " +${s.shell!.name}" : ""}'
     '${s.accessories.isEmpty ? "" : " 〔${s.accessories.map((a) => a.name).join("·")}〕"}';
 
 String zs(OutfitSolution s) {

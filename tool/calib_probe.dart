@@ -44,7 +44,7 @@ void main() {
     }
     final so = rec.solution;
     final upper = [so.base.name, if (so.mid != null) so.mid!.name, if (so.outer != null) so.outer!.name, if (so.shell != null) so.shell!.name].join(' + ');
-    final lower = [if (so.bottomInner != null) so.bottomInner!.name, so.bottom.name].join(' + ');
+    final lower = [if (so.bottomInner != null) so.bottomInner!.name, so.bottom?.name ?? '—'].join(' + ');
     final acc = so.accessories.map((a) => a.name).join('、');
     final shoe = rec.shoes.shoe?.name ?? '—';
     final phase = so.phases.isEmpty

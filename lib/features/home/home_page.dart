@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/providers.dart';
 import '../../core/constants/enums.dart';
+import '../../domain/outfit_service.dart';
 import '../settings/settings_page.dart';
 import '../wardrobe/wardrobe_page.dart';
 import 'widgets/outfit_card.dart';
@@ -15,7 +16,7 @@ class HomePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final weather = ref.watch(weatherProvider);
-    final outfit = ref.watch(outfitProvider);
+    final outfitDeck = ref.watch(outfitDeckProvider);
     final city = ref.watch(defaultCityProvider).value;
     final theme = Theme.of(context);
 
@@ -70,16 +71,16 @@ class HomePage extends ConsumerWidget {
             const SizedBox(height: 12),
             const _PeSelector(),
             const SizedBox(height: 10),
-            outfit.when(
+            outfitDeck.when(
               loading: () => const _LoadingCard(height: 140),
               error: (e, _) => OutfitEmptyCard(
                 reason: '穿搭计算失败：${e.runtimeType}',
                 onSetUp: () => _openWardrobe(context),
               ),
-              data: (rec) => rec == null
+              data: (deck) => deck.isEmpty
                   ? OutfitEmptyCard(onSetUp: () => _openWardrobe(context))
-                  : OutfitCard(
-                      rec: rec,
+                  : _OutfitPager(
+                      deck: deck,
                       onAdjust: () => _openWardrobe(context),
                     ),
             ),
@@ -134,6 +135,46 @@ class _PeSelector extends ConsumerWidget {
         chip('体育课 · 室内', PeVenue.indoor),
         chip('体育课 · 室外', PeVenue.outdoor),
       ],
+    );
+  }
+}
+
+/// 穿搭卡 + 「换一套」分页。
+///
+/// 候选一变（换城市、切体育课、改了衣柜）就回到第一套——否则用户会停在
+/// 上一座城市的第三套方案上，看着像新城市的推荐。
+class _OutfitPager extends StatefulWidget {
+  const _OutfitPager({required this.deck, this.onAdjust});
+
+  final List<OutfitRecommendation> deck;
+  final VoidCallback? onAdjust;
+
+  @override
+  State<_OutfitPager> createState() => _OutfitPagerState();
+}
+
+class _OutfitPagerState extends State<_OutfitPager> {
+  int _index = 0;
+
+  @override
+  void didUpdateWidget(_OutfitPager oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final before = oldWidget.deck.first.solution.garmentSignature;
+    final now = widget.deck.first.solution.garmentSignature;
+    if (before != now) _index = 0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final deck = widget.deck;
+    final i = _index < deck.length ? _index : 0;
+    return OutfitCard(
+      rec: deck[i],
+      onAdjust: widget.onAdjust,
+      onShuffle: deck.length > 1
+          ? () => setState(() => _index = (i + 1) % deck.length)
+          : null,
+      shuffleHint: deck.length > 1 ? '${i + 1}/${deck.length}' : null,
     );
   }
 }

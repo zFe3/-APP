@@ -105,6 +105,8 @@ class WardrobePage extends ConsumerWidget {
           title: Text(c.name),
           subtitle: Text([
             '保暖 ${c.warmth}',
+            if (c.category == 'skirt') '裙子',
+            if (c.category == 'dress' || c.category == 'qipao') '连体衣',
             if (c.sleeve == Sleeve.short) '短袖',
             if (c.windBlock >= 0.6) '防风',
             if (c.waterproof) '防水',
@@ -204,11 +206,11 @@ class WardrobePage extends ConsumerWidget {
 }
 
 String _roleLabel(LayerRole role) => switch (role) {
-      LayerRole.base => '上身',
-      LayerRole.insulation => '保暖外层',
-      LayerRole.shell => '防风外壳',
-      LayerRole.outerLight => '薄外套/厚外套',
-      LayerRole.bottom => '下装',
+      LayerRole.base => '内搭 / 连体衣',
+      LayerRole.insulation => '羽绒 / 棉服',
+      LayerRole.shell => '冲锋衣 / 风衣',
+      LayerRole.outerLight => '薄外套 / 抓绒',
+      LayerRole.bottom => '裤子',
       LayerRole.bottomInner => '秋裤',
       LayerRole.accessory => '配件',
     };

@@ -21,10 +21,22 @@ String _zoneLine(ZoneReport z) {
 
 /// 今日穿搭卡。同样是纯展示组件，五种数据状态由上层决定要不要渲染它。
 class OutfitCard extends StatelessWidget {
-  const OutfitCard({super.key, required this.rec, this.onAdjust});
+  const OutfitCard({
+    super.key,
+    required this.rec,
+    this.onAdjust,
+    this.onShuffle,
+    this.shuffleHint,
+  });
 
   final OutfitRecommendation rec;
   final VoidCallback? onAdjust;
+
+  /// 「换一套」：按罚分顺序换到下一套**衣服不一样**的搭配
+  final VoidCallback? onShuffle;
+
+  /// 当前是第几套（如 "2/5"），只有一套时不显示按钮
+  final String? shuffleHint;
 
   @override
   Widget build(BuildContext context) {
@@ -78,14 +90,16 @@ class OutfitCard extends StatelessWidget {
                 value: outerLayers.join(' + '),
                 icon: Icons.ac_unit,
               ),
-            _Line(
-              label: '下装',
-              value: [
-                if (s.bottomInner != null) s.bottomInner!.name,
-                s.bottom.name,
-              ].join(' + '),
-              icon: Icons.accessibility_new,
-            ),
+            // 连体衣自带下摆，没有下装那一行
+            if (s.bottom != null || s.bottomInner != null)
+              _Line(
+                label: '下装',
+                value: [
+                  if (s.bottomInner != null) s.bottomInner!.name,
+                  if (s.bottom != null) s.bottom!.name,
+                ].join(' + '),
+                icon: Icons.accessibility_new,
+              ),
             _Line(
               label: '鞋',
               value: rec.shoes.shoe?.name ?? '—',
@@ -148,14 +162,27 @@ class OutfitCard extends StatelessWidget {
                 emphasize: false,
               ),
             ],
-            if (onAdjust != null)
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: onAdjust,
-                  child: const Text('调整衣柜'),
-                ),
+            if (onShuffle != null || onAdjust != null) ...[
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  if (onShuffle != null)
+                    TextButton.icon(
+                      onPressed: onShuffle,
+                      icon: const Icon(Icons.autorenew, size: 18),
+                      label: Text(
+                        shuffleHint == null ? '换一套' : '换一套 $shuffleHint',
+                      ),
+                    ),
+                  const Spacer(),
+                  if (onAdjust != null)
+                    TextButton(
+                      onPressed: onAdjust,
+                      child: const Text('调整衣柜'),
+                    ),
+                ],
               ),
+            ],
           ],
         ),
       ),
@@ -226,12 +253,13 @@ class _PhaseLine extends StatelessWidget {
                   '${phase.label}：${phase.garmentNames}',
                   style: theme.textTheme.bodySmall,
                 ),
-                Text(
-                  phase.action,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                if (phase.action.isNotEmpty)
+                  Text(
+                    phase.action,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
               ],
             ),
           ),

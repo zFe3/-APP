@@ -47,7 +47,7 @@ void main() {
 
       expect(rec.solution.base.role, LayerRole.base);
       expect(rec.solution.outer, isNotNull, reason: '−12℃ 不该只穿一件');
-      expect(rec.solution.bottom.role, LayerRole.bottom);
+      expect(rec.solution.bottom!.role, LayerRole.bottom);
       expect(rec.shoes.shoe, isNotNull);
       // 保暖上限内应基本满足需求
       expect(rec.solution.rWear, greaterThan(rec.solution.rNeed * 0.7));
@@ -171,6 +171,30 @@ void main() {
       )!;
       expect(rec.fitLabel, contains('刚刚好'));
     });
+
+    test('只有一层时只说偏厚，不提「减一件」', () {
+      const thick = ClothingItem(
+        id: 'thick-base',
+        name: '厚打底',
+        role: LayerRole.base,
+        warmth: 10,
+        sleeve: Sleeve.long,
+      );
+      final rec = service.recommend(
+        digest: _digest(feels: 20, pop: 0, wind: 2),
+        wardrobe: [
+          thick,
+          ...demoWardrobe.where((c) =>
+              c.role == LayerRole.bottom || c.role == LayerRole.bottomInner),
+        ],
+        shoes: demoShoes,
+      )!;
+      expect(rec.solution.base.id, 'thick-base');
+      expect(rec.solution.outer, isNull);
+      expect(rec.fitLabel, contains('偏厚'));
+      expect(rec.fitLabel, isNot(contains('减一件')),
+          reason: '单穿一件打底，减掉就什么也不剩了');
+    });
   });
 
   group('一天里的温差', () {
@@ -277,6 +301,39 @@ void main() {
       expect(indoor.solution.phases.length,
           greaterThanOrEqualTo(out.solution.phases.length),
           reason: '馆内下课还要穿回去，多一段回程');
+    });
+  });
+
+  group('换一套', () {
+    test('候选不止一套，而且每一套都真的换了衣服', () {
+      final list = service.recommendAll(
+        digest: _digest(feels: 8, wind: 2),
+        wardrobe: demoWardrobe,
+        shoes: demoShoes,
+      );
+      expect(list.length, greaterThan(1));
+      final sigs = list.map((r) => r.solution.garmentSignature).toList();
+      expect(sigs.toSet().length, sigs.length,
+          reason: '只换配件不算换了一套');
+      // 第一套就是「不按按钮」时给的那套
+      final main = service.recommend(
+        digest: _digest(feels: 8, wind: 2),
+        wardrobe: demoWardrobe,
+        shoes: demoShoes,
+      )!;
+      expect(list.first.solution.garmentSignature,
+          main.solution.garmentSignature);
+    });
+
+    test('每套候选都带鞋和时间线', () {
+      final list = service.recommendAll(
+        digest: _digest(feels: 8, wind: 2),
+        wardrobe: demoWardrobe,
+        shoes: demoShoes,
+      );
+      for (final r in list) {
+        expect(r.shoes.shoe, isNotNull);
+      }
     });
   });
 }

@@ -31,7 +31,7 @@ void main() {
   double? prevW;
   var prevT = 0.0;
   for (var t = -20.0; t <= 35.0; t += 0.5) {
-    final b = at(t).bottom.warmth.toDouble();
+    final b = (at(t).bottom?.warmth ?? 0).toDouble();
     if (prevW != null && b > prevW) {
       inversions.add('$prevT℃=${prevW.toStringAsFixed(0)} → '
           '$t℃=${b.toStringAsFixed(0)}');

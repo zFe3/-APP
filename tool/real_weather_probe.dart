@@ -78,7 +78,7 @@ Future<void> main(List<String> args) async {
   print('上身：${s.base.name}');
   print('外层：${s.outer?.name ?? '—'}');
   print('外壳：${s.shell?.name ?? '—'}');
-  print('下装：${s.bottom.name}');
+  print('下装：${s.bottom?.name ?? '—'}');
   print('鞋：${rec.shoes.shoe?.name ?? '—'}');
   print('保暖配件：${s.accessories.map((e) => e.name).join('、')}');
   print('可选配件：${s.optionalAccessories.map((e) => e.name).join('、')}');

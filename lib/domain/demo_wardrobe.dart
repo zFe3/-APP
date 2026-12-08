@@ -1,7 +1,7 @@
 import '../core/constants/enums.dart';
 import 'models.dart';
 
-/// 来自已部署晨报的 15 件封闭清单（6 件配件由求解器内置池提供）。
+/// 首次打开时「常用清单」的数据源（用户可以直接勾选，不用从零录入）。
 ///
 /// ⚠️ `warmth` 是**占位标定值**：只保证"卫衣比秋衣暖 1–2 档、比短袖暖 4–5 档"
 /// 这层相对关系，绝对值等真实反馈回归后再定。用于验证算法结构，不用于上线。
@@ -11,19 +11,36 @@ const demoWardrobe = <ClothingItem>[
       name: '薄短袖',
       role: LayerRole.base,
       warmth: 2,
-      sleeve: Sleeve.short),
+      sleeve: Sleeve.short,
+      category: 'top'),
   // 15–19℃ 这一段原来只有「短袖」和「保暖秋衣」两个选择，算法只能在
   // 两者里挑一个，于是 16℃ 会推荐秋衣单穿——像把秋衣当 T 恤穿。
   // 缺的其实是中间那档：薄长袖。
-  ClothingItem(id: 'top-longtee', name: '薄长袖', role: LayerRole.base, warmth: 4),
-  ClothingItem(id: 'top-thermal', name: '保暖秋衣', role: LayerRole.base, warmth: 5),
-  ClothingItem(id: 'top-hoodie', name: '卫衣', role: LayerRole.base, warmth: 6),
+  ClothingItem(
+      id: 'top-longtee',
+      name: '薄长袖',
+      role: LayerRole.base,
+      warmth: 4,
+      category: 'top'),
+  ClothingItem(
+      id: 'top-thermal',
+      name: '保暖秋衣',
+      role: LayerRole.base,
+      warmth: 5,
+      category: 'top'),
+  ClothingItem(
+      id: 'top-hoodie',
+      name: '卫衣',
+      role: LayerRole.base,
+      warmth: 6,
+      category: 'top'),
   ClothingItem(
       id: 'out-light',
       name: '薄外套',
       role: LayerRole.outerLight,
       warmth: 5,
-      windBlock: 0.35),
+      windBlock: 0.35,
+      category: 'coat'),
   // 冬天真正缺的一件：抓绒/厚针织，穿在秋衣或卫衣外、羽绒内。
   // 北方 -10℃ 上下靠"秋衣 + 厚外套 + 厚羽绒"才够，只靠两件的话
   // 要么羽绒里空荡荡，要么被迫把冲锋衣也套上。
@@ -32,7 +49,8 @@ const demoWardrobe = <ClothingItem>[
       name: '厚外套（抓绒）',
       role: LayerRole.outerLight,
       warmth: 8,
-      windBlock: 0.30),
+      windBlock: 0.30,
+      category: 'coat'),
   ClothingItem(
       id: 'out-shell',
       name: '冲锋衣',
@@ -40,32 +58,57 @@ const demoWardrobe = <ClothingItem>[
       warmth: 6,
       windBlock: 0.9,
       waterproof: true,
-      activityTags: ['sports']),
+      activityTags: ['sports'],
+      category: 'coat'),
   ClothingItem(
       id: 'out-down-s',
       name: '小羽绒外套',
       role: LayerRole.insulation,
       warmth: 8,
-      windBlock: 0.25),
+      windBlock: 0.25,
+      category: 'coat'),
   ClothingItem(
       id: 'out-down-l',
       name: '厚羽绒服',
       role: LayerRole.insulation,
       warmth: 10,
-      windBlock: 0.30),
-  ClothingItem(id: 'bot-thin', name: '薄裤子', role: LayerRole.bottom, warmth: 3),
+      windBlock: 0.30,
+      category: 'coat'),
+  ClothingItem(
+      id: 'bot-thin',
+      name: '薄裤子',
+      role: LayerRole.bottom,
+      warmth: 3,
+      category: 'pants'),
   // 20℃ 上下的主力：牛仔/工装这类"正常裤子"。没有它，模型只能在
   // 「薄裤」和「厚裤」之间选，于是 20℃ 给出厚裤子，体感是夏天穿冬裤。
   ClothingItem(
-      id: 'bot-jeans', name: '牛仔裤', role: LayerRole.bottom, warmth: 5),
-  ClothingItem(id: 'bot-thick', name: '厚裤子', role: LayerRole.bottom, warmth: 7),
+      id: 'bot-jeans',
+      name: '牛仔裤',
+      role: LayerRole.bottom,
+      warmth: 5,
+      category: 'pants'),
+  ClothingItem(
+      id: 'bot-thick',
+      name: '厚裤子',
+      role: LayerRole.bottom,
+      warmth: 7,
+      category: 'pants'),
   // 冬天真正管用的下装：秋裤贴身穿，外面再压一条加绒冬裤。
   // 以前只有"薄裤/厚裤"两个单件，10℃ 以下只能二选一，于是 10℃ 会给出
   // 薄裤子、−10℃ 也只是厚裤子——腿的保暖被系统性低估。
   ClothingItem(
-      id: 'bot-thermal', name: '保暖秋裤', role: LayerRole.bottomInner, warmth: 5),
+      id: 'bot-thermal',
+      name: '保暖秋裤',
+      role: LayerRole.bottomInner,
+      warmth: 5,
+      category: 'pants'),
   ClothingItem(
-      id: 'bot-winter', name: '加绒冬裤', role: LayerRole.bottom, warmth: 10),
+      id: 'bot-winter',
+      name: '加绒冬裤',
+      role: LayerRole.bottom,
+      warmth: 10,
+      category: 'pants'),
 ];
 
 /// 鞋柜示例。实际由用户录入，这里用于验证"体育课 → 运动鞋"这类硬约束。

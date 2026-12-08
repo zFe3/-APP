@@ -16,6 +16,7 @@ class ClothingItem {
     this.activityTags = const [],
     this.formality = 2,
     this.rOverride,
+    this.category = 'other',
   });
 
   final String id;
@@ -28,6 +29,12 @@ class ClothingItem {
   final List<String> activityTags;
   final int formality;
   final double? rOverride;
+
+  /// 细分品类：`top` / `coat` / `pants` / `skirt` / `dress` / `qipao` / `hat` / `scarf` / `gloves` …
+  ///
+  /// `role` 决定它怎么参与叠穿；`category` 决定它盖住哪些部位——
+  /// 裙子只盖住一部分腿、连衣裙连着上身。
+  final String category;
 
   /// 保暖值换算成热阻时走 `thermal_model.dart` 的 `thermalR`。
 }
@@ -213,7 +220,7 @@ class OutfitSolution {
     this.mid,
     required this.outer,
     this.shell,
-    required this.bottom,
+    this.bottom,
     this.bottomInner,
     required this.accessories,
     this.optionalAccessories = const [],
@@ -236,7 +243,9 @@ class OutfitSolution {
 
   /// 仅在体育课的洋葱式热身里出现，叠在 insulation 之上
   final ClothingItem? shell;
-  final ClothingItem bottom;
+
+  /// 下装。**穿连体衣（连衣裙/旗袍）时没有下装**，此时为 null。
+  final ClothingItem? bottom;
 
   /// 下装内层（秋裤）。冷天才穿，压在外裤下面。
   final ClothingItem? bottomInner;
@@ -278,7 +287,7 @@ class OutfitSolution {
       if (mid != null) mid!.id,
       if (outer != null) outer!.id,
       if (shell != null) shell!.id,
-      bottom.id,
+      if (bottom != null) bottom!.id,
       if (bottomInner != null) bottomInner!.id,
       ...accessories.map((a) => a.id),
     ]..sort();
@@ -293,21 +302,21 @@ class OutfitSolution {
       if (mid != null) mid!.id,
       if (outer != null) outer!.id,
       if (shell != null) shell!.id,
-      bottom.id,
+      if (bottom != null) bottom!.id,
       if (bottomInner != null) bottomInner!.id,
     ]..sort();
     return ids.join('+');
   }
 
   List<ClothingItem> get garments =>
-      [base, ?mid, ?outer, ?shell, bottom, ?bottomInner];
+      [base, ?mid, ?outer, ?shell, ?bottom, ?bottomInner];
 
   @override
   String toString() =>
       '${base.name}'
       '${mid != null ? " + ${mid!.name}" : ""}'
       '${outer != null ? "/${outer!.name}" : ""}'
-      '${shell != null ? "/${shell!.name}" : ""}/${bottom.name}'
+      '${shell != null ? "/${shell!.name}" : ""}/${bottom?.name ?? "—"}'
       '(R=${rWear.toStringAsFixed(2)} need=${rNeed.toStringAsFixed(2)} '
       'score=${score.toStringAsFixed(1)})';
 }

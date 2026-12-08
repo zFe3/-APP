@@ -47,11 +47,26 @@ class OutfitRecommendation {
         .where((z) => z.zone == BodyZone.torso || z.zone == BodyZone.legs);
     if (fixable.isEmpty) return '刚刚好';
     final t = fixable.reduce((a, b) => a.excess >= b.excess ? a : b);
-    if (t.excess >= 0.06) return '${t.kindLabel}偏厚，可以减一件';
+    if (t.excess >= 0.06) {
+      // 只有一层能脱的时候别说"可以减一件"：短袖单穿在 26℃ 被判偏厚，
+      // 减一件就什么也不剩了。
+      return _canPeel(t.zone) ? '${t.kindLabel}偏厚，可以减一件' : '${t.kindLabel}偏厚';
+    }
     // 舒适带有 0.12 的地板，薄裤子在 20℃ 以上会一直"超"出 0.006 —— 这种量级
     // 不该变成一句提示，否则晴天永远挂着"下身略厚"。
     if (t.excess >= 0.02) return '${t.kindLabel}略厚';
     return '刚刚好';
+  }
+
+  /// 这个部位是否还有一层可脱（上身看层数，下身看有没有秋裤）。
+  bool _canPeel(BodyZone zone) {
+    if (zone == BodyZone.legs) {
+      return solution.bottom != null && solution.bottomInner != null;
+    }
+    final layers = [solution.base, solution.mid, solution.outer, solution.shell]
+        .whereType<ClothingItem>()
+        .length;
+    return layers > 1;
   }
 
   /// 衣柜里没有的东西，明确告诉用户缺什么，而不是静默降级
@@ -90,13 +105,8 @@ class OutfitService {
     double zoneFeelsDelta = 0,
     int zoneWindDelta = 0,
   }) {
-    // 基准取「早上出门」而不是日均：一天里最冷的那次出门决定要不要外层，
-    // 中午变热的部分交给 timeline 说「脱掉什么」。
-    final weather = WeatherInput(
-      feelsC: digest.commuteFeels,
-      windScale: digest.windScale,
-      // digest 用的是百分数（0–100），WeatherInput 要 0–1 的概率
-      precipProb: digest.precipProb / 100,
+    final weather = _input(
+      digest: digest,
       activity: activity,
       peVenue: peVenue,
       zoneFeelsDelta: zoneFeelsDelta,
@@ -107,7 +117,81 @@ class OutfitService {
       weather: weather,
     );
     if (solution == null) return null;
+    return _wrap(
+      solution: solution,
+      digest: digest,
+      wardrobe: wardrobe,
+      shoes: shoes,
+      activity: activity,
+      weather: weather,
+    );
+  }
 
+  /// 「换一套」用的候选列表：第一项与 [recommend] 完全一致，后面的必须换了
+  /// 至少一件衣物（配件、鞋不算）——否则按一下等于没按。
+  List<OutfitRecommendation> recommendAll({
+    required WeatherDigest digest,
+    required List<ClothingItem> wardrobe,
+    required List<ShoeItem> shoes,
+    Activity activity = Activity.lesson,
+    PeVenue? peVenue,
+    double zoneFeelsDelta = 0,
+    int zoneWindDelta = 0,
+    int limit = 6,
+  }) {
+    final weather = _input(
+      digest: digest,
+      activity: activity,
+      peVenue: peVenue,
+      zoneFeelsDelta: zoneFeelsDelta,
+      zoneWindDelta: zoneWindDelta,
+    );
+    final solutions = OutfitEngine(params).solveAll(
+      wardrobe: wardrobe,
+      weather: weather,
+      limit: limit,
+    );
+    return [
+      for (final s in solutions)
+        _wrap(
+          solution: s,
+          digest: digest,
+          wardrobe: wardrobe,
+          shoes: shoes,
+          activity: activity,
+          weather: weather,
+        ),
+    ];
+  }
+
+  WeatherInput _input({
+    required WeatherDigest digest,
+    required Activity activity,
+    required PeVenue? peVenue,
+    required double zoneFeelsDelta,
+    required int zoneWindDelta,
+  }) =>
+      // 基准取「早上出门」而不是日均：一天里最冷的那次出门决定要不要外层，
+      // 中午变热的部分交给 timeline 说「脱掉什么」。
+      WeatherInput(
+        feelsC: digest.commuteFeels,
+        windScale: digest.windScale,
+        // digest 用的是百分数（0–100），WeatherInput 要 0–1 的概率
+        precipProb: digest.precipProb / 100,
+        activity: activity,
+        peVenue: peVenue,
+        zoneFeelsDelta: zoneFeelsDelta,
+        zoneWindDelta: zoneWindDelta,
+      );
+
+  OutfitRecommendation _wrap({
+    required OutfitSolution solution,
+    required WeatherDigest digest,
+    required List<ClothingItem> wardrobe,
+    required List<ShoeItem> shoes,
+    required Activity activity,
+    required WeatherInput weather,
+  }) {
     return OutfitRecommendation(
       solution: solution,
       // 鞋与衣读同一个场景量：不再各自写一份「12℃ / 6 级」判据

@@ -55,23 +55,32 @@ class PeToday extends Notifier<PeVenue?> {
 
 final peTodayProvider = NotifierProvider<PeToday, PeVenue?>(PeToday.new);
 
-/// 今日穿搭；null 表示"还算不出来"（没天气或衣柜为空）
-final outfitProvider = FutureProvider<OutfitRecommendation?>((ref) async {
+/// 今日穿搭的候选队列（第一项就是推荐的那套，后面的供「换一套」）。
+///
+/// 只保留**换了衣服**的候选：配件和鞋不算换了一套，否则按一下按钮看起来
+/// 什么都没变。
+final outfitDeckProvider = FutureProvider<List<OutfitRecommendation>>((ref) async {
   final result = await ref.watch(weatherProvider.future);
-  if (result == null || !result.hasData) return null;
+  if (result == null || !result.hasData) return const [];
 
   final rows = await ref.watch(wardrobeRowsProvider.future);
-  if (rows.isEmpty) return null;
+  if (rows.isEmpty) return const [];
   final shoes = await ref.watch(shoeRowsProvider.future);
   final peVenue = ref.watch(peTodayProvider);
 
-  return const OutfitService().recommend(
+  return const OutfitService().recommendAll(
     digest: WeatherDigest.from(result.weather!),
     wardrobe: rows.map(clothingToDomain).toList(),
     shoes: shoes.map(shoeToDomain).toList(),
     activity: peVenue == null ? Activity.lesson : Activity.pe,
     peVenue: peVenue,
   );
+});
+
+/// 今日穿搭；null 表示"还算不出来"（没天气或衣柜为空）
+final outfitProvider = FutureProvider<OutfitRecommendation?>((ref) async {
+  final deck = await ref.watch(outfitDeckProvider.future);
+  return deck.isEmpty ? null : deck.first;
 });
 
 /// 单行用户档案；null 表示还没走完引导
