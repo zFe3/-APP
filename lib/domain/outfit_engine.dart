@@ -23,9 +23,13 @@ import 'weather_context.dart';
 /// - 体育课是**两个时段**：路上按真实温度穿，运动中按 +6℃（室内有下限）
 ///   选，两者加权取最小，并给出脱穿节点。
 class OutfitEngine {
-  const OutfitEngine(this.params);
+  /// [rBias] 是用户反馈累积出来的个人偏置（单位是热阻 clo，不是温度）：
+  /// 老说冷就把需求整体抬高，老说热就压低。只作用在上身与下身——
+  /// 头和手由配件满足，抬高需求只会逼人戴帽子，那不是用户的抱怨内容。
+  const OutfitEngine(this.params, {this.rBias = 0.0});
 
   final ThermalParams params;
+  final double rBias;
 
   static const List<ClothingItem> accessoryPool = [
     ClothingItem(
@@ -467,7 +471,10 @@ class OutfitEngine {
       BodyZone.arms,
       BodyZone.legs,
     ]) {
-      final lo = params.needLo(zone, tempC, ctx.windStress);
+      final base = params.needLo(zone, tempC, ctx.windStress);
+      final lo = (zone == BodyZone.torso || zone == BodyZone.legs)
+          ? math.max(0.0, base + rBias)
+          : base;
       zones.add(ZoneFit(
         zone: zone,
         needLo: lo,

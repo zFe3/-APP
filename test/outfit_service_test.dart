@@ -336,4 +336,61 @@ void main() {
       }
     });
   });
+
+  group('个体偏置', () {
+    OutfitRecommendation at(double feels, double bias) => service.recommend(
+          digest: _digest(feels: feels, wind: 2),
+          wardrobe: demoWardrobe,
+          shoes: demoShoes,
+          rBias: bias,
+        )!;
+
+    test('说冷的偏置把需求整体抬高，穿的比原来厚', () {
+      int mass(OutfitSolution s) =>
+          s.garments.fold(0, (sum, g) => sum + g.warmth);
+
+      for (final feels in [-5.0, 5.0, 10.0]) {
+        final plain = at(feels, 0).solution;
+        final biased = at(feels, 0.12).solution;
+
+        expect(
+          biased.zones!.byZone(BodyZone.torso)!.needLo,
+          greaterThan(plain.zones!.byZone(BodyZone.torso)!.needLo),
+          reason: '$feels℃ 抬高需求后上身需求应该更大',
+        );
+        expect(
+          biased.zones!.byZone(BodyZone.legs)!.needLo,
+          greaterThan(plain.zones!.byZone(BodyZone.legs)!.needLo),
+          reason: '$feels℃ 抬高需求后下身需求应该更大',
+        );
+        expect(
+          mass(biased),
+          greaterThanOrEqualTo(mass(plain)),
+          reason: '$feels℃ 需求变高不该反而穿得更少',
+        );
+      }
+    });
+
+    test('说热的偏置把需求压低，但不会压到穿短袖过冬', () {
+      final plain = at(-5, 0);
+      final biased = at(-5, -0.30);
+
+      expect(biased.solution.rNeed, lessThan(plain.solution.rNeed));
+      expect(biased.solution.rNeed, greaterThan(0));
+      expect(biased.solution.outer, isNotNull, reason: '−5℃ 再怎么说热也得有外套');
+    });
+
+    test('偏置只作用于上身和下身，不让头和手跟着变', () {
+      final plain = at(-5, 0).solution.zones!;
+      final biased = at(-5, 0.20).solution.zones!;
+
+      expect(
+        biased.byZone(BodyZone.torso)!.needLo,
+        greaterThan(plain.byZone(BodyZone.torso)!.needLo),
+      );
+      // 头/手不在 zones 里（由配件单独满足），这里靠 getter 拿不到就必须是 null
+      expect(biased.byZone(BodyZone.head), isNull);
+      expect(biased.byZone(BodyZone.hands), isNull);
+    });
+  });
 }

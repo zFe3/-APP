@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+// Flutter 自带一个同名的 Feedback（触感反馈），这里说的是穿衣反馈，藏掉前者的。
+import 'package:material_ui/material_ui.dart' hide Feedback;
 
 import '../../app/providers.dart';
 import '../../core/constants/enums.dart';
@@ -111,18 +112,22 @@ class _PeSelector extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pe = ref.watch(peTodayProvider);
+    final selection = ref.watch(peTodayProvider);
+    final auto = ref.watch(todayPeProvider);
     final theme = Theme.of(context);
 
-    Widget chip(String label, PeVenue? value) => ChoiceChip(
-          label: Text(label),
-          selected: pe == value,
-          visualDensity: VisualDensity.compact,
-          labelStyle: theme.textTheme.bodySmall,
-          onSelected: (_) => ref
-              .read(peTodayProvider.notifier)
-              .choose(pe == value ? null : value),
-        );
+    Widget chip(String label, PeVenue? value) {
+      final selected = selection.overridden && selection.venue == value;
+      return ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        visualDensity: VisualDensity.compact,
+        labelStyle: theme.textTheme.bodySmall,
+        onSelected: (_) => ref
+            .read(peTodayProvider.notifier)
+            .choose(selected ? null : value),
+      );
+    }
 
     return Wrap(
       spacing: 8,
@@ -134,6 +139,13 @@ class _PeSelector extends ConsumerWidget {
         chip('今天没体育课', null),
         chip('体育课 · 室内', PeVenue.indoor),
         chip('体育课 · 室外', PeVenue.outdoor),
+        if (!selection.overridden && auto != null)
+          Text(
+            '按课表：${auto == PeVenue.outdoor ? '室外' : '室内'}',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.primary,
+            ),
+          ),
       ],
     );
   }
@@ -168,15 +180,82 @@ class _OutfitPagerState extends State<_OutfitPager> {
   Widget build(BuildContext context) {
     final deck = widget.deck;
     final i = _index < deck.length ? _index : 0;
-    return OutfitCard(
-      rec: deck[i],
-      onAdjust: widget.onAdjust,
-      onShuffle: deck.length > 1
-          ? () => setState(() => _index = (i + 1) % deck.length)
-          : null,
-      shuffleHint: deck.length > 1 ? '${i + 1}/${deck.length}' : null,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OutfitCard(
+          rec: deck[i],
+          onAdjust: widget.onAdjust,
+          onShuffle: deck.length > 1
+              ? () => setState(() => _index = (i + 1) % deck.length)
+              : null,
+          shuffleHint: deck.length > 1 ? '${i + 1}/${deck.length}' : null,
+        ),
+        const SizedBox(height: 10),
+        _FeedbackBar(rec: deck[i]),
+      ],
     );
   }
+}
+
+/// 一句话反馈。只有三个选项，因为用户早上没耐心点五星量表；
+/// 「刚刚好」也要记——不记就不知道哪些温度段是准的。
+///
+/// 评价是**针对某一件穿搭**的：换一套之后评价跟着那一套走，不会串。
+class _FeedbackBar extends ConsumerWidget {
+  const _FeedbackBar({required this.rec});
+
+  final OutfitRecommendation rec;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final vote = ref.watch(outfitFeedbackProvider);
+    final mine = vote != null && vote.key == outfitVoteKey(rec);
+
+    return Column(
+      children: [
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('这身怎么样？', style: theme.textTheme.bodySmall),
+            for (final f in const [
+              Feedback.slightlyCold,
+              Feedback.justRight,
+              Feedback.slightlyHot,
+            ])
+              ActionChip(
+                label: Text(_feedbackLabel(f)),
+                onPressed: () => ref
+                    .read(outfitFeedbackProvider.notifier)
+                    .submit(rec: rec, feedback: f),
+              ),
+          ],
+        ),
+        if (mine)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              '已记下：${_feedbackLabel(vote.feedback)}，按这个重新算了一版',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.primary,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  String _feedbackLabel(Feedback f) => switch (f) {
+        Feedback.veryCold => '很冷',
+        Feedback.slightlyCold => '有点冷',
+        Feedback.justRight => '正好',
+        Feedback.slightlyHot => '有点热',
+        Feedback.veryHot => '很热',
+      };
 }
 
 class _LoadingCard extends StatelessWidget {

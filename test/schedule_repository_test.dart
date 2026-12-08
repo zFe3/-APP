@@ -1,0 +1,113 @@
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:student_overview/core/constants/enums.dart';
+import 'package:student_overview/data/db/app_database.dart';
+import 'package:student_overview/data/repositories/schedule_repository.dart';
+import 'package:student_overview/domain/timetable/course_parser.dart';
+
+void main() {
+  late AppDatabase db;
+  late ScheduleRepository repo;
+
+  setUp(() {
+    db = AppDatabase.forTesting(NativeDatabase.memory());
+    repo = ScheduleRepository(db);
+  });
+
+  tearDown(() => db.close());
+
+  const pe = ParsedCourse(
+    weekday: 3,
+    startMin: 13 * 60 + 30,
+    endMin: 15 * 60 + 5,
+    title: '体育一基础1',
+    location: '体育中心田径场',
+  );
+  const math = ParsedCourse(
+    weekday: 3,
+    startMin: 8 * 60,
+    endMin: 9 * 60 + 35,
+    title: '高等代数A1',
+    location: '综合教学楼1-208',
+  );
+
+  group('课表落库', () {
+    test('整表替换后再读，顺序按周几和开始时间', () async {
+      await repo.replaceAll([pe, math]);
+      final rows = await repo.all();
+      expect(rows.length, 2);
+      expect(rows.first.title, '高等代数A1');
+      expect(rows.first.startMin, 8 * 60);
+      expect(rows.last.activity, Activity.pe);
+      expect(rows.last.locationText, '体育中心田径场');
+    });
+
+    test('再导入一次不会留下同名旧行', () async {
+      await repo.replaceAll([math, pe]);
+      await repo.replaceAll([math]);
+      final rows = await repo.all();
+      expect(rows.length, 1);
+      expect(rows.single.title, '高等代数A1');
+    });
+
+    test('单条删除只删那一条', () async {
+      await repo.replaceAll([math, pe]);
+      final rows = await repo.all();
+      await repo.remove(rows.first.id);
+      final left = await repo.all();
+      expect(left.single.title, '体育一基础1');
+    });
+
+    test('清空', () async {
+      await repo.replaceAll([math]);
+      await repo.clear();
+      expect(await repo.all(), isEmpty);
+    });
+  });
+
+  group('从课表判断今天有没有体育课', () {
+    Future<List<ScheduleSlot>> seed() async {
+      await repo.replaceAll([math, pe]);
+      return repo.all();
+    }
+
+    test('周三有体育课，地点是田径场 → 室外', () async {
+      final slots = await seed();
+      final venue = peVenueFor(slots, DateTime(2026, 12, 9)); // 周三
+      expect(venue, PeVenue.outdoor);
+    });
+
+    test('地点写成体育馆 → 室内', () async {
+      await repo.replaceAll([
+        const ParsedCourse(
+          weekday: 3,
+          startMin: 13 * 60 + 30,
+          endMin: 15 * 60 + 5,
+          title: '体育一基础1',
+          location: '刘长春体育馆',
+        ),
+      ]);
+      final slots = await repo.all();
+      final venue = peVenueFor(slots, DateTime(2026, 12, 9));
+      expect(venue, PeVenue.indoor);
+    });
+
+    test('周四没有体育课 → null', () async {
+      final slots = await seed();
+      expect(peVenueFor(slots, DateTime(2026, 12, 10)), isNull); // 周四
+    });
+
+    test('地点没写出来时按室外处理（多数学校体育课在操场）', () async {
+      await repo.replaceAll([
+        const ParsedCourse(
+          weekday: 1,
+          startMin: 8 * 60,
+          endMin: 9 * 60 + 35,
+          title: '体育一基础1',
+        ),
+      ]);
+      final slots = await repo.all();
+      expect(peVenueFor(slots, DateTime(2026, 12, 7)), PeVenue.outdoor); // 周一
+    });
+  });
+}

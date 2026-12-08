@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/constants/enums.dart';
 import '../data/datasources/weather/weather_clients.dart';
 import '../data/db/app_database.dart';
+import '../data/repositories/outfit_repository.dart';
+import '../data/repositories/schedule_repository.dart';
 import '../data/repositories/wardrobe_repository.dart';
 import '../data/repositories/weather_repository.dart';
 import '../data/secure_key_store.dart';
@@ -32,6 +34,10 @@ final wardrobeRepositoryProvider = Provider<WardrobeRepository>(
   (ref) => WardrobeRepository(ref.watch(dbProvider)),
 );
 
+final outfitRepositoryProvider = Provider<OutfitRepository>(
+  (ref) => OutfitRepository(ref.watch(dbProvider)),
+);
+
 /// UI 用（需要行 id 做删除）
 final wardrobeRowsProvider = FutureProvider<List<Clothing>>(
   (ref) => ref.watch(wardrobeRepositoryProvider).rows(),
@@ -41,19 +47,45 @@ final shoeRowsProvider = FutureProvider<List<Shoe>>(
   (ref) => ref.watch(wardrobeRepositoryProvider).shoeRows(),
 );
 
-/// 今天有没有体育课、在哪上。null = 没有体育课。
+/// 今天有没有体育课、在哪上。null = 没有体育课，或者还没判断出来。
 ///
-/// 只存在内存里：这是"今天"的事实，明天本来就该重新选一次。
-/// 场馆必须由用户给——零下的室外体育课不是常态，但室内一定有供暖，
-/// 两者的穿法是两套，猜错比不猜更糟。
-class PeToday extends Notifier<PeVenue?> {
-  @override
-  PeVenue? build() => null;
+/// 两层：课表里查得到就用课表的（auto），查不到或查错了就用用户手点的
+/// （overridden）。手点优先，因为用户就在现场；但一旦改过课表，可以用
+/// 「按课表」这个选项把手动状态清掉。
+class PeSelection {
+  const PeSelection({this.overridden = false, this.venue});
 
-  void choose(PeVenue? venue) => state = venue;
+  final bool overridden;
+  final PeVenue? venue;
 }
 
-final peTodayProvider = NotifierProvider<PeToday, PeVenue?>(PeToday.new);
+class PeToday extends Notifier<PeSelection> {
+  @override
+  PeSelection build() => const PeSelection();
+
+  void choose(PeVenue? venue) => state = PeSelection(overridden: true, venue: venue);
+
+  void useAuto() => state = const PeSelection();
+}
+
+final peTodayProvider = NotifierProvider<PeToday, PeSelection>(PeToday.new);
+
+final scheduleRepositoryProvider = Provider<ScheduleRepository>(
+  (ref) => ScheduleRepository(ref.watch(dbProvider)),
+);
+
+final scheduleSlotsProvider = FutureProvider<List<ScheduleSlot>>(
+  (ref) => ref.watch(scheduleRepositoryProvider).all(),
+);
+
+/// 今天到底算不算有体育课：手点优先，否则看课表。
+final todayPeProvider = Provider<PeVenue?>((ref) {
+  final selection = ref.watch(peTodayProvider);
+  if (selection.overridden) return selection.venue;
+  final slots = ref.watch(scheduleSlotsProvider).value;
+  if (slots == null || slots.isEmpty) return null;
+  return peVenueFor(slots, DateTime.now());
+});
 
 /// 今日穿搭的候选队列（第一项就是推荐的那套，后面的供「换一套」）。
 ///
@@ -66,16 +98,120 @@ final outfitDeckProvider = FutureProvider<List<OutfitRecommendation>>((ref) asyn
   final rows = await ref.watch(wardrobeRowsProvider.future);
   if (rows.isEmpty) return const [];
   final shoes = await ref.watch(shoeRowsProvider.future);
-  final peVenue = ref.watch(peTodayProvider);
+  final peVenue = ref.watch(todayPeProvider);
 
-  return const OutfitService().recommendAll(
-    digest: WeatherDigest.from(result.weather!),
+  final digest = WeatherDigest.from(result.weather!);
+  final repo = ref.watch(outfitRepositoryProvider);
+  // 个体偏置：老说冷就把需求整体抬一点。读不到就当 0，不影响出方案。
+  var bias = 0.0;
+  try {
+    bias = await repo.biasFor(digest.commuteFeels);
+  } catch (_) {
+    bias = 0;
+  }
+
+  final deck = const OutfitService().recommendAll(
+    digest: digest,
     wardrobe: rows.map(clothingToDomain).toList(),
     shoes: shoes.map(shoeToDomain).toList(),
     activity: peVenue == null ? Activity.lesson : Activity.pe,
     peVenue: peVenue,
+    rBias: bias,
   );
+
+  // 落库：不是为了历史，是为了让「今天这身怎么样」这条反馈有个落点。
+  // 存不进去也不该让首页没穿搭，所以整段吞掉异常。
+  if (deck.isNotEmpty) {
+    try {
+      final city = await ref.watch(defaultCityProvider.future);
+      await repo.saveToday(
+        rec: deck.first,
+        day: DateTime.now(),
+        cityName: city?.name ?? '',
+        cityId: city?.id,
+      );
+    } catch (_) {
+      // 忽略：只影响反馈，不影响推荐
+    }
+  }
+  return deck;
 });
+
+/// 今天的推荐落库记录（含已提交的反馈），给反馈条用。
+final todayOutfitProvider = FutureProvider<OutfitLog?>((ref) async {
+  await ref.watch(outfitDeckProvider.future);
+  return ref.watch(outfitRepositoryProvider).today();
+});
+
+/// 「今天这身穿着怎么样」——一次点击写进 `calibration_bins`，并**立刻**重算。
+///
+/// 立刻重算是有意的：用户说「有点冷」就该当场看到厚一点的那套，否则他只能
+/// 手动加衣服，而这正是这个功能想免掉的事。重算后偏置还在（最多 0.45 clo），
+/// 觉得还冷可以接着点，一次一点地逼近。
+class FeedbackVote {
+  const FeedbackVote({required this.key, required this.feedback});
+
+  /// 评价的是哪一套（衣物签名 + 体感），换一套或换到温度不同的城市都会变
+  final String key;
+  final Feedback feedback;
+}
+
+/// 一套穿搭 + 它对应的天气 = 一次「评价对象」。
+///
+/// 只用品物签名不够：换到另一座城市但恰好穿同一套衣服时，用户会看到上一条
+/// 评价还挂在那儿。体感温度进 key 之后就不会了。
+String outfitVoteKey(OutfitRecommendation rec) {
+  final half = (rec.digest.feels * 2).round();
+  return '${rec.solution.garmentSignature}@$half';
+}
+
+class OutfitFeedback extends Notifier<FeedbackVote?> {
+  @override
+  FeedbackVote? build() => null;
+
+  Future<void> submit({
+    required OutfitRecommendation rec,
+    required Feedback feedback,
+  }) async {
+    final repo = ref.read(outfitRepositoryProvider);
+    final key = outfitVoteKey(rec);
+
+    final result = await ref.read(weatherProvider.future);
+    final feels = result != null && result.hasData
+        ? WeatherDigest.from(result.weather!).commuteFeels
+        : 0.0;
+
+    // 先把"正在评价的这套"落库：用户可能点是第二、第三套，落库里得是那一套，
+    // 不是默认的第一套，否则反馈记录和实际穿的东西对不上。
+    final city = await ref.read(defaultCityProvider.future);
+    try {
+      await repo.saveToday(
+        rec: rec,
+        day: DateTime.now(),
+        cityName: city?.name ?? '',
+        cityId: city?.id,
+      );
+    } catch (_) {
+      // 落库失败也别拦着校准
+    }
+
+    final log = await repo.today();
+    if (log == null) return;
+    await repo.recordFeedback(
+      outfitId: log.id,
+      feedback: feedback,
+      feelsC: feels,
+    );
+
+    state = FeedbackVote(key: key, feedback: feedback);
+    // 偏置刚被挪过，立刻按新偏置重算这一天的方案
+    ref.invalidate(outfitDeckProvider);
+    ref.invalidate(todayOutfitProvider);
+  }
+}
+
+final outfitFeedbackProvider =
+    NotifierProvider<OutfitFeedback, FeedbackVote?>(OutfitFeedback.new);
 
 /// 今日穿搭；null 表示"还算不出来"（没天气或衣柜为空）
 final outfitProvider = FutureProvider<OutfitRecommendation?>((ref) async {

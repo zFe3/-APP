@@ -104,6 +104,7 @@ class OutfitService {
     PeVenue? peVenue,
     double zoneFeelsDelta = 0,
     int zoneWindDelta = 0,
+    double rBias = 0,
   }) {
     final weather = _input(
       digest: digest,
@@ -112,7 +113,7 @@ class OutfitService {
       zoneFeelsDelta: zoneFeelsDelta,
       zoneWindDelta: zoneWindDelta,
     );
-    final solution = OutfitEngine(params).solve(
+    final solution = OutfitEngine(params, rBias: rBias).solve(
       wardrobe: wardrobe,
       weather: weather,
     );
@@ -138,6 +139,7 @@ class OutfitService {
     double zoneFeelsDelta = 0,
     int zoneWindDelta = 0,
     int limit = 6,
+    double rBias = 0,
   }) {
     final weather = _input(
       digest: digest,
@@ -146,7 +148,7 @@ class OutfitService {
       zoneFeelsDelta: zoneFeelsDelta,
       zoneWindDelta: zoneWindDelta,
     );
-    final solutions = OutfitEngine(params).solveAll(
+    final solutions = OutfitEngine(params, rBias: rBias).solveAll(
       wardrobe: wardrobe,
       weather: weather,
       limit: limit,

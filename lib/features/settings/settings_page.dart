@@ -7,6 +7,7 @@ import '../../core/constants/city_presets.dart';
 import '../../data/datasources/weather/weather_clients.dart';
 import '../../data/datasources/weather/weather_exception.dart';
 import '../../data/db/app_database.dart';
+import '../timetable/timetable_page.dart';
 
 /// 设置页：补/改/清和风 Key，切换城市。
 ///
@@ -199,6 +200,18 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
               children: [
+                Card(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  child: ListTile(
+                    leading: const Icon(Icons.calendar_month_outlined),
+                    title: const Text('我的课表'),
+                    subtitle: const Text('导入课表截图，自动判断今天有没有体育课'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => const TimetablePage()),
+                    ),
+                  ),
+                ),
                 Card(
                   margin: EdgeInsets.zero,
                   child: Padding(

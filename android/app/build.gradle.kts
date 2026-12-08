@@ -34,6 +34,12 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+            // R8 needs explicit rules once ML Kit is linked in; without them the
+            // release build fails on the unused (Chinese-only app) script packs.
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 }
@@ -46,4 +52,11 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // ML Kit 的 Flutter 插件把中文识别器声明成 compileOnly，必须由 app 自己带上，
+    // 否则运行时 NoClassDefFoundError: ChineseTextRecognizerOptions。
+    // 这个包自带离线模型（约 20MB），不依赖 Google Play 服务。
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
 }
