@@ -10,6 +10,7 @@ import '../data/repositories/weather_repository.dart';
 import '../data/secure_key_store.dart';
 import '../data/weather_service.dart';
 import '../domain/outfit_service.dart';
+import '../domain/timetable/period_times.dart';
 import '../domain/weather_digest.dart';
 
 final dbProvider = Provider<AppDatabase>((ref) {
@@ -77,6 +78,12 @@ final scheduleRepositoryProvider = Provider<ScheduleRepository>(
 final scheduleSlotsProvider = FutureProvider<List<ScheduleSlot>>(
   (ref) => ref.watch(scheduleRepositoryProvider).all(),
 );
+
+/// 课表作息：导入截图时记下来的那份；没有就用本机默认作息。
+final schedulePeriodsProvider = FutureProvider<List<PeriodTime>>((ref) async {
+  final stored = await ref.watch(scheduleRepositoryProvider).periodTimes();
+  return stored.isEmpty ? kDefaultPeriodTimes : stored;
+});
 
 /// 今天到底算不算有体育课：手点优先，否则看课表。
 final todayPeProvider = Provider<PeVenue?>((ref) {

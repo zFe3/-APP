@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:student_overview/domain/timetable/cell_segmenter.dart';
+import 'package:student_overview/domain/timetable/course_lexicon.dart';
+import 'package:student_overview/domain/timetable/course_merger.dart';
 import 'package:student_overview/domain/timetable/course_parser.dart';
 import 'package:student_overview/domain/timetable/ocr_geometry.dart';
 import 'package:student_overview/domain/timetable/period_times.dart';
@@ -36,24 +38,35 @@ void main() {
       expect(grid.columns[1].left, closeTo(230, 40));
     });
 
-    test('漏掉第 4 节时按间距补出来', () {
+    test('节次编号跳号时按 y 顺序重新编号，不照抄印的数字', () {
+      // 有的课表把第 11 节印成 15（下午/晚上单独编号），照抄会让后面全错位
       final grid = GridGeometry.detect(
-        [...headerWords(), ...rowWords([1, 2, 3, 5])],
+        [...headerWords(), ...rowWords([1, 2, 3, 15, 11])],
         imageWidth: 1200,
         imageHeight: 1400,
       );
-      expect(grid!.rows.map((r) => r.index), containsAll([1, 2, 3, 4, 5]));
-      final row4 = grid.rows.firstWhere((r) => r.index == 4);
-      expect(row4.center, closeTo(160 + 3 * 200, 30));
+      expect(grid!.rows.map((r) => r.index), [1, 2, 3, 4, 5]);
+      expect(
+        grid.rows.map((r) => r.center).toList(),
+        orderedEquals([...grid.rows.map((r) => r.center)]..sort()),
+      );
     });
 
-    test('没有表头就返回 null，交给手动录入', () {
+    test('没有星期表头时靠课程块推列，并标记为 inferred', () {
       final grid = GridGeometry.detect(
         rowWords([1, 2, 3]),
         imageWidth: 1200,
         imageHeight: 1000,
       );
-      expect(grid, isNull);
+      expect(grid, isNotNull);
+      expect(grid!.inferredColumns, isTrue);
+      expect(grid.columns.length, 7);
+      expect(grid.columns.first.weekday, 1);
+      expect(grid.columns.last.weekday, 7);
+      // 七列等宽、首尾相接
+      final w = grid.columns.first.right - grid.columns.first.left;
+      expect(grid.columns[3].right - grid.columns[3].left, closeTo(w, 1));
+      expect(grid.columns[3].left, closeTo(grid.columns[2].right, 0.001));
     });
   });
 
@@ -85,19 +98,108 @@ void main() {
       expect(c.peOutdoor, isTrue);
     });
 
-    test('被截断的课程名去掉省略号，纯符号行丢掉', () {
+    test('被截断的课程名按词库补全，纯符号行丢掉', () {
       final c = parser.parse(
         weekday: 4,
         startMin: 480,
         endMin: 570,
         lines: ['|', '习近平新时代中国特…', '综合教学楼1...'],
       )!;
-      expect(c.title, '习近平新时代中国特');
+      expect(c.title, '习近平新时代中国特色社会主义思想概论');
       expect(c.location, '综合教学楼1');
+    });
+
+    test('@ 是课名的终点：课名折行也不会把「数A1」当成地点', () {
+      // 这是真实截图 t2 周一 3-4 节那一块：课名折成「高等代 / 数A1」，
+      // 地点折成「@综合 / 教学1…」。旧版把「数A1」判成地点，
+      // 课名拼成了「高等代教学1」。
+      final c = parser.parse(
+        weekday: 1,
+        startMin: 10 * 60 + 5,
+        endMin: 11 * 60 + 40,
+        lines: ['高等代', '数A1', '@综合', '教学1…'],
+      )!;
+      expect(c.title, '高等代数A1');
+      expect(c.location, '综合教学1');
+    });
+
+    test('没有 @ 时用词库把已知课名和地点切开', () {
+      final c = parser.parse(
+        weekday: 4,
+        startMin: 480,
+        endMin: 570,
+        lines: ['信息检索综合教学楼1号楼综351'],
+      )!;
+      expect(c.title, '信息检索');
+      expect(c.location, '综合教学楼1号楼综351');
+    });
+
+    test('没有 @ 时课号 A1 也不会被当成地点', () {
+      final c = parser.parse(
+        weekday: 1,
+        startMin: 10 * 60 + 5,
+        endMin: 11 * 60 + 40,
+        lines: ['高等代', '数A1', '综合教学楼1'],
+      )!;
+      expect(c.title, '高等代数A1');
+      expect(c.location, '综合教学楼1');
+    });
+
+    test('词库外的课名仍按原算法：首行课名、后面像地点的行是地点', () {
+      final c = parser.parse(
+        weekday: 5,
+        startMin: 480,
+        endMin: 570,
+        lines: ['某某专业前沿讲座2', '综合教学楼101'],
+      )!;
+      expect(c.title, '某某专业前沿讲座2');
+      expect(c.location, '综合教学楼101');
     });
 
     test('全空返回 null', () {
       expect(parser.parse(weekday: 1, startMin: 0, endMin: 45, lines: ['|', '…']), isNull);
+    });
+  });
+
+  group('课程名词库', () {
+    test('覆盖足够多的常见课，且长名优先匹配', () {
+      expect(courseNames.length, greaterThan(400));
+      final m = CourseLexicon.matchPrefix('大学物理实验A（上）@实验楼')!;
+      expect(m.name, '大学物理实验');
+      expect(m.consumed, '大学物理实验A（上）'.length);
+    });
+
+    test('课号后缀一起吃掉：高等数学A2 / 大学英语（一）', () {
+      expect(CourseLexicon.matchPrefix('高等数学A2')!.consumed, '高等数学A2'.length);
+      expect(CourseLexicon.matchPrefix('大学英语（一）')!.consumed, '大学英语（一）'.length);
+    });
+
+    test('截断的课名只在唯一命中时补全', () {
+      expect(CourseLexicon.complete('习近平新时代中国特'), '习近平新时代中国特色社会主义思想概论');
+      // 「法学」能开头的课名不止一条，宁可不补
+      expect(CourseLexicon.complete('体育'), isNull);
+    });
+
+    test('错两个字也能纠回来：马克思主又基孕原里', () {
+      expect(CourseLexicon.fuzzy('马克思主又基孕原里'), '马克思主义基本原理');
+    });
+
+    test('课号不参与模糊匹配：数学分新A1 → 数学分析A1', () {
+      expect(CourseLexicon.fuzzy('数学分新A1'), '数学分析A1');
+      expect(CourseLexicon.fuzzy('高等代4'), '高等代数4');
+    });
+
+    test('词库里没有的课不乱纠', () {
+      expect(CourseLexicon.fuzzy('火锅烹饪艺术'), isNull);
+      expect(CourseLexicon.fuzzy('量子计算机导论'), isNull);
+    });
+
+    test('只差课号字的不纠：体育四基础 不等于 体育一基础', () {
+      expect(CourseLexicon.fuzzy('体育四基础'), isNull);
+    });
+
+    test('已经精确命中的不动', () {
+      expect(CourseLexicon.fuzzy('高等数学'), isNull);
     });
   });
 
@@ -129,6 +231,51 @@ void main() {
       final times = detectPeriodTimes(words, grid);
       expect(times, isNotEmpty);
       expect(times.first.startMin, 8 * 60);
+    });
+
+    test('一行里上下写两个时间时，是这一节的起止，不是两节', () {
+      final grid = GridGeometry.detect(
+        [...headerWords(), ...rowWords([1, 2, 3])],
+        imageWidth: 1200,
+        imageHeight: 1000,
+      )!;
+      // 一行的上下各一个时间：08:30 贴行顶、09:10 贴行底
+      final top = grid.rows.first.center;
+      final words = <OcrWord>[
+        for (var i = 0; i < grid.rows.length; i++) ...[
+          OcrWord('0${8 + i}:30', 60, grid.rows[i].center - 30, 100,
+              grid.rows[i].center - 5),
+          OcrWord('0${8 + i}:70', 60, grid.rows[i].center + 5, 100,
+              grid.rows[i].center + 30),
+        ],
+      ];
+      expect(top, isNotNull);
+      final times = detectPeriodTimes(words, grid);
+      expect(times.length, grid.rows.length);
+      expect(times.first.startMin, 8 * 60 + 30);
+      expect(times.first.endMin, 9 * 60 + 10);
+    });
+
+    test('OCR 把 0 认成 O 时，时间照样认得出来', () {
+      final grid = GridGeometry.detect(
+        [...headerWords(), ...rowWords([1, 2, 3])],
+        imageWidth: 1200,
+        imageHeight: 1000,
+      )!;
+      final words = <OcrWord>[
+        for (var i = 0; i < grid.rows.length; i++) ...[
+          OcrWord('${'${8 + i}'.padLeft(2, '0')}:30', 60,
+              grid.rows[i].center - 30, 100, grid.rows[i].center - 5),
+          OcrWord('O${'${8 + i}'.padLeft(2, '0')}:50', 60,
+              grid.rows[i].center + 5, 100, grid.rows[i].center + 30),
+        ],
+      ];
+      final times = detectPeriodTimes(words, grid);
+      expect(times.length, grid.rows.length);
+      expect(times.first.startMin, 8 * 60 + 30);
+      expect(times.first.endMin, 8 * 60 + 50);
+      expect(times[1].startMin, 9 * 60 + 30);
+      expect(times[1].endMin, 9 * 60 + 50);
     });
   });
 
@@ -192,6 +339,305 @@ void main() {
     test('白底上没有课的地方切不出东西', () {
       final c = canvas();
       expect(const CellSegmenter().detect(c.rgba, width: c.w, height: c.h, grid: grid), isEmpty);
+    });
+
+    test('同一门课跨两节、中间是白色文字行，不能切开', () {
+      // 真实的课表里跨节的大课中间会有一行白字（课名/地点），
+      // 白字只覆盖行宽的一部分，不是整条贯通的白缝。
+      final c = canvas();
+      paint(c.rgba, c.w, 12, 42, 68, 158, 150, 180, 220);
+      paint(c.rgba, c.w, 14, 96, 40, 103, 255, 255, 255);
+      final cells = const CellSegmenter().detect(c.rgba, width: c.w, height: c.h, grid: grid);
+      expect(cells.length, 1);
+      expect(cells.first.rowFrom, 1);
+      expect(cells.first.rowTo, 2);
+    });
+
+    test('同一门课跨两节但中间有一条贯通的浅缝，切成两门', () {
+      // t2/t3 那种课表：页面底色不是纯白（#F5F6F8），缝也不白，
+      // 只比块底色亮一点，所以判据要用「比块底色亮」而不是「>235 算白」。
+      final c = canvas();
+      paint(c.rgba, c.w, 12, 42, 68, 158, 150, 180, 220);
+      paint(c.rgba, c.w, 0, 98, 200, 106, 245, 246, 248);
+      final cells = const CellSegmenter().detect(c.rgba, width: c.w, height: c.h, grid: grid);
+      expect(cells.length, 2);
+      expect(cells.map((e) => e.rowFrom), [1, 2]);
+    });
+  });
+
+  group('词库纠错与续行', () {
+    const parser = CourseTextParser();
+
+    test('认错一个字也能按词库纠回来', () {
+      final a = parser.parse(
+        weekday: 2,
+        startMin: 15 * 60 + 35,
+        endMin: 17 * 60 + 5,
+        lines: ['数学分新A1', '@综合教学1'],
+      )!;
+      expect(a.title, '数学分析A1');
+
+      final b = parser.parse(
+        weekday: 3,
+        startMin: 10 * 60 + 5,
+        endMin: 11 * 60 + 40,
+        lines: ['窩等代数A1', '@综合教学1'],
+      )!;
+      expect(b.title, '高等代数A1');
+    });
+
+    test('词库外的课名不会被纠成别的课', () {
+      final c = parser.parse(
+        weekday: 6,
+        startMin: 10 * 60 + 5,
+        endMin: 11 * 60 + 40,
+        lines: ['智能建造导论', '@综合教学1'],
+      )!;
+      expect(c.title, '智能建造导论');
+    });
+
+    test('以 @ 开头的半块是地点续行，不是一门叫「综合教学1」的课', () {
+      final c = parser.parse(
+        weekday: 2,
+        startMin: 16 * 60 + 25,
+        endMin: 17 * 60 + 5,
+        lines: ['@综合教学1…'],
+      )!;
+      expect(c.title, isEmpty);
+      expect(c.location, '综合教学1');
+
+      final merged = CourseTextParser.merge(const [
+        ParsedCourse(
+          weekday: 2,
+          startMin: 15 * 60 + 35,
+          endMin: 16 * 60 + 20,
+          title: '数学分析A1',
+        ),
+        ParsedCourse(
+          weekday: 2,
+          startMin: 16 * 60 + 25,
+          endMin: 17 * 60 + 5,
+          title: '',
+          location: '综合教学1',
+        ),
+      ]);
+      expect(merged.length, 1);
+      expect(merged.single.title, '数学分析A1');
+      expect(merged.single.location, '综合教学1');
+      expect(merged.single.endMin, 17 * 60 + 5);
+    });
+
+    test('同一门课被切成两半时，后半是地点不是新的一门课', () {
+      final merged = CourseTextParser.merge(const [
+        ParsedCourse(
+          weekday: 2,
+          startMin: 15 * 60 + 35,
+          endMin: 16 * 60 + 20,
+          title: '数学分析A1',
+        ),
+        ParsedCourse(
+          weekday: 2,
+          startMin: 16 * 60 + 25,
+          endMin: 17 * 60 + 5,
+          title: '综合教学1',
+        ),
+      ]);
+      expect(merged.length, 1);
+      expect(merged.single.title, '数学分析A1');
+      expect(merged.single.location, '综合教学1');
+      expect(merged.single.startMin, 15 * 60 + 35);
+      expect(merged.single.endMin, 17 * 60 + 5);
+    });
+  });
+
+  group('别的学校那种排版', () {
+    const parser = CourseTextParser();
+
+    test('课号单独一行时并回课名，不要当成地点', () {
+      final c = parser.parse(
+        weekday: 2,
+        startMin: 8 * 60 + 30,
+        endMin: 9 * 60 + 55,
+        lines: ['大学英语', 'B1', 'C-5-445'],
+      )!;
+      expect(c.title, '大学英语B1');
+      expect(c.location, 'C-5-445');
+    });
+
+    test('教学班信息不算课名', () {
+      final c = parser.parse(
+        weekday: 1,
+        startMin: 10 * 60 + 15,
+        endMin: 11 * 60 + 40,
+        lines: ['高等数学A1,26级电子2班)', 'C-5-232'],
+      )!;
+      expect(c.title, '高等数学A1');
+      expect(c.location, 'C-5-232');
+    });
+
+    test('没有写地点时地点留空，不要硬凑', () {
+      final c = parser.parse(
+        weekday: 2,
+        startMin: 20 * 60 + 30,
+        endMin: 21 * 60 + 10,
+        lines: ['形势与政策1'],
+      )!;
+      expect(c.title, '形势与政策1');
+      expect(c.location, isEmpty);
+    });
+
+    test('体育课只写了「体育俱乐部」也能认出是体育', () {
+      final c = parser.parse(
+        weekday: 2,
+        startMin: 17 * 60 + 15,
+        endMin: 18 * 60 + 40,
+        lines: ['体育俱乐部1', '北区运动场高尔夫球场'],
+      )!;
+      expect(c.isPe, isTrue);
+      expect(c.peOutdoor, isTrue);
+      expect(c.location, '北区运动场高尔夫球场');
+    });
+
+    test('房号串进课名开头时剥掉：C-5-355计算与人工智能基础A', () {
+      final c = parser.parse(
+        weekday: 4,
+        startMin: 9 * 60 + 15,
+        endMin: 11 * 60 + 40,
+        lines: ['C-5-355计算与人工智能基础A机房', '@C-5-361'],
+      )!;
+      expect(c.title.contains('C-5-355'), isFalse);
+      expect(c.title, startsWith('计算与人工智能基础A'));
+      expect(c.location, 'C-5-361');
+    });
+
+    test('讲台房号单独成条时并回上一门课当地点', () {
+      final merged = CourseTextParser.merge([
+        const ParsedCourse(
+          weekday: 3,
+          startMin: 19 * 60,
+          endMin: 19 * 60 + 45,
+          title: '大学生心理健康教育',
+          location: '',
+        ),
+        const ParsedCourse(
+          weekday: 3,
+          startMin: 19 * 60 + 45,
+          endMin: 20 * 60 + 20,
+          title: 'C-5-107',
+          location: '',
+        ),
+      ]);
+      expect(merged.length, 1);
+      expect(merged.first.location, 'C-5-107');
+      expect(merged.first.endMin, 20 * 60 + 20);
+    });
+
+    test('同一个块被切成两半时按词库拼回去', () {
+      final merged = CourseTextParser.merge([
+        const ParsedCourse(
+          weekday: 1,
+          startMin: 15 * 60 + 45,
+          endMin: 16 * 60 + 25,
+          title: '马克思主',
+          location: '',
+        ),
+        const ParsedCourse(
+          weekday: 1,
+          startMin: 16 * 60 + 30,
+          endMin: 17 * 60 + 10,
+          title: '义基本原理',
+          location: 'C-5-447',
+        ),
+      ]);
+      expect(merged.length, 1);
+      expect(merged.first.title, '马克思主义基本原理');
+      expect(merged.first.location, 'C-5-447');
+      expect(merged.first.startMin, 15 * 60 + 45);
+      expect(merged.first.endMin, 17 * 60 + 10);
+    });
+  });
+
+  group('同课投票与碎片合并（B）', () {
+    const merger = CourseMerger();
+
+    ParsedCourse c(int wd, int start, int end, String title, [String loc = '']) =>
+        ParsedCourse(weekday: wd, startMin: start, endMin: end, title: title, location: loc);
+
+    test('两块只剩半截名字时拼成一门课', () {
+      final out = merger.unify([
+        c(2, 945, 985, '马克思主', 'C-5-447'),
+        c(2, 990, 1030, '又基孕原里', 'C-5-447'),
+      ]);
+      expect(out.length, 1);
+      expect(out.first.title, '马克思主义基本原理');
+      expect(out.first.startMin, 945);
+      expect(out.first.endMin, 1030);
+    });
+
+    test('完整课名把另一天的碎片补齐', () {
+      final out = merger.unify([
+        c(1, 945, 1030, '马克思主义基本原理', 'C-5-447'),
+        c(3, 945, 1030, '又基孕原里', 'C-5-447'),
+      ]);
+      expect(out.length, 2);
+      expect(out.every((x) => x.title == '马克思主义基本原理'), isTrue);
+    });
+
+    test('同一门课上两次仍是两节，不同课号不合并', () {
+      final out = merger.unify([
+        c(1, 615, 700, '高等数学A1'),
+        c(3, 615, 700, '高等数学A1'),
+        c(2, 615, 700, '高等数学A2'),
+      ]);
+      expect(out.length, 3);
+    });
+
+    test('相邻的不同课不会被误并', () {
+      final names = [
+        '高等数学A1',
+        '大学物理B1',
+        '大学英语B1',
+        '线性代数',
+        '概率论与数理统计',
+        '马克思主义基本原理',
+        '数据结构',
+        '大学化学',
+        '工程制图',
+      ];
+      final out = merger.unify([
+        for (var i = 0; i < names.length; i++) c(1, 480 + i * 45, 520 + i * 45, names[i]),
+      ]);
+      expect(out.length, names.length);
+    });
+
+    test('库外课程互不相干', () {
+      final out = merger.unify([
+        c(1, 615, 700, '数据可视化入门', 'A-101'),
+        c(2, 615, 700, '数字媒体设计', 'A-102'),
+      ]);
+      expect(out.length, 2);
+    });
+
+    test('缩写与全称在同一时段合成一门', () {
+      final out = merger.unify([
+        c(5, 885, 925, '大学物理实验B17', ''),
+        c(5, 930, 1030, '大物实验', '室'),
+      ]);
+      expect(out.length, 1);
+      expect(out.first.title, '大学物理实验B17');
+      expect(out.first.endMin, 1030);
+    });
+
+    test('两门短课名上下挨着，不会被拼成一门', () {
+      final out = CourseTextParser.merge(const [
+        ParsedCourse(
+            weekday: 1, startMin: 8 * 60 + 30, endMin: 10 * 60 + 10, title: '高等数学', location: '1号A103'),
+        ParsedCourse(
+            weekday: 1, startMin: 10 * 60 + 30, endMin: 12 * 60 + 10, title: '大学英语', location: '1号B111'),
+      ]);
+      expect(out.length, 2);
+      expect(out[0].title, '高等数学');
+      expect(out[1].title, '大学英语');
     });
   });
 }

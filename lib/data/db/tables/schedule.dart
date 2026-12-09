@@ -38,3 +38,22 @@ class ScheduleSlots extends Table {
         'CHECK (end_min > start_min)',
       ];
 }
+
+/// 课表作息：第 N 节几点到几点。
+///
+/// 每所学校作息不一样（有的 8:00 上课，有的 8:30，一节课 40 还是 45 分钟），
+/// 所以导入截图时把图左侧写的时间连同节次一起存下来，
+/// 课表左边那一列就按这个显示，不再套本机默认作息。
+class TimetablePrefs extends Table {
+  IntColumn get id => integer()();
+
+  /// JSON 数组：[{"i":1,"s":510,"e":550}, …]
+  TextColumn get periodsJson => text().withDefault(const Constant('[]'))();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+
+  @override
+  List<String> get customConstraints => ['CHECK (id = 1)'];
+}

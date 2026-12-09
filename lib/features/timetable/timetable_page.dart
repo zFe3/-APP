@@ -8,10 +8,10 @@ import '../../domain/timetable/course_parser.dart';
 import '../../domain/timetable/period_times.dart';
 import '../../domain/timetable/timetable_importer.dart';
 
-/// 我的课表：导入一次，之后由程序判断「今天有没有体育课、在哪上」。
+/// 我的课表：一周一张格子，每门课是一个块。
 ///
 /// 识别一定不会全对（截图来自各家教务 App，字号和配色都不一样），所以流程是
-/// 「识别 → 逐条改 → 保存」，而不是「识别完直接信」。改的成本远低于手打。
+/// 「识别 → 逐条改 → 保存」，而不是「识别完直接信」；保存后还能点块直接改。
 class TimetablePage extends ConsumerStatefulWidget {
   const TimetablePage({super.key});
 
@@ -23,9 +23,15 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   bool _busy = false;
   String? _error;
 
+  /// 当前作息：导入过就按图上的，没导入过按本机默认。
+  List<PeriodTime> get _periods =>
+      ref.read(schedulePeriodsProvider).value ?? kDefaultPeriodTimes;
+
   @override
   Widget build(BuildContext context) {
     final slots = ref.watch(scheduleSlotsProvider);
+    final periods =
+        ref.watch(schedulePeriodsProvider).value ?? kDefaultPeriodTimes;
 
     return Scaffold(
       appBar: AppBar(
@@ -41,7 +47,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       body: slots.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('读取课表失败：${e.runtimeType}')),
-        data: (rows) => rows.isEmpty ? _empty(context) : _list(context, rows),
+        data: (rows) => rows.isEmpty ? _empty(context) : _grid(context, rows, periods),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _busy ? null : _import,
@@ -93,53 +99,121 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
               icon: const Icon(Icons.photo_library_outlined),
               label: const Text('选一张课表截图'),
             ),
+            const SizedBox(height: 10),
+            TextButton.icon(
+              onPressed: () => _editAt(1, 1),
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('或者手动加一门课'),
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _list(BuildContext context, List<ScheduleSlot> rows) {
-    final theme = Theme.of(context);
+  Widget _grid(BuildContext context, List<ScheduleSlot> rows, List<PeriodTime> all) {
     final byDay = <int, List<ScheduleSlot>>{};
     for (final r in rows) {
       byDay.putIfAbsent(r.weekday, () => []).add(r);
     }
-    final days = byDay.keys.toList()..sort();
+    // 只画到用得着的最后一节，免得下面拖出一大片空白；至少留 8 节。
+    var lastPeriod = 8;
+    for (final r in rows) {
+      final span = _periodsOf(r.startMin, r.endMin, all);
+      lastPeriod = _max(lastPeriod, span.to);
+    }
+    final periods = all.where((p) => p.index <= lastPeriod).toList();
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+    return Column(
       children: [
-        for (final day in days) ...[
-          Padding(
-            padding: const EdgeInsets.only(top: 8, bottom: 6),
-            child: Text(_weekdayLabel(day), style: theme.textTheme.titleSmall),
-          ),
-          for (final s in byDay[day]!)
-            Card(
-              margin: const EdgeInsets.only(bottom: 6),
-              child: ListTile(
-                dense: true,
-                title: Text(s.title),
-                subtitle: Text(
-                  '${_hm(s.startMin)}–${_hm(s.endMin)}'
-                  '${(s.locationText ?? '').isEmpty ? '' : ' · ${s.locationText}'}'
-                  '${s.activity.name == 'pe' ? ' · 体育' : ''}',
-                ),
-                trailing: IconButton(
-                  tooltip: '删除',
-                  icon: const Icon(Icons.close, size: 18),
-                  onPressed: () async {
-                    await ref.read(scheduleRepositoryProvider).remove(s.id);
-                    ref.invalidate(scheduleSlotsProvider);
-                    ref.invalidate(outfitDeckProvider);
-                  },
-                ),
-              ),
+        _WeekHeader(),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.only(bottom: 24),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _PeriodRail(periods),
+                for (var d = 1; d <= 7; d++)
+                  Expanded(
+                    child: _DayColumn(
+                      day: d,
+                      periods: periods,
+                      slots: byDay[d] ?? const [],
+                      onTapSlot: _edit,
+                      onTapEmpty: (period) => _editAt(d, period),
+                    ),
+                  ),
+              ],
             ),
-        ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: Text(
+            '点任意一格可以添加课程，点课程块可以改',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
       ],
     );
+  }
+
+  /// 改一门已有的课。
+  Future<void> _edit(ScheduleSlot slot) async {
+    final result = await showModalBottomSheet<Object?>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _SlotEditor(existing: slot, periods: _periods),
+    );
+    if (result == null || !mounted) return;
+
+    final repo = ref.read(scheduleRepositoryProvider);
+    try {
+      if (result == _SlotEditor.deleted) {
+        await repo.remove(slot.id);
+      } else if (result is ParsedCourse) {
+        await repo.update(slot.id, result);
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('这个时间已经有一门课了，先改掉那一门')),
+        );
+      }
+      return;
+    }
+    _reload();
+  }
+
+  /// 在空格子上新加一门课。
+  Future<void> _editAt(int weekday, int period) async {
+    final result = await showModalBottomSheet<Object?>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) =>
+          _SlotEditor(weekday: weekday, period: period, periods: _periods),
+    );
+    if (result is! ParsedCourse || !mounted) return;
+    try {
+      await ref.read(scheduleRepositoryProvider).add(result);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('这个时间已经有一门课了')),
+        );
+      }
+      return;
+    }
+    _reload();
+  }
+
+  void _reload() {
+    ref.invalidate(scheduleSlotsProvider);
+    ref.invalidate(schedulePeriodsProvider);
+    ref.invalidate(outfitDeckProvider);
   }
 
   Future<void> _import() async {
@@ -166,14 +240,20 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       }
 
       final edited = await Navigator.of(context).push<List<ParsedCourse>>(
-        MaterialPageRoute(builder: (_) => _ReviewPage(initial: scan.courses)),
+        MaterialPageRoute(
+          builder: (_) => _ReviewPage(
+            initial: scan.courses,
+            periods: scan.periods.isEmpty ? _periods : scan.periods,
+            guessedWeekday: scan.inferredColumns,
+          ),
+        ),
       );
       if (edited == null || edited.isEmpty) return;
 
-      final repo = ref.read(scheduleRepositoryProvider);
-      await repo.replaceAll(edited);
-      ref.invalidate(scheduleSlotsProvider);
-      ref.invalidate(outfitDeckProvider);
+      await ref
+          .read(scheduleRepositoryProvider)
+          .replaceAll(edited, periods: scan.periods);
+      _reload();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('已保存 ${edited.length} 门课')),
@@ -200,28 +280,479 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     );
     if (ok != true) return;
     await ref.read(scheduleRepositoryProvider).clear();
-    ref.invalidate(scheduleSlotsProvider);
-    ref.invalidate(outfitDeckProvider);
+    _reload();
+  }
+}
+
+const _rowH = 56.0;
+const _railW = 44.0;
+
+/// 表头：左边空一格，右边周一…周日（今天加粗）。
+class _WeekHeader extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final today = DateTime.now().weekday;
+    return Row(
+      children: [
+        const SizedBox(width: _railW),
+        for (var d = 1; d <= 7; d++)
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+              child: Column(
+                children: [
+                  Text(
+                    '周${'一二三四五六日'[d - 1]}',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: d == today ? FontWeight.w700 : FontWeight.w500,
+                      color: d == today ? theme.colorScheme.primary : null,
+                    ),
+                  ),
+                  if (d == today)
+                    Container(
+                      margin: const EdgeInsets.only(top: 3),
+                      width: 14,
+                      height: 2,
+                      color: theme.colorScheme.primary,
+                    ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// 左边一列：节次与上课时间。
+class _PeriodRail extends StatelessWidget {
+  const _PeriodRail(this.periods);
+
+  final List<PeriodTime> periods;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SizedBox(
+      width: _railW,
+      child: Column(
+        children: [
+          for (final p in periods)
+            SizedBox(
+              height: _rowH,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    '${p.index}',
+                    style: theme.textTheme.labelMedium
+                        ?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                    _hm(p.startMin),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 9.5,
+                      color: theme.colorScheme.outline,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 一天一列：先铺网格（空格子可点），再把课块盖上去。
+class _DayColumn extends StatelessWidget {
+  const _DayColumn({
+    required this.day,
+    required this.periods,
+    required this.slots,
+    required this.onTapSlot,
+    required this.onTapEmpty,
+  });
+
+  final int day;
+  final List<PeriodTime> periods;
+  final List<ScheduleSlot> slots;
+  final void Function(ScheduleSlot) onTapSlot;
+  final void Function(int period) onTapEmpty;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final byPeriod = {for (final p in periods) p.index: p};
+    final blocks = <Widget>[];
+
+    for (final s in slots) {
+      final span0 = _periodsOf(s.startMin, s.endMin, periods);
+      final from = span0.from;
+      final to = span0.to;
+      final first = byPeriod.containsKey(from) ? from : periods.first.index;
+      final last = byPeriod.containsKey(to) ? to : first;
+      final span = (last - first + 1).clamp(1, periods.length);
+      final top = (first - periods.first.index) * _rowH;
+      blocks.add(
+        Positioned(
+          top: top + 2,
+          left: 1,
+          right: 1,
+          height: span * _rowH - 4,
+          child: _CourseBlock(slot: s, onTap: () => onTapSlot(s)),
+        ),
+      );
+    }
+
+    return Stack(
+      children: [
+        Column(
+          children: [
+            for (final p in periods)
+              InkWell(
+                key: ValueKey('cell-$day-${p.index}'),
+                onTap: () => onTapEmpty(p.index),
+                child: Container(
+                  height: _rowH,
+                  margin: const EdgeInsets.symmetric(horizontal: 1),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        color: theme.colorScheme.outlineVariant
+                            .withValues(alpha: 0.5),
+                        width: 0.7,
+                      ),
+                      right: BorderSide(
+                        color: theme.colorScheme.outlineVariant
+                            .withValues(alpha: 0.5),
+                        width: 0.7,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        ...blocks,
+      ],
+    );
+  }
+}
+
+/// 一个课程块：课名 + 地点，颜色由课名决定（同一门课永远同色）。
+class _CourseBlock extends StatelessWidget {
+  const _CourseBlock({required this.slot, required this.onTap});
+
+  final ScheduleSlot slot;
+  final VoidCallback onTap;
+
+  static const _palette = <(Color, Color)>[
+    (Color(0xFFCFE5FF), Color(0xFF16436F)),
+    (Color(0xFFFFD8CB), Color(0xFF7C3520)),
+    (Color(0xFFD6EFD1), Color(0xFF2A5423)),
+    (Color(0xFFE5DAFB), Color(0xFF46307A)),
+    (Color(0xFFFFE8B5), Color(0xFF6F5210)),
+    (Color(0xFFCFEFEC), Color(0xFF1B5754)),
+    (Color(0xFFFBD9E8), Color(0xFF7A2649)),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final pair = _palette[_hash(slot.title) % _palette.length];
+    // 浅色主题直接用粉彩底 + 深色字；深色主题把同样的颜色压暗当底、
+    // 提亮当字，颜色仍然认得出来，但不刺眼。
+    final dark = theme.brightness == Brightness.dark;
+    // 深色主题不能用「往 surface 上兑」的办法：这个主题的底色偏暖棕，
+    // 蓝绿兑进去会一起变浑。改成保留色相、压低明度当底色，再提亮同色相当字。
+    final hue = HSVColor.fromColor(pair.$1).hue;
+    final fill = dark
+        ? HSVColor.fromAHSV(1, hue, 0.50, 0.33).toColor()
+        : pair.$1;
+    final ink = dark
+        ? HSVColor.fromAHSV(1, hue, 0.30, 0.96).toColor()
+        : pair.$2;
+    final tall = (slot.endMin - slot.startMin) >= 90;
+    final location = slot.locationText ?? '';
+
+    return Material(
+      color: fill,
+      borderRadius: BorderRadius.circular(7),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(4, 5, 4, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                slot.title,
+                maxLines: tall ? 4 : 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  height: 1.15,
+                  fontWeight: FontWeight.w600,
+                  color: ink,
+                ),
+              ),
+              if (location.isNotEmpty && tall)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(
+                    location,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      height: 1.15,
+                      color: ink.withValues(alpha: 0.8),
+                    ),
+                  ),
+                ),
+              if (slot.activity.name == 'pe')
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(Icons.directions_run, size: 11, color: ink),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  static int _hash(String s) {
+    var h = 0;
+    for (var i = 0; i < s.length; i++) {
+      h = (h * 31 + s.codeUnitAt(i)) & 0x7fffffff;
+    }
+    return h;
+  }
+}
+
+/// 点块出来的编辑面板：改周几/节次/课名/地点，或者删掉这门课。
+class _SlotEditor extends StatefulWidget {
+  const _SlotEditor({
+    this.existing,
+    this.weekday,
+    this.period,
+    required this.periods,
+  });
+
+  final ScheduleSlot? existing;
+  final int? weekday;
+  final int? period;
+  final List<PeriodTime> periods;
+
+  static const deleted = 'deleted';
+
+  @override
+  State<_SlotEditor> createState() => _SlotEditorState();
+}
+
+class _SlotEditorState extends State<_SlotEditor> {
+  late final TextEditingController _title;
+  late final TextEditingController _location;
+  late int _day;
+  late int _from;
+  late int _to;
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.existing;
+    _title = TextEditingController(text: e?.title ?? '');
+    _location = TextEditingController(text: e?.locationText ?? '');
+    _day = e?.weekday ?? widget.weekday ?? 1;
+    final p = widget.period ?? 1;
+    if (e == null) {
+      _from = p;
+      _to = p;
+    } else {
+      final span = _periodsOf(e.startMin, e.endMin, widget.periods);
+      _from = span.from;
+      _to = span.to;
+    }
+    if (_to < _from) _to = _from;
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _location.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final editing = widget.existing != null;
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 4,
+        bottom: MediaQuery.viewInsetsOf(context).bottom + 20,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Text(editing ? '改这节课' : '加一节课',
+                    style: theme.textTheme.titleMedium),
+                const Spacer(),
+                if (editing)
+                  TextButton(
+                    onPressed: () =>
+                        Navigator.pop(context, _SlotEditor.deleted),
+                    child: Text('删掉',
+                        style: TextStyle(color: theme.colorScheme.error)),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _title,
+              autofocus: !editing,
+              maxLength: 40,
+              decoration: const InputDecoration(
+                labelText: '课程',
+                isDense: true,
+                counterText: '',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _location,
+              maxLength: 40,
+              decoration: const InputDecoration(
+                labelText: '地点',
+                helperText: '体育课写操场或体育馆，用来判断室内外',
+                isDense: true,
+                counterText: '',
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(child: _dayPicker(theme)),
+                const SizedBox(width: 8),
+                Text('第', style: theme.textTheme.bodySmall),
+                _periodPicker(theme, start: true),
+                Text('–', style: theme.textTheme.bodySmall),
+                _periodPicker(theme, start: false),
+                Text('节', style: theme.textTheme.bodySmall),
+              ],
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: _save,
+              child: const Text('保存'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _dayPicker(ThemeData theme) => DropdownButton<int>(
+        value: _day,
+        isDense: true,
+        isExpanded: true,
+        items: [
+          for (var d = 1; d <= 7; d++)
+            DropdownMenuItem(value: d, child: Text('周${'一二三四五六日'[d - 1]}')),
+        ],
+        onChanged: (v) => setState(() => _day = v ?? _day),
+      );
+
+  Widget _periodPicker(ThemeData theme, {required bool start}) =>
+      DropdownButton<int>(
+        value: start ? _from : _to,
+        isDense: true,
+        items: [
+          for (final p in widget.periods)
+            if (start || p.index >= _from)
+              DropdownMenuItem(value: p.index, child: Text('${p.index}')),
+        ],
+        onChanged: (v) => setState(() {
+          if (start) {
+            _from = v ?? _from;
+            if (_to < _from) _to = _from;
+          } else {
+            _to = v ?? _to;
+          }
+        }),
+      );
+
+  void _save() {
+    final title = _title.text.trim();
+    if (title.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('课程名不能是空的')),
+      );
+      return;
+    }
+    final from = widget.periods.firstWhere((p) => p.index == _from);
+    final to = widget.periods.firstWhere((p) => p.index == _to);
+    Navigator.pop(
+      context,
+      ParsedCourse(
+        weekday: _day,
+        startMin: from.startMin,
+        endMin: to.endMin,
+        title: title,
+        location: _location.text.trim(),
+      ),
+    );
   }
 }
 
 /// 识别结果确认页：逐条可改，改完一次性替换整张课表。
 class _ReviewPage extends StatefulWidget {
-  const _ReviewPage({required this.initial});
+  const _ReviewPage({
+    required this.initial,
+    required this.periods,
+    this.guessedWeekday = false,
+  });
 
   final List<ParsedCourse> initial;
+  final List<PeriodTime> periods;
+
+  /// 周几是从课程块的横坐标猜的（原图没有星期表头），要提示核对
+  final bool guessedWeekday;
 
   @override
   State<_ReviewPage> createState() => _ReviewPageState();
 }
 
 class _Row {
-  _Row(ParsedCourse c)
-      : weekday = c.weekday,
-        from = _periodOf(c.startMin),
-        to = _periodOf(c.endMin),
-        title = TextEditingController(text: c.title),
-        location = TextEditingController(text: c.location);
+  factory _Row(ParsedCourse c, List<PeriodTime> periods) {
+    final span = _periodsOf(c.startMin, c.endMin, periods);
+    return _Row._(
+      weekday: c.weekday,
+      from: span.from,
+      to: span.to,
+      title: c.title,
+      location: c.location,
+    );
+  }
+
+  _Row._({
+    required this.weekday,
+    required this.from,
+    required this.to,
+    required String title,
+    required String location,
+  })  : title = TextEditingController(text: title),
+        location = TextEditingController(text: location);
 
   int weekday;
   int from;
@@ -235,11 +766,14 @@ class _Row {
   }
 }
 
-/// 分钟 → 节次：落在哪一节里就是哪一节，落在两节之间取最近的一节。
-int _periodOf(int minutes) {
-  final list = kDefaultPeriodTimes;
+/// 分钟 → 节次（上课用）：落在某一节里就是那一节，落在两节之间取「上课时间」最近的一节。
+///
+/// 不给区间加容差：作息是一节接一节、中间只隔 5 分钟，第 9 节 17:10 下课、
+/// 第 10 节 17:15 上课，容差一旦到 5 分钟，17:15 就会被第 9 节抢走——
+/// 于是「选第 10 节」存进去变成第 9 节（选 11 变成 10）。
+int _periodOfStart(int minutes, List<PeriodTime> list) {
   for (final p in list) {
-    if (minutes >= p.startMin - 8 && minutes <= p.endMin + 8) return p.index;
+    if (minutes >= p.startMin && minutes < p.endMin) return p.index;
   }
   var best = list.first.index;
   var dist = double.infinity;
@@ -253,8 +787,36 @@ int _periodOf(int minutes) {
   return best;
 }
 
+/// 分钟 → 节次（下课用）：落在某一节里就是那一节，落在两节之间取「下课时间」最近的一节。
+int _periodOfEnd(int minutes, List<PeriodTime> list) {
+  for (final p in list) {
+    if (minutes > p.startMin && minutes <= p.endMin) return p.index;
+  }
+  var best = list.first.index;
+  var dist = double.infinity;
+  for (final p in list) {
+    final d = (p.endMin - minutes).abs().toDouble();
+    if (d < dist) {
+      dist = d;
+      best = p.index;
+    }
+  }
+  return best;
+}
+
+/// 一段时间的起止节次：起点按上课时间归，终点按下课时间归，保证 `from <= to`。
+({int from, int to}) _periodsOf(int startMin, int endMin, List<PeriodTime> list) {
+  var from = _periodOfStart(startMin, list);
+  var to = _periodOfEnd(endMin, list);
+  if (to < from) to = from;
+  return (from: from, to: to);
+}
+
+int _max(int a, int b) => a > b ? a : b;
+
 class _ReviewPageState extends State<_ReviewPage> {
-  late final List<_Row> _rows = widget.initial.map(_Row.new).toList();
+  late final List<_Row> _rows =
+      widget.initial.map((c) => _Row(c, widget.periods)).toList();
 
   @override
   void dispose() {
@@ -276,26 +838,42 @@ class _ReviewPageState extends State<_ReviewPage> {
       ),
       body: ListView.builder(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
-        itemCount: _rows.length + 1,
+        itemCount: _rows.length + (widget.guessedWeekday ? 2 : 1),
         itemBuilder: (context, i) {
-          if (i == _rows.length) {
+          if (widget.guessedWeekday && i == 0) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                '这张图没有星期表头，「周几」是按课程块的位置推的，'
+                '请顺手核一下每周的第一列是不是周一。',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            );
+          }
+          final offset = widget.guessedWeekday ? 1 : 0;
+          if (i - offset == _rows.length) {
             return Padding(
               padding: const EdgeInsets.only(top: 8),
               child: OutlinedButton.icon(
                 onPressed: () => setState(() {
-                  _rows.add(_Row(const ParsedCourse(
-                    weekday: 1,
-                    startMin: 8 * 60,
-                    endMin: 8 * 60 + 45,
-                    title: '',
-                  )));
+                  _rows.add(_Row(
+                    const ParsedCourse(
+                      weekday: 1,
+                      startMin: 8 * 60,
+                      endMin: 8 * 60 + 45,
+                      title: '',
+                    ),
+                    widget.periods,
+                  ));
                 }),
                 icon: const Icon(Icons.add),
                 label: const Text('加一门课'),
               ),
             );
           }
-          final r = _rows[i];
+          final r = _rows[i - offset];
           return Card(
             margin: const EdgeInsets.only(bottom: 10),
             child: Padding(
@@ -321,7 +899,7 @@ class _ReviewPageState extends State<_ReviewPage> {
                         value: r.from,
                         isDense: true,
                         items: [
-                          for (final p in kDefaultPeriodTimes)
+                          for (final p in widget.periods)
                             DropdownMenuItem(value: p.index, child: Text('${p.index}')),
                         ],
                         onChanged: (v) => setState(() {
@@ -334,7 +912,7 @@ class _ReviewPageState extends State<_ReviewPage> {
                         value: r.to,
                         isDense: true,
                         items: [
-                          for (final p in kDefaultPeriodTimes)
+                          for (final p in widget.periods)
                             if (p.index >= r.from)
                               DropdownMenuItem(value: p.index, child: Text('${p.index}')),
                         ],
@@ -377,8 +955,8 @@ class _ReviewPageState extends State<_ReviewPage> {
     for (final r in _rows) {
       final title = r.title.text.trim();
       if (title.isEmpty) continue;
-      final from = kDefaultPeriodTimes.firstWhere((p) => p.index == r.from);
-      final to = kDefaultPeriodTimes.firstWhere((p) => p.index == r.to);
+      final from = widget.periods.firstWhere((p) => p.index == r.from);
+      final to = widget.periods.firstWhere((p) => p.index == r.to);
       out.add(ParsedCourse(
         weekday: r.weekday,
         startMin: from.startMin,

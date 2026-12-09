@@ -24,6 +24,7 @@ part 'app_database.g.dart';
   OutfitShoes,
   // 课表 / 微气候
   ScheduleSlots,
+  TimetablePrefs,
   MicroclimateZones,
   // 配置与校准
   UserProfiles,
@@ -39,8 +40,9 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   /// v1 → v2：新增 api_usages（每日接口调用计数）。
+  /// v2 → v3：新增 timetable_prefs（导入课表时记下对方的作息时间）。
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -48,6 +50,9 @@ class AppDatabase extends _$AppDatabase {
         onUpgrade: (m, from, to) async {
           if (from < 2) {
             await m.createTable(apiUsages);
+          }
+          if (from < 3) {
+            await m.createTable(timetablePrefs);
           }
         },
         beforeOpen: (details) async {

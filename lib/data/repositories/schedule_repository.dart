@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
 import '../../core/constants/enums.dart';
 import '../../domain/timetable/course_parser.dart';
+import '../../domain/timetable/period_times.dart';
 import '../db/app_database.dart';
 
 /// 课表落库。
@@ -24,16 +27,76 @@ class ScheduleRepository {
   }
 
   /// 用识别结果整表替换。
-  Future<void> replaceAll(List<ParsedCourse> courses) async {
+  ///
+  /// [periods] 是这张图左侧写着的作息时间；传了就连同课程一起存，
+  /// 课表格子左边按它显示。传空表示这张图没写时间，保留原来那份。
+  Future<void> replaceAll(
+    List<ParsedCourse> courses, {
+    List<PeriodTime> periods = const [],
+  }) async {
     await _db.transaction(() async {
       await _db.delete(_db.scheduleSlots).go();
       for (final c in courses) {
         await _insert(c);
       }
+      if (periods.isNotEmpty) await _writePeriods(periods);
     });
   }
 
+  /// 本机存的作息（导入时从截图左侧读到的）。
+  Future<List<PeriodTime>> periodTimes() async {
+    final row = await (_db.select(_db.timetablePrefs)
+          ..where((t) => t.id.equals(1)))
+        .getSingleOrNull();
+    if (row == null) return const [];
+    try {
+      final decoded = jsonDecode(row.periodsJson);
+      if (decoded is! List) return const [];
+      final out = <PeriodTime>[];
+      for (final e in decoded) {
+        if (e is! Map) continue;
+        final i = e['i'];
+        final s = e['s'];
+        final en = e['e'];
+        if (i is int && s is int && en is int) out.add(PeriodTime(i, s, en));
+      }
+      out.sort((a, b) => a.index.compareTo(b.index));
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> savePeriodTimes(List<PeriodTime> periods) => _writePeriods(periods);
+
+  Future<void> _writePeriods(List<PeriodTime> periods) async {
+    final json = jsonEncode([
+      for (final p in periods) {'i': p.index, 's': p.startMin, 'e': p.endMin},
+    ]);
+    await _db.into(_db.timetablePrefs).insertOnConflictUpdate(
+          TimetablePrefsCompanion.insert(
+            id: const Value(1),
+            periodsJson: Value(json),
+            updatedAt: DateTime.now(),
+          ),
+        );
+  }
+
   Future<void> add(ParsedCourse c) => _insert(c);
+
+  /// 改一门课的周几/节次/课名/地点。体育课的身份由课名重新判定，
+  /// 所以改名成「体育…」会自动变成体育课，改掉也会退回普通课。
+  Future<void> update(int id, ParsedCourse c) =>
+      (_db.update(_db.scheduleSlots)..where((t) => t.id.equals(id))).write(
+        ScheduleSlotsCompanion(
+          weekday: Value(c.weekday),
+          startMin: Value(c.startMin),
+          endMin: Value(c.endMin),
+          title: Value(c.title),
+          activity: Value(c.isPe ? Activity.pe : Activity.lesson),
+          locationText: Value(c.location.isEmpty ? null : c.location),
+        ),
+      );
 
   Future<void> remove(int id) =>
       (_db.delete(_db.scheduleSlots)..where((t) => t.id.equals(id))).go();

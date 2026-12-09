@@ -6930,6 +6930,258 @@ class ScheduleSlotsCompanion extends UpdateCompanion<ScheduleSlot> {
   }
 }
 
+class $TimetablePrefsTable extends TimetablePrefs
+    with TableInfo<$TimetablePrefsTable, TimetablePref> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TimetablePrefsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _periodsJsonMeta = const VerificationMeta(
+    'periodsJson',
+  );
+  @override
+  late final GeneratedColumn<String> periodsJson = GeneratedColumn<String>(
+    'periods_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, periodsJson, updatedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'timetable_prefs';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TimetablePref> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('periods_json')) {
+      context.handle(
+        _periodsJsonMeta,
+        periodsJson.isAcceptableOrUnknown(
+          data['periods_json']!,
+          _periodsJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  TimetablePref map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TimetablePref(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      periodsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}periods_json'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $TimetablePrefsTable createAlias(String alias) {
+    return $TimetablePrefsTable(attachedDatabase, alias);
+  }
+}
+
+class TimetablePref extends DataClass implements Insertable<TimetablePref> {
+  final int id;
+
+  /// JSON 数组：[{"i":1,"s":510,"e":550}, …]
+  final String periodsJson;
+  final DateTime updatedAt;
+  const TimetablePref({
+    required this.id,
+    required this.periodsJson,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['periods_json'] = Variable<String>(periodsJson);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  TimetablePrefsCompanion toCompanion(bool nullToAbsent) {
+    return TimetablePrefsCompanion(
+      id: Value(id),
+      periodsJson: Value(periodsJson),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory TimetablePref.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TimetablePref(
+      id: serializer.fromJson<int>(json['id']),
+      periodsJson: serializer.fromJson<String>(json['periodsJson']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'periodsJson': serializer.toJson<String>(periodsJson),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  TimetablePref copyWith({int? id, String? periodsJson, DateTime? updatedAt}) =>
+      TimetablePref(
+        id: id ?? this.id,
+        periodsJson: periodsJson ?? this.periodsJson,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+  TimetablePref copyWithCompanion(TimetablePrefsCompanion data) {
+    return TimetablePref(
+      id: data.id.present ? data.id.value : this.id,
+      periodsJson: data.periodsJson.present
+          ? data.periodsJson.value
+          : this.periodsJson,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TimetablePref(')
+          ..write('id: $id, ')
+          ..write('periodsJson: $periodsJson, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, periodsJson, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TimetablePref &&
+          other.id == this.id &&
+          other.periodsJson == this.periodsJson &&
+          other.updatedAt == this.updatedAt);
+}
+
+class TimetablePrefsCompanion extends UpdateCompanion<TimetablePref> {
+  final Value<int> id;
+  final Value<String> periodsJson;
+  final Value<DateTime> updatedAt;
+  const TimetablePrefsCompanion({
+    this.id = const Value.absent(),
+    this.periodsJson = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  });
+  TimetablePrefsCompanion.insert({
+    this.id = const Value.absent(),
+    this.periodsJson = const Value.absent(),
+    required DateTime updatedAt,
+  }) : updatedAt = Value(updatedAt);
+  static Insertable<TimetablePref> custom({
+    Expression<int>? id,
+    Expression<String>? periodsJson,
+    Expression<DateTime>? updatedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (periodsJson != null) 'periods_json': periodsJson,
+      if (updatedAt != null) 'updated_at': updatedAt,
+    });
+  }
+
+  TimetablePrefsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? periodsJson,
+    Value<DateTime>? updatedAt,
+  }) {
+    return TimetablePrefsCompanion(
+      id: id ?? this.id,
+      periodsJson: periodsJson ?? this.periodsJson,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (periodsJson.present) {
+      map['periods_json'] = Variable<String>(periodsJson.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TimetablePrefsCompanion(')
+          ..write('id: $id, ')
+          ..write('periodsJson: $periodsJson, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $UserProfilesTable extends UserProfiles
     with TableInfo<$UserProfilesTable, UserProfile> {
   @override
@@ -8621,6 +8873,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $MicroclimateZonesTable microclimateZones =
       $MicroclimateZonesTable(this);
   late final $ScheduleSlotsTable scheduleSlots = $ScheduleSlotsTable(this);
+  late final $TimetablePrefsTable timetablePrefs = $TimetablePrefsTable(this);
   late final $UserProfilesTable userProfiles = $UserProfilesTable(this);
   late final $AlgorithmConfigsTable algorithmConfigs = $AlgorithmConfigsTable(
     this,
@@ -8643,6 +8896,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     outfitShoes,
     microclimateZones,
     scheduleSlots,
+    timetablePrefs,
     userProfiles,
     algorithmConfigs,
     calibrationBins,
@@ -13641,6 +13895,175 @@ typedef $$ScheduleSlotsTableProcessedTableManager =
       ScheduleSlot,
       PrefetchHooks Function({bool zoneId})
     >;
+typedef $$TimetablePrefsTableCreateCompanionBuilder =
+    TimetablePrefsCompanion Function({
+      Value<int> id,
+      Value<String> periodsJson,
+      required DateTime updatedAt,
+    });
+typedef $$TimetablePrefsTableUpdateCompanionBuilder =
+    TimetablePrefsCompanion Function({
+      Value<int> id,
+      Value<String> periodsJson,
+      Value<DateTime> updatedAt,
+    });
+
+class $$TimetablePrefsTableFilterComposer
+    extends Composer<_$AppDatabase, $TimetablePrefsTable> {
+  $$TimetablePrefsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get periodsJson => $composableBuilder(
+    column: $table.periodsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$TimetablePrefsTableOrderingComposer
+    extends Composer<_$AppDatabase, $TimetablePrefsTable> {
+  $$TimetablePrefsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get periodsJson => $composableBuilder(
+    column: $table.periodsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$TimetablePrefsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TimetablePrefsTable> {
+  $$TimetablePrefsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get periodsJson => $composableBuilder(
+    column: $table.periodsJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$TimetablePrefsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $TimetablePrefsTable,
+          TimetablePref,
+          $$TimetablePrefsTableFilterComposer,
+          $$TimetablePrefsTableOrderingComposer,
+          $$TimetablePrefsTableAnnotationComposer,
+          $$TimetablePrefsTableCreateCompanionBuilder,
+          $$TimetablePrefsTableUpdateCompanionBuilder,
+          (
+            TimetablePref,
+            BaseReferences<_$AppDatabase, $TimetablePrefsTable, TimetablePref>,
+          ),
+          TimetablePref,
+          PrefetchHooks Function()
+        > {
+  $$TimetablePrefsTableTableManager(
+    _$AppDatabase db,
+    $TimetablePrefsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TimetablePrefsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$TimetablePrefsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$TimetablePrefsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> periodsJson = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+              }) => TimetablePrefsCompanion(
+                id: id,
+                periodsJson: periodsJson,
+                updatedAt: updatedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> periodsJson = const Value.absent(),
+                required DateTime updatedAt,
+              }) => TimetablePrefsCompanion.insert(
+                id: id,
+                periodsJson: periodsJson,
+                updatedAt: updatedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$TimetablePrefsTable, TimetablePref>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $TimetablePrefsTable,
+                    TimetablePref
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$TimetablePrefsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $TimetablePrefsTable,
+      TimetablePref,
+      $$TimetablePrefsTableFilterComposer,
+      $$TimetablePrefsTableOrderingComposer,
+      $$TimetablePrefsTableAnnotationComposer,
+      $$TimetablePrefsTableCreateCompanionBuilder,
+      $$TimetablePrefsTableUpdateCompanionBuilder,
+      (
+        TimetablePref,
+        BaseReferences<_$AppDatabase, $TimetablePrefsTable, TimetablePref>,
+      ),
+      TimetablePref,
+      PrefetchHooks Function()
+    >;
 typedef $$UserProfilesTableCreateCompanionBuilder =
     UserProfilesCompanion Function({
       Value<int> id,
@@ -14697,6 +15120,8 @@ class $AppDatabaseManager {
       $$MicroclimateZonesTableTableManager(_db, _db.microclimateZones);
   $$ScheduleSlotsTableTableManager get scheduleSlots =>
       $$ScheduleSlotsTableTableManager(_db, _db.scheduleSlots);
+  $$TimetablePrefsTableTableManager get timetablePrefs =>
+      $$TimetablePrefsTableTableManager(_db, _db.timetablePrefs);
   $$UserProfilesTableTableManager get userProfiles =>
       $$UserProfilesTableTableManager(_db, _db.userProfiles);
   $$AlgorithmConfigsTableTableManager get algorithmConfigs =>

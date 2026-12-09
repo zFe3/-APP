@@ -15,7 +15,7 @@ void main() {
     final importer = TimetableImporter();
     addTearDown(importer.dispose);
 
-    for (final name in ['t1', 't2', 't3']) {
+    for (final name in ['t4', 't5']) {
       final file = File('/sdcard/Download/tt/$name.jpg');
       if (!file.existsSync()) {
         // ignore: avoid_print

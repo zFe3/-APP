@@ -6,6 +6,8 @@ import 'dart:ui' as ui;
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 
 import 'cell_segmenter.dart';
+import 'column_detect.dart';
+import 'course_merger.dart';
 import 'course_parser.dart';
 import 'ocr_geometry.dart';
 import 'period_times.dart';
@@ -16,6 +18,8 @@ class TimetableScan {
     required this.courses,
     required this.gridFound,
     required this.cellsFound,
+    this.inferredColumns = false,
+    this.periods = const [],
     this.debugLines = const [],
     this.words = const [],
   });
@@ -23,6 +27,13 @@ class TimetableScan {
   final List<ParsedCourse> courses;
   final bool gridFound;
   final int cellsFound;
+
+  /// 图左侧写的作息（第几节几点到几点）；空表示这张图没写时间。
+  final List<PeriodTime> periods;
+
+  /// 图里没有星期表头，周几是按课程块横坐标推出来的。
+  /// 校对页要提示用户核对「星期」这一列。
+  final bool inferredColumns;
   final List<String> debugLines;
 
   /// 整图 OCR 出来的词（调试用，最多 120 条）
@@ -61,31 +72,57 @@ class TimetableImporter {
       await File(fullPath).writeAsBytes(await encodePng(image));
       final fullText = await _recognizer.processImage(InputImage.fromFilePath(fullPath));
       final words = wordsOf(fullText);
+      final reasons = <String>[];
 
       final grid = GridGeometry.detect(
         words,
         imageWidth: width.toDouble(),
         imageHeight: height.toDouble(),
+        debug: reasons,
       );
       if (grid == null) {
-        return const TimetableScan(courses: [], gridFound: false, cellsFound: 0);
+        return TimetableScan(
+          courses: const [],
+          gridFound: false,
+          cellsFound: 0,
+          debugLines: reasons.isEmpty ? ['grid=null 原因未知'] : reasons,
+          words: words
+              .map((w) => '${w.text}@${w.left.toInt()},${w.top.toInt()}'
+                  '-${w.right.toInt()},${w.bottom.toInt()}')
+              .take(40)
+              .toList(),
+        );
       }
 
+      // 没有星期表头时，用彩色课程块的横坐标把七列重新校一次
       final courses = <ParsedCourse>[];
-      final debug = <String>[
-        'grid cols=${grid.columns.map((c) => c.weekday).join(",")} '
-            'rows=${grid.rows.map((r) => r.index).join(",")} '
-            'headerBottom=${grid.headerBottom.toStringAsFixed(0)} '
-            'rowsY=${grid.rows.map((r) => '${r.index}:${r.top.toInt()}-${r.bottom.toInt()}').join(" ")}',
-      ];
+      final debug = <String>[];
+      var layout = grid;
+      if (grid.inferredColumns) {
+        final cols = columnsFromBlocks(
+          rgba.buffer.asUint8List(),
+          width: width,
+          height: height,
+          rows: grid.rows,
+          debug: debug,
+        );
+        if (cols != null) layout = grid.withColumns(cols);
+      }
+      debug.insert(
+        0,
+        'grid cols=${layout.columns.map((c) => '${c.weekday}@${c.left.toInt()}-${c.right.toInt()}').join(",")} '
+        'rows=${layout.rows.map((r) => r.index).join(",")} '
+        'inferred=${layout.inferredColumns} '
+        'rowsY=${layout.rows.map((r) => '${r.index}:${r.top.toInt()}-${r.bottom.toInt()}').join(" ")}',
+      );
       final cells = _segmenter.detect(
         rgba.buffer.asUint8List(),
         width: width,
         height: height,
-        grid: grid,
+        grid: layout,
         debug: debug,
       );
-      final times = detectPeriodTimes(words, grid);
+      final times = detectPeriodTimes(words, layout);
       debug.add('cells=${cells.length} periods=${times.length}');
       for (var i = 0; i < cells.length; i++) {
         final cell = cells[i];
@@ -114,10 +151,30 @@ class TimetableImporter {
             '«${course.title}» @${course.location}');
       }
 
+      final merged = CourseTextParser.merge(courses);
+      final unified = const CourseMerger().unify(merged, debug: debug);
+      debug.add('courses=${merged.length} → ${unified.length}');
+      // 最后再过一遍课名：格子里带进来的「周三2」「第3节」这类前缀，
+      // 不管是在切块、合并还是词库补全哪一步混进来的，这里都清掉。
+      final cleaned = <ParsedCourse>[];
+      for (final c in unified) {
+        final title = CourseTextParser.sanitizeTitle(c.title);
+        if (title.isEmpty) continue;
+        cleaned.add(ParsedCourse(
+          weekday: c.weekday,
+          startMin: c.startMin,
+          endMin: c.endMin,
+          title: title,
+          location: c.location,
+        ));
+      }
+
       return TimetableScan(
-        courses: CourseTextParser.merge(courses),
+        courses: cleaned,
         gridFound: true,
         cellsFound: cells.length,
+        inferredColumns: layout.inferredColumns,
+        periods: times,
         debugLines: debug,
         words: words
             .map((w) => '${w.text}@${w.left.toInt()},${w.top.toInt()}'
