@@ -84,14 +84,29 @@ class CellSegmenter {
         final bottomRow = grid.rows.firstWhere((r) => r.index == endRow);
         // 只认「这一格本身有没有课」。不做任何按像素延伸：延伸会让一门
         // 短课吃掉下一格，用户看到的就是「课变长了」。
+        final rawLeft = (col.left + 2).clamp(0.0, width.toDouble());
+        final rawTop = (topRow.top + 2).clamp(0.0, height.toDouble());
+        final rawRight = (col.right - 2).clamp(0.0, width.toDouble());
+        final rawBottom = (bottomRow.bottom - 2).clamp(0.0, height.toDouble());
+        final refined = _refineBox(
+          rgba,
+          width: width,
+          height: height,
+          left: rawLeft,
+          top: rawTop,
+          right: rawRight,
+          bottom: rawBottom,
+          block: present[start]!,
+          bg: bg,
+        );
         cells.add(CellBox(
           weekday: col.weekday,
           rowFrom: start,
           rowTo: bottomRow.index,
-          left: (col.left + 3).clamp(0, width.toDouble()),
-          top: (topRow.top + 3).clamp(0, height.toDouble()),
-          right: (col.right - 3).clamp(0, width.toDouble()),
-          bottom: (bottomRow.bottom - 3).clamp(0, height.toDouble()),
+          left: refined.left,
+          top: refined.top,
+          right: refined.right,
+          bottom: refined.bottom,
         ));
       }
 
@@ -296,44 +311,165 @@ class CellSegmenter {
     final startY = math.max(0, (a.bottom - band).floor());
     final endY = math.min(height - 1, (b.top + band).ceil());
     if (endY - startY < 6) return false;
-    final xs = [for (var i = 0; i <= 12; i++) col.left + (col.right - col.left) * i / 12];
+    final inset = (col.right - col.left) * 0.08;
+    final sampleLeft = col.left + inset;
+    final sampleRight = col.right - inset;
+    final xs = [
+      for (var i = 0; i <= 12; i++) sampleLeft + (sampleRight - sampleLeft) * i / 12,
+    ];
     final blockLum = block.r * 0.299 + block.g * 0.587 + block.b * 0.114;
     final bgLum = bg.r * 0.299 + bg.g * 0.587 + bg.b * 0.114;
+    // 兼容浅色主题（亮缝）与深色主题（暗缝）
+    final darkGap = bgLum < blockLum - 12;
     // 缝里的像素更像卡片底色，不像块底色；再留 6 的余量防噪声。
-    final threshold = math.max(blockLum + 6, (blockLum + bgLum) / 2);
+    final threshold = darkGap
+        ? math.min(blockLum - 6, (blockLum + bgLum) / 2)
+        : math.max(blockLum + 6, (blockLum + bgLum) / 2);
+    // 1px 极窄缝（常见于压缩截图，同色相邻块间只有 1px 分隔线）需要更强阈值 + 100% 横向贯通，
+    // 避免被块内白字行误触发（文字行存在字间距，不可能 13 个横向采样点 100% 全亮）。
+    final strongThreshold = darkGap
+        ? math.min(blockLum - 18, (blockLum + bgLum) / 2)
+        : math.max(blockLum + 18, (blockLum + bgLum) / 2);
 
     var run = 0;
     var best = 0;
     var run92 = 0;
     var best92 = 0;
-    var maxWhite = 0;
+    var hasFullStrongLine = false;
+    var maxGap = 0;
     for (var y = startY; y <= endY; y++) {
-      var white = 0;
+      var gapCount = 0;
+      var strongCount = 0;
       for (final x in xs) {
         final i = (y * width + x.round().clamp(0, width - 1)) * 4;
         if (i + 2 >= rgba.length) continue;
         final lum = rgba[i] * 0.299 + rgba[i + 1] * 0.587 + rgba[i + 2] * 0.114;
-        if (lum > threshold) white++;
+        final isGap = darkGap ? lum < threshold : lum > threshold;
+        if (isGap) gapCount++;
+        final isStrong = darkGap ? lum < strongThreshold : lum > strongThreshold;
+        if (isStrong) strongCount++;
       }
-      if (white > maxWhite) maxWhite = white;
-      if (white >= (xs.length * 0.8).ceil()) {
+      if (gapCount > maxGap) maxGap = gapCount;
+      if (strongCount >= xs.length - 1) {
+        hasFullStrongLine = true;
+      }
+      if (gapCount >= (xs.length * 0.8).ceil()) {
         run++;
         if (run > best) best = run;
       } else {
         run = 0;
       }
-      if (white >= (xs.length * 0.92).ceil()) {
+      if (gapCount >= (xs.length * 0.92).ceil()) {
         run92++;
         if (run92 > best92) best92 = run92;
       } else {
         run92 = 0;
       }
     }
-    // 宽缝：连续 ≥4 行、每行 80% 以上贯通；窄缝：至少 2 行几乎全贯通
-    final split = best >= 4 || best92 >= 2;
-    debug?.add('wd=${col.weekday} $prevRow-$nextRow whiteRun=$best run92=$best92 '
-        'maxWhite=$maxWhite/${xs.length} split=$split');
+    // 宽缝：连续 ≥4 行 80% 贯通；中缝：连续 ≥2 行 92% 贯通；
+    // 1px 极窄缝：单行 100% 强贯通。
+    final split = best >= 4 || best92 >= 2 || hasFullStrongLine;
+    debug?.add('wd=${col.weekday} $prevRow-$nextRow gapRun=$best run92=$best92 '
+        'strong1=$hasFullStrongLine maxGap=$maxGap/${xs.length} split=$split');
     return split;
+  }
+
+  /// 将网格框向色块实际边缘微调收缩，去掉四周残留的白缝/卡片底色，
+  /// 避免网格轻微偏移时把隔壁列或表头文字带进裁剪框。
+  _Rect _refineBox(
+    Uint8List rgba, {
+    required int width,
+    required int height,
+    required double left,
+    required double top,
+    required double right,
+    required double bottom,
+    required _Mode block,
+    required _Mode bg,
+  }) {
+    final w = right - left;
+    final h = bottom - top;
+    if (w < 16 || h < 16) return _Rect(left, top, right, bottom);
+
+    final blockLum = block.r * 0.299 + block.g * 0.587 + block.b * 0.114;
+    final bgLum = bg.r * 0.299 + bg.g * 0.587 + bg.b * 0.114;
+
+    bool isBgPixel(int x, int y) {
+      final i = (y * width + x) * 4;
+      if (i + 2 >= rgba.length) return true;
+      final r = rgba[i];
+      final g = rgba[i + 1];
+      final b = rgba[i + 2];
+      final dBg = (r - bg.r).abs() + (g - bg.g).abs() + (b - bg.b).abs();
+      final dBlk = (r - block.r).abs() + (g - block.g).abs() + (b - block.b).abs();
+      if (dBg < dBlk && dBg < 45) return true;
+      final lum = r * 0.299 + g * 0.587 + b * 0.114;
+      if (bgLum > blockLum + 18 && lum > (blockLum + bgLum) / 2 && dBg < 60) {
+        return true;
+      }
+      return false;
+    }
+
+    var l = left.round().clamp(0, width - 1);
+    var r = right.round().clamp(0, width - 1);
+    var t = top.round().clamp(0, height - 1);
+    var b = bottom.round().clamp(0, height - 1);
+
+    final maxTrimX = math.min(10, (w * 0.15).round());
+    final maxTrimY = math.min(10, (h * 0.15).round());
+
+    bool colIsBg(int x) {
+      var bgCnt = 0;
+      var tot = 0;
+      final stepY = math.max(1, (b - t) ~/ 12);
+      for (var y = t + 2; y <= b - 2; y += stepY) {
+        tot++;
+        if (isBgPixel(x, y)) bgCnt++;
+      }
+      return tot > 0 && bgCnt >= (tot * 0.8).ceil();
+    }
+
+    bool rowIsBg(int y) {
+      var bgCnt = 0;
+      var tot = 0;
+      final stepX = math.max(1, (r - l) ~/ 10);
+      for (var x = l + 2; x <= r - 2; x += stepX) {
+        tot++;
+        if (isBgPixel(x, y)) bgCnt++;
+      }
+      return tot > 0 && bgCnt >= (tot * 0.8).ceil();
+    }
+
+    for (var k = 0; k < maxTrimX && r - l > 12; k++) {
+      if (colIsBg(l)) {
+        l++;
+      } else {
+        break;
+      }
+    }
+    for (var k = 0; k < maxTrimX && r - l > 12; k++) {
+      if (colIsBg(r)) {
+        r--;
+      } else {
+        break;
+      }
+    }
+    for (var k = 0; k < maxTrimY && b - t > 12; k++) {
+      if (rowIsBg(t)) {
+        t++;
+      } else {
+        break;
+      }
+    }
+    for (var k = 0; k < maxTrimY && b - t > 12; k++) {
+      if (rowIsBg(b)) {
+        b--;
+      } else {
+        break;
+      }
+    }
+
+    return _Rect(l.toDouble(), t.toDouble(), r.toDouble(), b.toDouble());
   }
 }
 

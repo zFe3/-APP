@@ -19,8 +19,11 @@ android {
         applicationId = "cn.pcxx.student_overview"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        minSdk = maxOf(flutter.minSdkVersion, 26)
         targetSdk = flutter.targetSdkVersion
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
         // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
@@ -29,13 +32,21 @@ android {
         versionName = flutter.versionName
     }
 
+    packaging {
+        jniLibs {
+            excludes += setOf(
+                "lib/armeabi-v7a/**",
+                "lib/x86/**",
+                "lib/x86_64/**",
+            )
+        }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
-            // R8 needs explicit rules once ML Kit is linked in; without them the
-            // release build fails on the unused (Chinese-only app) script packs.
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -55,8 +66,4 @@ flutter {
 }
 
 dependencies {
-    // ML Kit 的 Flutter 插件把中文识别器声明成 compileOnly，必须由 app 自己带上，
-    // 否则运行时 NoClassDefFoundError: ChineseTextRecognizerOptions。
-    // 这个包自带离线模型（约 20MB），不依赖 Google Play 服务。
-    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
 }

@@ -5,8 +5,10 @@ import 'package:student_overview/domain/timetable/cell_segmenter.dart';
 import 'package:student_overview/domain/timetable/course_lexicon.dart';
 import 'package:student_overview/domain/timetable/course_merger.dart';
 import 'package:student_overview/domain/timetable/course_parser.dart';
+import 'package:student_overview/domain/timetable/ocr_engine.dart';
 import 'package:student_overview/domain/timetable/ocr_geometry.dart';
 import 'package:student_overview/domain/timetable/period_times.dart';
+import 'package:student_overview/domain/timetable/timetable_importer.dart';
 
 List<OcrWord> headerWords({double y = 100}) {
   const names = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
@@ -638,6 +640,98 @@ void main() {
       expect(out.length, 2);
       expect(out[0].title, '高等数学');
       expect(out[1].title, '大学英语');
+    });
+  });
+
+  group('PaddleOCR 适配与精度优化', () {
+    test('压缩截图里同色相邻两门课之间只有 1px 亮缝也能切开', () {
+      // 模拟 462px 压缩课表：同一列两门蓝色块 (90,175,250)，交界处只有 1px 高的亮缝 (218,220,224)
+      const w = 120;
+      const h = 240;
+      final rgba = Uint8List(w * h * 4);
+      for (var i = 0; i < rgba.length; i += 4) {
+        rgba[i] = 250;
+        rgba[i + 1] = 250;
+        rgba[i + 2] = 250;
+        rgba[i + 3] = 255;
+      }
+      void fillRect(int x0, int y0, int x1, int y1, int r, int g, int b) {
+        for (var y = y0; y < y1; y++) {
+          for (var x = x0; x < x1; x++) {
+            final i = (y * w + x) * 4;
+            rgba[i] = r;
+            rgba[i + 1] = g;
+            rgba[i + 2] = b;
+          }
+        }
+      }
+
+      // 第 1 节 (y=20..120) 与第 2 节 (y=121..220)，中间仅 y=120 一行 1px 亮缝
+      fillRect(20, 20, 100, 120, 90, 175, 250);
+      fillRect(20, 120, 100, 121, 218, 220, 224);
+      fillRect(20, 121, 100, 220, 90, 175, 250);
+
+      final grid = GridGeometry(
+        columns: const [GridColumn(weekday: 1, left: 18, right: 102)],
+        rows: const [
+          GridRow(index: 1, center: 70, top: 20, bottom: 120),
+          GridRow(index: 2, center: 170, top: 120, bottom: 220),
+        ],
+        imageWidth: w.toDouble(),
+        imageHeight: h.toDouble(),
+        headerBottom: 15,
+      );
+
+      final cells = const CellSegmenter().detect(rgba, width: w, height: h, grid: grid);
+      expect(cells.length, 2);
+      expect(cells[0].rowFrom, 1);
+      expect(cells[0].rowTo, 1);
+      expect(cells[1].rowFrom, 2);
+      expect(cells[1].rowTo, 2);
+    });
+
+    test('连续灰度软对比度拉伸：白底黑字且保留抗锯齿灰度', () {
+      const w = 10;
+      const h = 10;
+      final rgba = Uint8List(w * h * 4);
+      // 全部填蓝色底 (90, 175, 250)
+      for (var i = 0; i < rgba.length; i += 4) {
+        rgba[i] = 90;
+        rgba[i + 1] = 175;
+        rgba[i + 2] = 250;
+        rgba[i + 3] = 255;
+      }
+      // 几个纯白字心像素 (255, 255, 255)
+      for (var p = 0; p < 5; p++) {
+        final i = p * 4;
+        rgba[i] = 255;
+        rgba[i + 1] = 255;
+        rgba[i + 2] = 255;
+      }
+      // 一个抗锯齿边缘像素（介于蓝底与白字之间）
+      const aaIdx = 5 * 4;
+      rgba[aaIdx] = 140;
+      rgba[aaIdx + 1] = 200;
+      rgba[aaIdx + 2] = 252;
+
+      final out = TimetableImporter.enhanceForOcr(rgba, w, h);
+      // 纯白字心 → 压成深黑 (0)
+      expect(out[0], 0);
+      // 蓝色背景 → 压成纯白 (255)
+      expect(out[20 * 4], 255);
+      // 抗锯齿像素 → 保持中间灰度，不被硬二值化成 0 或 255
+      expect(out[aaIdx], greaterThan(20));
+      expect(out[aaIdx], lessThan(235));
+    });
+
+    test('OcrEngine.sortLines 按从上到下、从左到右排列乱序检测框', () {
+      final lines = OcrEngine.sortLines(const [
+        OcrWord('教学1…', 10, 80, 60, 100),
+        OcrWord('A1', 55, 32, 80, 50),
+        OcrWord('高等代数', 10, 30, 50, 50),
+        OcrWord('@综合', 10, 58, 60, 76),
+      ]);
+      expect(lines, ['高等代数A1', '@综合', '教学1…']);
     });
   });
 }

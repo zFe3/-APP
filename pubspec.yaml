@@ -19,7 +19,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 0.2.18+28
 
 environment:
-  sdk: ^3.14.2
+  sdk: ^3.14.0
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -43,7 +43,7 @@ dependencies:
   intl: ^0.20.3
   http: ^1.6.0
   flutter_secure_storage: ^11.2.0
-  google_mlkit_text_recognition: ^1.0.3
+  paddle_ocr_native: ^0.1.1
   image_picker: ^1.2.4
 
 dev_dependencies:

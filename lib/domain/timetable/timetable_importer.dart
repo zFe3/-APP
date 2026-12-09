@@ -1,14 +1,14 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
-
-import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 
 import 'cell_segmenter.dart';
 import 'column_detect.dart';
 import 'course_merger.dart';
 import 'course_parser.dart';
+import 'ocr_engine.dart';
 import 'ocr_geometry.dart';
 import 'period_times.dart';
 
@@ -40,20 +40,17 @@ class TimetableScan {
   final List<String> words;
 }
 
-/// 课表截图 → 课程列表。
+/// 课表截图 → 课程列表（离线 PaddleOCR PP-OCRv6）。
 ///
 /// 三步：
-/// 1. 整图 OCR 一次，只用来定网格（星期标题、左侧节次）和作息时间；
-/// 2. 按底色切出每个课程块（几何切块，躲开 ML Kit 跨列并行的老毛病）；
-/// 3. 每个块单独裁出来再 OCR 一次，块里就只剩这门课的文字。
-///
-/// Android 端的 ML Kit 只接受文件路径或 NV21/YV12 字节，不认 RGBA，
-/// 所以裁剪结果要落成临时 PNG 再喂进去。
+/// 1. 整图 OCR 一次，定网格（星期标题、左侧节次）和作息时间；
+/// 2. 按底色与分隔缝切出每个课程块，并微调贴合色块边界；
+/// 3. 每个块单独裁剪、高质量放大并做连续灰度对比度拉伸后再 OCR 一次，
+///    块里只剩这门课的文字，避免跨列串行与白字彩底漏字。
 class TimetableImporter {
-  TimetableImporter({TextRecognizer? recognizer})
-      : _recognizer = recognizer ?? TextRecognizer(script: TextRecognitionScript.chinese);
+  TimetableImporter({OcrEngine? engine}) : _engine = engine ?? PaddleOcrEngine();
 
-  final TextRecognizer _recognizer;
+  final OcrEngine _engine;
   final CellSegmenter _segmenter = const CellSegmenter();
   final CourseTextParser _parser = const CourseTextParser();
 
@@ -70,8 +67,7 @@ class TimetableImporter {
 
       final fullPath = '${dir.path}/full.png';
       await File(fullPath).writeAsBytes(await encodePng(image));
-      final fullText = await _recognizer.processImage(InputImage.fromFilePath(fullPath));
-      final words = wordsOf(fullText);
+      final words = await _engine.recognize(fullPath);
       final reasons = <String>[];
 
       final grid = GridGeometry.detect(
@@ -130,13 +126,9 @@ class TimetableImporter {
         if (png == null) continue;
         final path = '${dir.path}/c$i.png';
         await File(path).writeAsBytes(png);
-        final text = await _recognizer.processImage(InputImage.fromFilePath(path));
+        final cellWords = await _engine.recognize(path);
+        final lines = OcrEngine.sortLines(cellWords);
 
-        final lines = text.blocks
-            .expand((b) => b.lines)
-            .map((l) => l.text)
-            .where((t) => t.trim().isNotEmpty)
-            .toList();
         final span = spanFor(cell.weekday, cell.rowFrom, cell.rowTo, times);
         if (span == null) continue;
         final course = _parser.parse(
@@ -148,7 +140,7 @@ class TimetableImporter {
         if (course == null) continue;
         courses.add(course);
         debug.add('wd=${cell.weekday} rows=${cell.rowFrom}-${cell.rowTo} '
-            '«${course.title}» @${course.location}');
+            'raw=${lines.join("/")} → «${course.title}» @${course.location}');
       }
 
       final merged = CourseTextParser.merge(courses);
@@ -192,7 +184,7 @@ class TimetableImporter {
     }
   }
 
-  Future<void> dispose() async => _recognizer.close();
+  Future<void> dispose() async => _engine.dispose();
 
   static Future<ui.Image> decodeImage(Uint8List bytes) async {
     final codec = await ui.instantiateImageCodec(bytes);
@@ -200,79 +192,79 @@ class TimetableImporter {
     return frame.image;
   }
 
-  /// 裁一块出来，先压成「黑字白底」再放大三倍。
+  /// 裁剪单个课程块并预处理为适合 PaddleOCR 识别的 PNG：
   ///
-  /// 两件事必须做：
-  /// 1. 课表里正文多数是**白字压在彩色块上**，ML Kit 对白字彩底很不敏感，
-  ///    直接喂会漏字（「高等代数A1」只认出「数A1」）。先按「和底色的差」
-  ///    二值化成黑字白底，识别率立刻正常；
-  /// 2. 一行课正文只有十几像素高，放大三倍再识别。
+  /// 1. **先高质量放大**：根据块宽度自适应放大 2x~4x（压缩截图里的窄块放得更大），
+  ///    使小字行高落入 PP-OCRv6 识别网络最清晰的区间；
+  /// 2. **连续灰度软对比度拉伸**（取代硬阈值二值化）：按与块主色的距离线性映射为
+  ///    「白底深灰/黑字」，既统一白字彩底与浅粉彩底，又完整保留小字的抗锯齿笔画；
+  /// 3. **四周留白**：留出 12% 白边，防止贴边文字被 DBNet 检测框截断。
   static Future<Uint8List?> cropToPng(
     ui.Image image,
     double left,
     double top,
     double right,
     double bottom, {
-    double scale = 3.0,
+    double? scale,
   }) async {
     final w = (right - left).round();
     final h = (bottom - top).round();
     if (w <= 8 || h <= 8) return null;
 
-    final recorder = ui.PictureRecorder();
-    final canvas = ui.Canvas(recorder);
-    canvas.drawImageRect(
-      image,
-      ui.Rect.fromLTWH(left, top, right - left, bottom - top),
-      ui.Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
-      ui.Paint(),
-    );
-    final picture = recorder.endRecording();
-    final raw = await picture.toImage(w, h);
-    picture.dispose();
+    // 窄块（如 462px 压缩图里的 55px 块）放大到 ~220px 宽；高清图里的宽块放大 2x 即可。
+    final effScale = (scale ?? (220.0 / w)).clamp(2.0, 4.0);
+    final sw = (w * effScale).round();
+    final sh = (h * effScale).round();
 
-    ui.Image? mono;
-    ui.Image? scaled;
+    ui.Image? upscaled;
+    ui.Image? enhanced;
+    ui.Image? padded;
     try {
-      final data = await raw.toByteData(format: ui.ImageByteFormat.rawRgba);
-      if (data == null) return null;
-      final monoBytes = binarize(data.buffer.asUint8List(), w, h);
-      mono = await imageFromPixels(monoBytes, w, h);
+      final rec1 = ui.PictureRecorder();
+      final c1 = ui.Canvas(rec1);
+      c1.drawImageRect(
+        image,
+        ui.Rect.fromLTWH(left, top, right - left, bottom - top),
+        ui.Rect.fromLTWH(0, 0, sw.toDouble(), sh.toDouble()),
+        ui.Paint()..filterQuality = ui.FilterQuality.high,
+      );
+      final pic1 = rec1.endRecording();
+      upscaled = await pic1.toImage(sw, sh);
+      pic1.dispose();
 
-      final sw = (w * scale).round();
-      final sh = (h * scale).round();
-      final pad = (sh * 0.10).round().clamp(4, 60);
+      final data = await upscaled.toByteData(format: ui.ImageByteFormat.rawRgba);
+      if (data == null) return null;
+      final grayBytes = enhanceForOcr(data.buffer.asUint8List(), sw, sh);
+      enhanced = await imageFromPixels(grayBytes, sw, sh);
+
+      final pad = (math.max(sw, sh) * 0.12).round().clamp(16, 64);
       final rec2 = ui.PictureRecorder();
       final c2 = ui.Canvas(rec2);
       c2.drawRect(
         ui.Rect.fromLTWH(0, 0, (sw + pad * 2).toDouble(), (sh + pad * 2).toDouble()),
         ui.Paint()..color = const ui.Color(0xFFFFFFFF),
       );
-      c2.drawImageRect(
-        mono,
-        ui.Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
-        ui.Rect.fromLTWH(pad.toDouble(), pad.toDouble(), sw.toDouble(), sh.toDouble()),
-        ui.Paint()..filterQuality = ui.FilterQuality.medium,
+      c2.drawImage(
+        enhanced,
+        ui.Offset(pad.toDouble(), pad.toDouble()),
+        ui.Paint(),
       );
       final pic2 = rec2.endRecording();
-      scaled = await pic2.toImage(sw + pad * 2, sh + pad * 2);
+      padded = await pic2.toImage(sw + pad * 2, sh + pad * 2);
       pic2.dispose();
 
-      final png = await scaled.toByteData(format: ui.ImageByteFormat.png);
+      final png = await padded.toByteData(format: ui.ImageByteFormat.png);
       return png?.buffer.asUint8List();
     } finally {
-      raw.dispose();
-      mono?.dispose();
-      scaled?.dispose();
+      upscaled?.dispose();
+      enhanced?.dispose();
+      padded?.dispose();
     }
   }
 
-  /// 把「彩色底 + 白字」压成「白底黑字」。
-  ///
-  /// 底色取整块里出现最多的那种颜色（量化到 16 级后统计众数），而不是四角平均：
-  /// 裁剪框会带进两侧白边，四角平均会被白边拉成白色，结果整块反相成白字黑底，
-  /// 识别率反而更差。
-  static Uint8List binarize(Uint8List rgba, int width, int height) {
+  /// 连续灰度软对比度拉伸：把任意「彩色底 + 白字/深字」平滑映射为「白底黑字」，
+  /// 保留小字的抗锯齿灰度过渡，避免硬二值化造成的断笔与笔画粘连。
+  static Uint8List enhanceForOcr(Uint8List rgba, int width, int height) {
     final counts = <int, int>{};
     for (var i = 0; i + 3 < rgba.length; i += 4) {
       final key = ((rgba[i] >> 4) << 8) | ((rgba[i + 1] >> 4) << 4) | (rgba[i + 2] >> 4);
@@ -290,10 +282,40 @@ class TimetableImporter {
     final bg = ((bestKey >> 4) & 15) * 16 + 8.0;
     final bb = (bestKey & 15) * 16 + 8.0;
 
+    // 统计与主色的曼哈顿色差直方图（0..765），自适应确定前景满黑阈值，
+    // 兼顾高对比度蓝底白字与低对比度浅粉彩底文字。
+    final hist = Int32List(766);
+    var totalPixels = 0;
+    for (var i = 0; i + 3 < rgba.length; i += 4) {
+      final d = ((rgba[i] - br).abs() + (rgba[i + 1] - bg).abs() + (rgba[i + 2] - bb).abs())
+          .round()
+          .clamp(0, 765);
+      hist[d]++;
+      totalPixels++;
+    }
+    // 取第 98 百分位作为参考前景强度
+    var p98 = 120;
+    if (totalPixels > 0) {
+      final target = (totalPixels * 0.98).round();
+      var acc = 0;
+      for (var d = 0; d < hist.length; d++) {
+        acc += hist[d];
+        if (acc >= target) {
+          p98 = d;
+          break;
+        }
+      }
+    }
+    // 低于 low 视为背景噪声压成纯白；高于 high 视为笔画主体压成纯黑；中间线性保留抗锯齿。
+    const low = 18.0;
+    final high = (p98 * 0.85).clamp(64.0, 180.0);
+    final span = math.max(1.0, high - low);
+
     final out = Uint8List(width * height * 4);
     for (var i = 0; i + 3 < rgba.length; i += 4) {
       final d = (rgba[i] - br).abs() + (rgba[i + 1] - bg).abs() + (rgba[i + 2] - bb).abs();
-      final v = d > 96 ? 0 : 255;
+      final t = ((d - low) / span).clamp(0.0, 1.0);
+      final v = ((1.0 - t) * 255.0).round().clamp(0, 255);
       out[i] = v;
       out[i + 1] = v;
       out[i + 2] = v;
@@ -317,22 +339,5 @@ class TimetableImporter {
   static Future<Uint8List> encodePng(ui.Image image) async {
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
     return data!.buffer.asUint8List();
-  }
-
-  /// 整图 OCR 的文字按块→行→元素拆成词。
-  ///
-  /// 一行里并排的两列（周二、周三）ML Kit 会给成同一行、多个元素，
-  /// 用元素坐标才能把列分开。
-  static List<OcrWord> wordsOf(RecognizedText text) {
-    final out = <OcrWord>[];
-    for (final block in text.blocks) {
-      for (final line in block.lines) {
-        for (final el in line.elements) {
-          final r = el.boundingBox;
-          out.add(OcrWord(el.text, r.left, r.top, r.right, r.bottom));
-        }
-      }
-    }
-    return out;
   }
 }
