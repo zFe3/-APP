@@ -1,0 +1,1059 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/providers.dart';
+import '../../data/db/app_database.dart';
+import '../../domain/timetable/course_parser.dart';
+import '../../domain/timetable/period_times.dart';
+import '../../domain/timetable/timetable_importer.dart';
+
+/// 把导入时的异常翻成用户看得懂的一句话 + 下一步动作。
+///
+/// 界面上不出现异常类名、路径或英文堆栈——那些只进日志。识别失败的原因
+/// 无外乎几类：图打不开、空间不够、引擎没起来、图太大，分别给不同的建议。
+String friendlyScanError(Object error) {
+  final text = error.toString().toLowerCase();
+  if (text.contains('no space') || text.contains('enospc') || text.contains('errno = 28')) {
+    return '手机存储空间不够了，清出一点空间再试。';
+  }
+  if (text.contains('enoent') || text.contains('no such file') || text.contains('errno = 2')) {
+    return '这张图好像已经不在相册里了，重新选一张。';
+  }
+  if (text.contains('out of memory') || text.contains('oom') || text.contains('allocation')) {
+    return '这张图太大了，手机内存不够。先把截图裁到只剩课表再试。';
+  }
+  if (text.contains('decode') || text.contains('codec') || text.contains('image')) {
+    return '这张图打不开。换一张截图，或者先把图片重新导出成 JPG 再试。';
+  }
+  if (text.contains('model') || text.contains('onnx') || text.contains('engine')) {
+    return '识别引擎没启动起来。退出应用重开一次再试，还不行就重启手机。';
+  }
+  return '这张图没能识别出来。换一张更清楚的截图，或者退出应用重进后再试。';
+}
+
+/// 我的课表：一周一张格子，每门课是一个块。
+///
+/// 识别一定不会全对（截图来自各家教务 App，字号和配色都不一样），所以流程是
+/// 「识别 → 逐条改 → 保存」，而不是「识别完直接信」；保存后还能点块直接改。
+class TimetablePage extends ConsumerStatefulWidget {
+  const TimetablePage({super.key});
+
+  @override
+  ConsumerState<TimetablePage> createState() => _TimetablePageState();
+}
+
+class _TimetablePageState extends ConsumerState<TimetablePage> {
+  bool _busy = false;
+  String? _error;
+
+  /// 识别到哪一步了（给人看的中文），以及逐块识别的进度。
+  String? _stage;
+  int _stageDone = 0;
+  int _stageTotal = 0;
+
+  /// 当前作息：导入过就按图上的，没导入过按本机默认。
+  List<PeriodTime> get _periods =>
+      ref.read(schedulePeriodsProvider).value ?? kDefaultPeriodTimes;
+
+  @override
+  Widget build(BuildContext context) {
+    final slots = ref.watch(scheduleSlotsProvider);
+    final periods =
+        ref.watch(schedulePeriodsProvider).value ?? kDefaultPeriodTimes;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('我的课表'),
+        actions: [
+          IconButton(
+            tooltip: '清空课表',
+            onPressed: _busy ? null : _clear,
+            icon: const Icon(Icons.delete_sweep_outlined),
+          ),
+        ],
+      ),
+      body: slots.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('读取课表失败：${e.runtimeType}')),
+        data: (rows) => rows.isEmpty ? _empty(context) : _grid(context, rows, periods),
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _busy ? null : _import,
+        icon: _busy
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.add_photo_alternate_outlined),
+        label: Text(_busy ? '识别中…' : '导入课表截图'),
+      ),
+      bottomNavigationBar: _bottomBar(context),
+    );
+  }
+
+  /// 底下这条：识别时显示阶段与进度，出错时显示一句人话（不带异常类名）。
+  Widget? _bottomBar(BuildContext context) {
+    if (_busy) {
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(_stage ?? '识别中…'),
+              const SizedBox(height: 8),
+              LinearProgressIndicator(
+                value: _stageTotal > 0 ? _stageDone / _stageTotal : null,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (_error == null) return null;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Text(
+          _error!,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+      ),
+    );
+  }
+
+  Widget _empty(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.calendar_month_outlined,
+                size: 48, color: theme.colorScheme.outline),
+            const SizedBox(height: 16),
+            Text('还没有课表', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Text(
+              '从教务 App 截一张课程表，这里识别出上课时间和地点，'
+              '之后就能自动判断今天有没有体育课。',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              onPressed: _busy ? null : _import,
+              icon: const Icon(Icons.photo_library_outlined),
+              label: const Text('选一张课表截图'),
+            ),
+            const SizedBox(height: 10),
+            TextButton.icon(
+              onPressed: () => _editAt(1, 1),
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('或者手动加一门课'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _grid(BuildContext context, List<ScheduleSlot> rows, List<PeriodTime> all) {
+    final byDay = <int, List<ScheduleSlot>>{};
+    for (final r in rows) {
+      byDay.putIfAbsent(r.weekday, () => []).add(r);
+    }
+    // 只画到用得着的最后一节，免得下面拖出一大片空白；至少留 8 节。
+    var lastPeriod = 8;
+    for (final r in rows) {
+      final span = _periodsOf(r.startMin, r.endMin, all);
+      lastPeriod = _max(lastPeriod, span.to);
+    }
+    final periods = all.where((p) => p.index <= lastPeriod).toList();
+
+    return Column(
+      children: [
+        _WeekHeader(),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.only(bottom: 24),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _PeriodRail(periods),
+                for (var d = 1; d <= 7; d++)
+                  Expanded(
+                    child: _DayColumn(
+                      day: d,
+                      periods: periods,
+                      slots: byDay[d] ?? const [],
+                      onTapSlot: _edit,
+                      onTapEmpty: (period) => _editAt(d, period),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: Text(
+            '点任意一格可以添加课程，点课程块可以改',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 改一门已有的课。
+  Future<void> _edit(ScheduleSlot slot) async {
+    final result = await showModalBottomSheet<Object?>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _SlotEditor(existing: slot, periods: _periods),
+    );
+    if (result == null || !mounted) return;
+
+    final repo = ref.read(scheduleRepositoryProvider);
+    try {
+      if (result == _SlotEditor.deleted) {
+        await repo.remove(slot.id);
+      } else if (result is ParsedCourse) {
+        await repo.update(slot.id, result);
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('这个时间已经有一门课了，先改掉那一门')),
+        );
+      }
+      return;
+    }
+    _reload();
+  }
+
+  /// 在空格子上新加一门课。
+  Future<void> _editAt(int weekday, int period) async {
+    final result = await showModalBottomSheet<Object?>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) =>
+          _SlotEditor(weekday: weekday, period: period, periods: _periods),
+    );
+    if (result is! ParsedCourse || !mounted) return;
+    try {
+      await ref.read(scheduleRepositoryProvider).add(result);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('这个时间已经有一门课了')),
+        );
+      }
+      return;
+    }
+    _reload();
+  }
+
+  void _reload() {
+    ref.invalidate(scheduleSlotsProvider);
+    ref.invalidate(schedulePeriodsProvider);
+    ref.invalidate(outfitDeckProvider);
+  }
+
+  Future<void> _import() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _stage = '正在打开相册';
+      _stageDone = 0;
+      _stageTotal = 0;
+    });
+    TimetableImporter? importer;
+    try {
+      final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
+      if (picked == null) return;
+      if (mounted) setState(() => _stage = '正在读取图片');
+      final bytes = await picked.readAsBytes();
+
+      importer = TimetableImporter();
+      final scan = await importer.scan(
+        bytes,
+        onProgress: (stage, done, total) {
+          if (!mounted) return;
+          setState(() {
+            _stage = stage;
+            _stageDone = done;
+            _stageTotal = total;
+          });
+        },
+      );
+      if (!mounted) return;
+      if (!scan.gridFound) {
+        setState(() => _error = '没找到课表格子：这张图可能不是课程表，或者截得太窄。');
+        return;
+      }
+      if (scan.courses.isEmpty) {
+        setState(() => _error = '认出了格子，但没读出课程名。可以换一张更清晰的截图。');
+        return;
+      }
+
+      final edited = await Navigator.of(context).push<List<ParsedCourse>>(
+        MaterialPageRoute(
+          builder: (_) => _ReviewPage(
+            initial: scan.courses,
+            periods: scan.periods.isEmpty ? _periods : scan.periods,
+            guessedWeekday: scan.inferredColumns,
+          ),
+        ),
+      );
+      if (edited == null || edited.isEmpty) return;
+
+      await ref
+          .read(scheduleRepositoryProvider)
+          .replaceAll(edited, periods: scan.periods);
+      _reload();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('已保存 ${edited.length} 门课')),
+      );
+    } catch (e, stack) {
+      // 原始异常只留给日志：界面上出现 `Exception: ...` 或英文堆栈，
+      // 用户既看不懂也不知道下一步该做什么。
+      debugPrint('导入课表失败：$e\n$stack');
+      if (mounted) setState(() => _error = friendlyScanError(e));
+    } finally {
+      await importer?.dispose();
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _stage = null;
+          _stageDone = 0;
+          _stageTotal = 0;
+        });
+      }
+    }
+  }
+
+  Future<void> _clear() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('清空课表？'),
+        content: const Text('清空后就只能靠首页手动选体育课了。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('清空')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await ref.read(scheduleRepositoryProvider).clear();
+    _reload();
+  }
+}
+
+const _rowH = 56.0;
+const _railW = 44.0;
+
+/// 表头：左边空一格，右边周一…周日（今天加粗）。
+class _WeekHeader extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final today = DateTime.now().weekday;
+    return Row(
+      children: [
+        const SizedBox(width: _railW),
+        for (var d = 1; d <= 7; d++)
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+              child: Column(
+                children: [
+                  Text(
+                    '周${'一二三四五六日'[d - 1]}',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: d == today ? FontWeight.w700 : FontWeight.w500,
+                      color: d == today ? theme.colorScheme.primary : null,
+                    ),
+                  ),
+                  if (d == today)
+                    Container(
+                      margin: const EdgeInsets.only(top: 3),
+                      width: 14,
+                      height: 2,
+                      color: theme.colorScheme.primary,
+                    ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// 左边一列：节次与上课时间。
+class _PeriodRail extends StatelessWidget {
+  const _PeriodRail(this.periods);
+
+  final List<PeriodTime> periods;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SizedBox(
+      width: _railW,
+      child: Column(
+        children: [
+          for (final p in periods)
+            SizedBox(
+              height: _rowH,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    '${p.index}',
+                    style: theme.textTheme.labelMedium
+                        ?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                    _hm(p.startMin),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 9.5,
+                      color: theme.colorScheme.outline,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 一天一列：先铺网格（空格子可点），再把课块盖上去。
+class _DayColumn extends StatelessWidget {
+  const _DayColumn({
+    required this.day,
+    required this.periods,
+    required this.slots,
+    required this.onTapSlot,
+    required this.onTapEmpty,
+  });
+
+  final int day;
+  final List<PeriodTime> periods;
+  final List<ScheduleSlot> slots;
+  final void Function(ScheduleSlot) onTapSlot;
+  final void Function(int period) onTapEmpty;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final byPeriod = {for (final p in periods) p.index: p};
+    final blocks = <Widget>[];
+
+    for (final s in slots) {
+      final span0 = _periodsOf(s.startMin, s.endMin, periods);
+      final from = span0.from;
+      final to = span0.to;
+      final first = byPeriod.containsKey(from) ? from : periods.first.index;
+      final last = byPeriod.containsKey(to) ? to : first;
+      final span = (last - first + 1).clamp(1, periods.length);
+      final top = (first - periods.first.index) * _rowH;
+      blocks.add(
+        Positioned(
+          top: top + 2,
+          left: 1,
+          right: 1,
+          height: span * _rowH - 4,
+          child: _CourseBlock(slot: s, onTap: () => onTapSlot(s)),
+        ),
+      );
+    }
+
+    return Stack(
+      children: [
+        Column(
+          children: [
+            for (final p in periods)
+              InkWell(
+                key: ValueKey('cell-$day-${p.index}'),
+                onTap: () => onTapEmpty(p.index),
+                child: Container(
+                  height: _rowH,
+                  margin: const EdgeInsets.symmetric(horizontal: 1),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        color: theme.colorScheme.outlineVariant
+                            .withValues(alpha: 0.5),
+                        width: 0.7,
+                      ),
+                      right: BorderSide(
+                        color: theme.colorScheme.outlineVariant
+                            .withValues(alpha: 0.5),
+                        width: 0.7,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        ...blocks,
+      ],
+    );
+  }
+}
+
+/// 一个课程块：课名 + 地点，颜色由课名决定（同一门课永远同色）。
+class _CourseBlock extends StatelessWidget {
+  const _CourseBlock({required this.slot, required this.onTap});
+
+  final ScheduleSlot slot;
+  final VoidCallback onTap;
+
+  static const _palette = <(Color, Color)>[
+    (Color(0xFFCFE5FF), Color(0xFF16436F)),
+    (Color(0xFFFFD8CB), Color(0xFF7C3520)),
+    (Color(0xFFD6EFD1), Color(0xFF2A5423)),
+    (Color(0xFFE5DAFB), Color(0xFF46307A)),
+    (Color(0xFFFFE8B5), Color(0xFF6F5210)),
+    (Color(0xFFCFEFEC), Color(0xFF1B5754)),
+    (Color(0xFFFBD9E8), Color(0xFF7A2649)),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final pair = _palette[_hash(slot.title) % _palette.length];
+    // 浅色主题直接用粉彩底 + 深色字；深色主题把同样的颜色压暗当底、
+    // 提亮当字，颜色仍然认得出来，但不刺眼。
+    final dark = theme.brightness == Brightness.dark;
+    // 深色主题不能用「往 surface 上兑」的办法：这个主题的底色偏暖棕，
+    // 蓝绿兑进去会一起变浑。改成保留色相、压低明度当底色，再提亮同色相当字。
+    final hue = HSVColor.fromColor(pair.$1).hue;
+    final fill = dark
+        ? HSVColor.fromAHSV(1, hue, 0.50, 0.33).toColor()
+        : pair.$1;
+    final ink = dark
+        ? HSVColor.fromAHSV(1, hue, 0.30, 0.96).toColor()
+        : pair.$2;
+    final tall = (slot.endMin - slot.startMin) >= 90;
+    final location = slot.locationText ?? '';
+
+    return Material(
+      color: fill,
+      borderRadius: BorderRadius.circular(7),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(4, 5, 4, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                slot.title,
+                maxLines: tall ? 4 : 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  height: 1.15,
+                  fontWeight: FontWeight.w600,
+                  color: ink,
+                ),
+              ),
+              if (location.isNotEmpty && tall)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(
+                    location,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      height: 1.15,
+                      color: ink.withValues(alpha: 0.8),
+                    ),
+                  ),
+                ),
+              if (slot.activity.name == 'pe')
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(Icons.directions_run, size: 11, color: ink),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  static int _hash(String s) {
+    var h = 0;
+    for (var i = 0; i < s.length; i++) {
+      h = (h * 31 + s.codeUnitAt(i)) & 0x7fffffff;
+    }
+    return h;
+  }
+}
+
+/// 点块出来的编辑面板：改周几/节次/课名/地点，或者删掉这门课。
+class _SlotEditor extends StatefulWidget {
+  const _SlotEditor({
+    this.existing,
+    this.weekday,
+    this.period,
+    required this.periods,
+  });
+
+  final ScheduleSlot? existing;
+  final int? weekday;
+  final int? period;
+  final List<PeriodTime> periods;
+
+  static const deleted = 'deleted';
+
+  @override
+  State<_SlotEditor> createState() => _SlotEditorState();
+}
+
+class _SlotEditorState extends State<_SlotEditor> {
+  late final TextEditingController _title;
+  late final TextEditingController _location;
+  late int _day;
+  late int _from;
+  late int _to;
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.existing;
+    _title = TextEditingController(text: e?.title ?? '');
+    _location = TextEditingController(text: e?.locationText ?? '');
+    _day = e?.weekday ?? widget.weekday ?? 1;
+    final p = widget.period ?? 1;
+    if (e == null) {
+      _from = p;
+      _to = p;
+    } else {
+      final span = _periodsOf(e.startMin, e.endMin, widget.periods);
+      _from = span.from;
+      _to = span.to;
+    }
+    if (_to < _from) _to = _from;
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _location.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final editing = widget.existing != null;
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 4,
+        bottom: MediaQuery.viewInsetsOf(context).bottom + 20,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Text(editing ? '改这节课' : '加一节课',
+                    style: theme.textTheme.titleMedium),
+                const Spacer(),
+                if (editing)
+                  TextButton(
+                    onPressed: () =>
+                        Navigator.pop(context, _SlotEditor.deleted),
+                    child: Text('删掉',
+                        style: TextStyle(color: theme.colorScheme.error)),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _title,
+              autofocus: !editing,
+              maxLength: 40,
+              decoration: const InputDecoration(
+                labelText: '课程',
+                isDense: true,
+                counterText: '',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _location,
+              maxLength: 40,
+              decoration: const InputDecoration(
+                labelText: '地点',
+                helperText: '体育课写操场或体育馆，用来判断室内外',
+                isDense: true,
+                counterText: '',
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(child: _dayPicker(theme)),
+                const SizedBox(width: 8),
+                Text('第', style: theme.textTheme.bodySmall),
+                _periodPicker(theme, start: true),
+                Text('–', style: theme.textTheme.bodySmall),
+                _periodPicker(theme, start: false),
+                Text('节', style: theme.textTheme.bodySmall),
+              ],
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: _save,
+              child: const Text('保存'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _dayPicker(ThemeData theme) => DropdownButton<int>(
+        value: _day,
+        isDense: true,
+        isExpanded: true,
+        items: [
+          for (var d = 1; d <= 7; d++)
+            DropdownMenuItem(value: d, child: Text('周${'一二三四五六日'[d - 1]}')),
+        ],
+        onChanged: (v) => setState(() => _day = v ?? _day),
+      );
+
+  Widget _periodPicker(ThemeData theme, {required bool start}) =>
+      DropdownButton<int>(
+        value: start ? _from : _to,
+        isDense: true,
+        items: [
+          for (final p in widget.periods)
+            if (start || p.index >= _from)
+              DropdownMenuItem(value: p.index, child: Text('${p.index}')),
+        ],
+        onChanged: (v) => setState(() {
+          if (start) {
+            _from = v ?? _from;
+            if (_to < _from) _to = _from;
+          } else {
+            _to = v ?? _to;
+          }
+        }),
+      );
+
+  void _save() {
+    final title = _title.text.trim();
+    if (title.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('课程名不能是空的')),
+      );
+      return;
+    }
+    final from = widget.periods.firstWhere((p) => p.index == _from);
+    final to = widget.periods.firstWhere((p) => p.index == _to);
+    Navigator.pop(
+      context,
+      ParsedCourse(
+        weekday: _day,
+        startMin: from.startMin,
+        endMin: to.endMin,
+        title: title,
+        location: _location.text.trim(),
+      ),
+    );
+  }
+}
+
+/// 识别结果确认页：逐条可改，改完一次性替换整张课表。
+class _ReviewPage extends StatefulWidget {
+  const _ReviewPage({
+    required this.initial,
+    required this.periods,
+    this.guessedWeekday = false,
+  });
+
+  final List<ParsedCourse> initial;
+  final List<PeriodTime> periods;
+
+  /// 周几是从课程块的横坐标猜的（原图没有星期表头），要提示核对
+  final bool guessedWeekday;
+
+  @override
+  State<_ReviewPage> createState() => _ReviewPageState();
+}
+
+class _Row {
+  factory _Row(ParsedCourse c, List<PeriodTime> periods) {
+    final span = _periodsOf(c.startMin, c.endMin, periods);
+    return _Row._(
+      weekday: c.weekday,
+      from: span.from,
+      to: span.to,
+      title: c.title,
+      location: c.location,
+    );
+  }
+
+  _Row._({
+    required this.weekday,
+    required this.from,
+    required this.to,
+    required String title,
+    required String location,
+  })  : title = TextEditingController(text: title),
+        location = TextEditingController(text: location);
+
+  int weekday;
+  int from;
+  int to;
+  final TextEditingController title;
+  final TextEditingController location;
+
+  void dispose() {
+    title.dispose();
+    location.dispose();
+  }
+}
+
+/// 分钟 → 节次（上课用）：落在某一节里就是那一节，落在两节之间取「上课时间」最近的一节。
+///
+/// 不给区间加容差：作息是一节接一节、中间只隔 5 分钟，第 9 节 17:10 下课、
+/// 第 10 节 17:15 上课，容差一旦到 5 分钟，17:15 就会被第 9 节抢走——
+/// 于是「选第 10 节」存进去变成第 9 节（选 11 变成 10）。
+int _periodOfStart(int minutes, List<PeriodTime> list) {
+  for (final p in list) {
+    if (minutes >= p.startMin && minutes < p.endMin) return p.index;
+  }
+  var best = list.first.index;
+  var dist = double.infinity;
+  for (final p in list) {
+    final d = (p.startMin - minutes).abs().toDouble();
+    if (d < dist) {
+      dist = d;
+      best = p.index;
+    }
+  }
+  return best;
+}
+
+/// 分钟 → 节次（下课用）：落在某一节里就是那一节，落在两节之间取「下课时间」最近的一节。
+int _periodOfEnd(int minutes, List<PeriodTime> list) {
+  for (final p in list) {
+    if (minutes > p.startMin && minutes <= p.endMin) return p.index;
+  }
+  var best = list.first.index;
+  var dist = double.infinity;
+  for (final p in list) {
+    final d = (p.endMin - minutes).abs().toDouble();
+    if (d < dist) {
+      dist = d;
+      best = p.index;
+    }
+  }
+  return best;
+}
+
+/// 一段时间的起止节次：起点按上课时间归，终点按下课时间归，保证 `from <= to`。
+({int from, int to}) _periodsOf(int startMin, int endMin, List<PeriodTime> list) {
+  var from = _periodOfStart(startMin, list);
+  var to = _periodOfEnd(endMin, list);
+  if (to < from) to = from;
+  return (from: from, to: to);
+}
+
+int _max(int a, int b) => a > b ? a : b;
+
+class _ReviewPageState extends State<_ReviewPage> {
+  late final List<_Row> _rows =
+      widget.initial.map((c) => _Row(c, widget.periods)).toList();
+
+  @override
+  void dispose() {
+    for (final r in _rows) {
+      r.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('确认课表'),
+        actions: [
+          TextButton(onPressed: _save, child: const Text('保存')),
+        ],
+      ),
+      body: ListView.builder(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
+        itemCount: _rows.length + (widget.guessedWeekday ? 2 : 1),
+        itemBuilder: (context, i) {
+          if (widget.guessedWeekday && i == 0) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                '这张图没有星期表头，「周几」是按课程块的位置推的，'
+                '请顺手核一下每周的第一列是不是周一。',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            );
+          }
+          final offset = widget.guessedWeekday ? 1 : 0;
+          if (i - offset == _rows.length) {
+            return Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: OutlinedButton.icon(
+                onPressed: () => setState(() {
+                  _rows.add(_Row(
+                    const ParsedCourse(
+                      weekday: 1,
+                      startMin: 8 * 60,
+                      endMin: 8 * 60 + 45,
+                      title: '',
+                    ),
+                    widget.periods,
+                  ));
+                }),
+                icon: const Icon(Icons.add),
+                label: const Text('加一门课'),
+              ),
+            );
+          }
+          final r = _rows[i - offset];
+          return Card(
+            margin: const EdgeInsets.only(bottom: 10),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 8, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButton<int>(
+                          value: r.weekday,
+                          isDense: true,
+                          items: [
+                            for (var d = 1; d <= 7; d++)
+                              DropdownMenuItem(value: d, child: Text(_weekdayLabel(d))),
+                          ],
+                          onChanged: (v) => setState(() => r.weekday = v ?? r.weekday),
+                        ),
+                      ),
+                      Text('第', style: theme.textTheme.bodySmall),
+                      DropdownButton<int>(
+                        value: r.from,
+                        isDense: true,
+                        items: [
+                          for (final p in widget.periods)
+                            DropdownMenuItem(value: p.index, child: Text('${p.index}')),
+                        ],
+                        onChanged: (v) => setState(() {
+                          r.from = v ?? r.from;
+                          if (r.to < r.from) r.to = r.from;
+                        }),
+                      ),
+                      Text('–', style: theme.textTheme.bodySmall),
+                      DropdownButton<int>(
+                        value: r.to,
+                        isDense: true,
+                        items: [
+                          for (final p in widget.periods)
+                            if (p.index >= r.from)
+                              DropdownMenuItem(value: p.index, child: Text('${p.index}')),
+                        ],
+                        onChanged: (v) => setState(() => r.to = v ?? r.to),
+                      ),
+                      Text('节', style: theme.textTheme.bodySmall),
+                      const Spacer(),
+                      IconButton(
+                        tooltip: '删掉这条',
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () => setState(() => _rows.removeAt(i)),
+                      ),
+                    ],
+                  ),
+                  TextField(
+                    controller: r.title,
+                    decoration: const InputDecoration(
+                      labelText: '课程',
+                      isDense: true,
+                    ),
+                  ),
+                  TextField(
+                    controller: r.location,
+                    decoration: const InputDecoration(
+                      labelText: '地点（体育课写操场或体育馆，用来判断室内外）',
+                      isDense: true,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _save() {
+    final out = <ParsedCourse>[];
+    for (final r in _rows) {
+      final title = r.title.text.trim();
+      if (title.isEmpty) continue;
+      final from = widget.periods.firstWhere((p) => p.index == r.from);
+      final to = widget.periods.firstWhere((p) => p.index == r.to);
+      out.add(ParsedCourse(
+        weekday: r.weekday,
+        startMin: from.startMin,
+        endMin: to.endMin,
+        title: title,
+        location: r.location.text.trim(),
+      ));
+    }
+    Navigator.of(context).pop(out);
+  }
+}
+
+String _weekdayLabel(int d) => switch (d) {
+      1 => '周一',
+      2 => '周二',
+      3 => '周三',
+      4 => '周四',
+      5 => '周五',
+      6 => '周六',
+      7 => '周日',
+      _ => '周$d',
+    };
+
+String _hm(int m) =>
+    '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
