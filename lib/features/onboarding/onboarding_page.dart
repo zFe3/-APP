@@ -212,20 +212,34 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
             ),
           ),
           const SizedBox(height: 24),
-          FilledButton(
-            onPressed: _saving ? null : _finish,
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-            ),
-            child: Text(_saving ? '保存中…' : '开始使用'),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            '不填 Key 直接点「开始使用」即可跳过。之后可以在设置里再补。',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall,
-          ),
         ],
+      ),
+      // 主按钮固定到底部：首启页内容在小屏上会高过窗口，如果把它放在 ListView
+      // 末尾，冷启动时只露出 18px（真机 dump 实测 bounds [48,2277]-[1032,2295]），
+      // 点视觉中心也点不动。固定到底部后任何屏高都能完整看到、直接点。
+      bottomNavigationBar: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: _saving ? null : _finish,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                ),
+                child: Text(_saving ? '保存中…' : '开始使用'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '不填 Key 直接点「开始使用」即可跳过。之后可以在设置里再补。',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+        ),
       ),
     );
   }

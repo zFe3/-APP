@@ -296,11 +296,15 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       );
       if (!mounted) return;
       if (!scan.gridFound) {
-        setState(() => _error = '没找到课表格子：这张图可能不是课程表，或者截得太窄。');
+        // 别把责任推给用户：n03 那种白底表格线框是**标准课表**，只是暂不支持。
+        setState(() => _error = '没认出课表格子。要么这张图不是课表，要么是白底表格线框这类暂不支持的排版'
+            '（目前支持彩色块、能看清星期表头的那几类）。可以换一张彩色块的截图，'
+            '或者直接在课表格子里点格子手动录入。');
         return;
       }
       if (scan.courses.isEmpty) {
-        setState(() => _error = '认出了格子，但没读出课程名。可以换一张更清晰的截图。');
+        setState(() => _error = '认出了课表格子，但没读出课程名。白底表格线框这类排版暂不支持——'
+            '可以换一张彩色块的截图，或者在格子里点一下手动添加。');
         return;
       }
 
