@@ -127,9 +127,8 @@ class GridGeometry {
     // 节次：左侧竖排的纯数字
     final byIndex = <int, double>{};
     for (final w in words) {
-      final t = w.text.trim();
       if (w.left > imageWidth * 0.20) continue;
-      final n = int.tryParse(t);
+      final n = _periodNo(w.text);
       if (n == null || n < 1 || n > 20) continue;
       if (w.height > imageHeight * 0.05) continue;
       byIndex.putIfAbsent(n, () => w.centerY);
@@ -175,6 +174,32 @@ class GridGeometry {
     }
     diffs.sort();
     final spacing = diffs[diffs.length ~/ 2];
+    // 有的课表节次数字认不全（t8 的 6/7/8/9 全漏了，5 之后直接跳到 10）。
+    // 只要「距离 ÷ 行距」是整数、且除出来的步长仍接近行距，就按行距把中间的行补回来。
+    // 补出来的行只是位置，编号后面统一按 y 顺序重排，所以即使印错了也不会串位。
+    final filled = <double>[];
+    for (var i = 0; i < centers.length; i++) {
+      if (i > 0) {
+        final y = centers[i];
+        final prevY = centers[i - 1];
+        final ratio = ((y - prevY) / spacing).round();
+        if (ratio >= 2 && ratio <= 12) {
+          final step = (y - prevY) / ratio;
+          if ((step - spacing).abs() <= spacing * 0.25) {
+            for (var k = 1; k < ratio; k++) {
+              filled.add(prevY + step * k);
+            }
+          }
+        }
+      }
+      filled.add(centers[i]);
+    }
+    if (filled.length != centers.length) {
+      debug?.add('rows-filled ${centers.length} → ${filled.length} spacing=${spacing.toInt()}');
+      centers
+        ..clear()
+        ..addAll(filled);
+    }
     // 表头这一行里偶尔有「11 月」「30」这种被当成节次的数字：它和星期
     // 标题同一高度，不算行。留着会让整张表从这一行开始整体串位一格。
     final cutoff = headerBottom;
@@ -295,14 +320,33 @@ class GridGeometry {
 
   static String normalize(String s) => s.replaceAll(RegExp(r'[\s|丨]'), '');
 
+  /// 左侧节次标签认成节次号。
+  ///
+  /// 只有两种写法算：裸数字（`1`）和「第N节」（n03 的教务系统就这么印，
+  /// 之前 `int.tryParse` 只认裸数字，整张图直接 grid=null）。
+  /// 别的写法一律不认——放宽成「文本里含数字」会让「11 月上旬」这种
+  /// 也被当成节次。
+  static int? _periodNo(String raw) {
+    final t = normalize(raw);
+    final plain = int.tryParse(t);
+    if (plain != null) return plain;
+    final m = RegExp(r'^第(\d{1,2})节$').firstMatch(t);
+    return m == null ? null : int.tryParse(m.group(1)!);
+  }
+
   static const Map<String, int> _weekdayName = {
     '周一': 1, '周二': 2, '周三': 3, '周四': 4,
     '周五': 5, '周六': 6, '周日': 7, '周天': 7,
   };
 
   /// 有的课表表头只印一个字：日 一 二 三 四 五 六。
+  ///
+  /// 「一」只有一横，OCR 常把它认成破折号（n05 就认成 `—`，框高 31px，
+  /// 旁边的二三四五六都是 48–56px）。这类表头的破折号不可能是别的意思，
+  /// 所以把破折号也算成周一，否则最左一列会整列丢掉、后面全部串位。
   static const Map<String, int> _singleDay = {
-    '日': 7, '天': 7, '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6,
+    '日': 7, '天': 7, '一': 1, '—': 1, '–': 1, '－': 1, '-': 1,
+    '二': 2, '三': 3, '四': 4, '五': 5, '六': 6,
   };
 
   static const List<int> _mondayFirst = [1, 2, 3, 4, 5, 6, 7];
@@ -354,7 +398,12 @@ class GridGeometry {
     // 2) 日期数字（表头那排）。必须排除左侧节次栏——那里的 1、2、3 也是数字。
     final nums = <OcrWord>[];
     for (final w in words) {
-      if (w.left < imageWidth * 0.14) continue;
+      // 左侧节次栏里的 1、2、3 也是数字，必须排除。但一旦已经认出星期字行
+      // （bandY 非空），日期只会出现在那一行里，左边的「7」也是合法日期——
+      // n10 最左的「7」在 x=174（图宽 1280 的 13.6%），用 14% 的栏宽会被
+      // 当成节次栏丢掉，结果最左一列向前挪一格、整周错位。
+      final railCut = bandY.isEmpty ? 0.14 : 0.05;
+      if (w.left < imageWidth * railCut) continue;
       final n = int.tryParse(normalize(w.text));
       if (n == null || n < 1 || n > 31) continue;
       if (w.height > imageHeight * 0.03) continue;
@@ -432,21 +481,22 @@ class GridGeometry {
     if (byK.length < 4) return null;
 
     // 5) 认出来的星期字反推「这一周从左到右的顺序」
+    //
+    // 最左边那一列必须是周一或周日。少了最左一列的图标（n05 的「一」没认出来）
+    // 如果允许任意旋转，整体右移一格也能自洽，就会把周二的课算成周一——
+    // n05/n10 的「整周 +1」就是这么来的。
     List<int>? order;
     for (final candidate in const [_sundayFirst, _mondayFirst]) {
-      for (var s = 0; s < 7; s++) {
-        var ok = true;
-        for (final e in byK.entries) {
-          final wd = e.value;
-          if (wd == null) continue;
-          if (candidate[((e.key - s) % 7 + 7) % 7] != wd) ok = false;
-        }
-        if (ok) {
-          order = candidate;
-          break;
-        }
+      var ok = true;
+      for (final e in byK.entries) {
+        final wd = e.value;
+        if (wd == null) continue;
+        if (candidate[e.key % 7] != wd) ok = false;
       }
-      if (order != null) break;
+      if (ok) {
+        order = candidate;
+        break;
+      }
     }
     order ??= _mondayFirst;
 
@@ -454,7 +504,9 @@ class GridGeometry {
     final header = <int, double>{};
     for (var k = 0; k <= 6; k++) {
       final center = x0 + k * pitch;
-      if (center > imageWidth - pitch * 0.25) break;
+      // 末列的列心贴到右边界也要收：n05 的最右「日」在 1190、图宽 1206，
+      // 用 1/4 列距当余量会把整列丢掉。
+      if (center - pitch * 0.5 > imageWidth) break;
       final wd = order[k % 7];
       header.putIfAbsent(wd, () => center);
     }

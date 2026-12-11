@@ -54,7 +54,15 @@ class TimetableImporter {
   final CellSegmenter _segmenter = const CellSegmenter();
   final CourseTextParser _parser = const CourseTextParser();
 
-  Future<TimetableScan> scan(Uint8List imageBytes) async {
+  /// 识别一条图要跑十几秒到几十秒（引擎初始化就要加载 31 MB 模型），
+  /// 中间没有任何反馈时用户会以为卡死，所以每一步都往外报一句人话。
+  ///
+  /// `done / total` 只在逐块识别阶段有意义，其余阶段传 0。
+  Future<TimetableScan> scan(
+    Uint8List imageBytes, {
+    void Function(String stage, int done, int total)? onProgress,
+  }) async {
+    onProgress?.call('正在准备识别引擎', 0, 0);
     final image = await decodeImage(imageBytes);
     final dir = await Directory.systemTemp.createTemp('tt_ocr');
     try {
@@ -68,6 +76,7 @@ class TimetableImporter {
       final fullPath = '${dir.path}/full.png';
       await File(fullPath).writeAsBytes(await encodePng(image));
       final words = await _engine.recognize(fullPath);
+      onProgress?.call('正在找课表格子', 0, 0);
       final reasons = <String>[];
 
       final grid = GridGeometry.detect(
@@ -122,6 +131,7 @@ class TimetableImporter {
       debug.add('cells=${cells.length} periods=${times.length}');
       for (var i = 0; i < cells.length; i++) {
         final cell = cells[i];
+        onProgress?.call('正在读第 ${i + 1}/${cells.length} 块', i + 1, cells.length);
         final png = await cropToPng(image, cell.left, cell.top, cell.right, cell.bottom);
         if (png == null) continue;
         final path = '${dir.path}/c$i.png';
@@ -131,18 +141,45 @@ class TimetableImporter {
 
         final span = spanFor(cell.weekday, cell.rowFrom, cell.rowTo, times);
         if (span == null) continue;
-        final course = _parser.parse(
+        var course = _parser.parse(
           weekday: cell.weekday,
           startMin: span.startMin,
           endMin: span.endMin,
           lines: lines,
         );
+        // 识别偶尔会把块里的课名整行漏掉（同一张图跑两次结果可能不同），
+        // 这时整门课会凭空消失——漏课比错字严重得多，所以换一个放大倍数再认一次。
+        if (course == null || course.title.trim().isEmpty) {
+          final retry = await cropToPng(
+            image,
+            cell.left,
+            cell.top,
+            cell.right,
+            cell.bottom,
+            scale: 4,
+          );
+          if (retry != null) {
+            final retryPath = '${dir.path}/c${i}_retry.png';
+            await File(retryPath).writeAsBytes(retry);
+            final retryCourse = _parser.parse(
+              weekday: cell.weekday,
+              startMin: span.startMin,
+              endMin: span.endMin,
+              lines: OcrEngine.sortLines(await _engine.recognize(retryPath)),
+            );
+            if (retryCourse != null && retryCourse.title.trim().isNotEmpty) {
+              course = retryCourse;
+              debug.add('wd=${cell.weekday} rows=${cell.rowFrom}-${cell.rowTo} 重认一次救回课名');
+            }
+          }
+        }
         if (course == null) continue;
         courses.add(course);
         debug.add('wd=${cell.weekday} rows=${cell.rowFrom}-${cell.rowTo} '
             'raw=${lines.join("/")} → «${course.title}» @${course.location}');
       }
 
+      onProgress?.call('正在整理课程', 0, 0);
       final merged = CourseTextParser.merge(courses);
       final unified = const CourseMerger().unify(merged, debug: debug);
       debug.add('courses=${merged.length} → ${unified.length}');
@@ -152,6 +189,9 @@ class TimetableImporter {
       for (final c in unified) {
         final title = CourseTextParser.sanitizeTitle(c.title);
         if (title.isEmpty) continue;
+        // 页脚、页码、周次这些零碎常被切成只有一两个字的「课」：
+        // 真课名至少两个字，没有地点又没有名字长度的就别显示给用户。
+        if (title.runes.length <= 1 && c.location.isEmpty) continue;
         cleaned.add(ParsedCourse(
           weekday: c.weekday,
           startMin: c.startMin,
@@ -171,7 +211,7 @@ class TimetableImporter {
         words: words
             .map((w) => '${w.text}@${w.left.toInt()},${w.top.toInt()}'
                 '-${w.right.toInt()},${w.bottom.toInt()}')
-            .take(120)
+            .take(400)
             .toList(),
       );
     } finally {

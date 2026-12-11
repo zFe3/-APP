@@ -32,7 +32,7 @@ void main() {
     final got = CourseLexicon.fuzzy(raw);
     final status = got == null
         ? '不动'
-        : (truth != null && got.startsWith(truth) ? '修好' : '改了');
+        : (got.startsWith(truth) ? '修好' : '改了');
     if (got == null) {
       kept++;
     } else if (got.startsWith(truth)) {

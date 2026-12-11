@@ -83,6 +83,17 @@ class CourseTextParser {
   );
   static const _junk = {'|', '丨', 'v', 'V', '…', '...', '·', '•', '-'};
 
+  /// 课名开头的日期：`12/3尚寺数学A1`、`1212大字体育1`。
+  ///
+  /// n06 那张课表的日期行画在课程块上方，无表头时行上沿又被按等分推算，
+  /// 上沿就把日期一起吃进块里，课名于是以日期开头。这里只认两种写法：
+  /// 「1-2 位数字 + 分隔符 + 1-2 位数字」，以及「4 位数字但前两位是月份、
+  /// 后两位是日期」——`3D建模`、`21世纪…` 这类真课名开头的数字不会被吃掉。
+  static final _datePrefix = RegExp(
+    r'^\d{1,2}\s*[/／.\-月]\s*\d{1,2}\s*[日号]?\s*'
+    r'|^(?:0?[1-9]|1[0-2])(?:0?[1-9]|[12]\d|3[01])(?=[\u4e00-\u9fa5])',
+  );
+
   ParsedCourse? parse({
     required int weekday,
     required int startMin,
@@ -239,7 +250,7 @@ class CourseTextParser {
   static String sanitizeTitle(String raw) {
     var t = raw.trim();
     for (var i = 0; i < 3; i++) {
-      final next = t.replaceFirst(_dayPeriodPrefix, '').trim();
+      final next = t.replaceFirst(_dayPeriodPrefix, '').replaceFirst(_datePrefix, '').trim();
       if (next == t) break;
       t = next;
     }
@@ -261,6 +272,8 @@ class CourseTextParser {
     // 格子把左边的「周三 / 第2节」也一起框进来时，课名会变成「周三2习近平新时代…」。
     // 星期几本来由所在列决定，节次由行决定，所以这里直接丢掉这个前缀。
     t = t.replaceFirst(_dayPeriodPrefix, '');
+    // 块的上沿把表头日期行吃进来时，课名会以「12/3」开头（n06）。
+    t = t.replaceFirst(_datePrefix, '');
     // 「C-5-355计算与人工智能基础A」——块的上半截是上一块的房号，串进来了。
     // 但整条就是个房号时不能剥，那说明这半块只有地点（交给 merge 去并）。
     final stripped = t.replaceFirst(_roomPrefix, '');

@@ -46,3 +46,24 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# 构建时由 Flutter 生成的插件注册表（跑过集成测试后还会带上 integration_test 插件，
+# 提交上去会让别人编 release 时报「程序包 dev.flutter.plugins.integration_test 不存在」）
+/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+/ios/Runner/GeneratedPluginRegistrant.m
+/ios/Runner/GeneratedPluginRegistrant.h
+
+# 构建产物与本地环境（R3 W1 补：这几个漏了会把 GB 级产物写进仓库）
+build/
+.dart_tool/
+android/.gradle/
+.local/
+**/*.apk
+**/*.aab
+**/*.jks
+**/*.keystore
+/android/key.properties
+# 集成测试/探针在仓库里留下的握手文件
+.probe
+ready.txt
+batch.txt

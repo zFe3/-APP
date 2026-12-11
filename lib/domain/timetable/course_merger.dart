@@ -77,7 +77,35 @@ class _Cluster {
         return true;
       }
     }
+    // 一个块被自己的白字行劈成上下两半：上半截只剩课名（没有地点），
+    // 下半截只剩地点和几个残字（「月\ @1号A407」）。残字不该单独成为一门课。
+    for (final m in members) {
+      if (m.weekday != c.weekday || !_adjacent(m, c)) continue;
+      if (_isJunkTail(c, m) || _isJunkTail(m, c)) return true;
+      // 「C-5-355」这种纯房号残片，并回隔壁那门课当地点，别让它变成一门课。
+      if (_isRoomOnly(c) || _isRoomOnly(m)) return true;
+    }
     return false;
+  }
+
+  /// 整条文本就是个房号（没有汉字），多半是块被切成两半后掉下来的那截。
+  static bool _isRoomOnly(ParsedCourse c) {
+    if (c.location.isNotEmpty) return false;
+    final t = c.title.trim();
+    if (t.isEmpty) return false;
+    return RegExp(r'^[A-Za-z]?\s*[-－]?\s*\d{1,2}\s*[-－]\s*\d{1,3}[^\u4e00-\u9fff]{0,6}$')
+        .hasMatch(t);
+  }
+
+  /// [tail] 是不是 [head] 被劈下来的地点残片。
+  ///
+  /// 条件收紧到「残片很短、不是词库课名、带地点，而另一半没地点」，
+  /// 这样两门真实的课（哪怕其中一门名字很短）不会被并掉。
+  static bool _isJunkTail(ParsedCourse tail, ParsedCourse head) {
+    final t = _norm(tail.title);
+    if (t.length > 3) return false;
+    if (_knownCourse(t)) return false;
+    return tail.location.isNotEmpty && head.location.isEmpty;
   }
 
   void add(ParsedCourse c) => members.add(c);

@@ -8,6 +8,30 @@ import '../../domain/timetable/course_parser.dart';
 import '../../domain/timetable/period_times.dart';
 import '../../domain/timetable/timetable_importer.dart';
 
+/// 把导入时的异常翻成用户看得懂的一句话 + 下一步动作。
+///
+/// 界面上不出现异常类名、路径或英文堆栈——那些只进日志。识别失败的原因
+/// 无外乎几类：图打不开、空间不够、引擎没起来、图太大，分别给不同的建议。
+String friendlyScanError(Object error) {
+  final text = error.toString().toLowerCase();
+  if (text.contains('no space') || text.contains('enospc') || text.contains('errno = 28')) {
+    return '手机存储空间不够了，清出一点空间再试。';
+  }
+  if (text.contains('enoent') || text.contains('no such file') || text.contains('errno = 2')) {
+    return '这张图好像已经不在相册里了，重新选一张。';
+  }
+  if (text.contains('out of memory') || text.contains('oom') || text.contains('allocation')) {
+    return '这张图太大了，手机内存不够。先把截图裁到只剩课表再试。';
+  }
+  if (text.contains('decode') || text.contains('codec') || text.contains('image')) {
+    return '这张图打不开。换一张截图，或者先把图片重新导出成 JPG 再试。';
+  }
+  if (text.contains('model') || text.contains('onnx') || text.contains('engine')) {
+    return '识别引擎没启动起来。退出应用重开一次再试，还不行就重启手机。';
+  }
+  return '这张图没能识别出来。换一张更清楚的截图，或者退出应用重进后再试。';
+}
+
 /// 我的课表：一周一张格子，每门课是一个块。
 ///
 /// 识别一定不会全对（截图来自各家教务 App，字号和配色都不一样），所以流程是
@@ -22,6 +46,11 @@ class TimetablePage extends ConsumerStatefulWidget {
 class _TimetablePageState extends ConsumerState<TimetablePage> {
   bool _busy = false;
   String? _error;
+
+  /// 识别到哪一步了（给人看的中文），以及逐块识别的进度。
+  String? _stage;
+  int _stageDone = 0;
+  int _stageTotal = 0;
 
   /// 当前作息：导入过就按图上的，没导入过按本机默认。
   List<PeriodTime> get _periods =>
@@ -60,17 +89,39 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
             : const Icon(Icons.add_photo_alternate_outlined),
         label: Text(_busy ? '识别中…' : '导入课表截图'),
       ),
-      bottomNavigationBar: _error == null
-          ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
+      bottomNavigationBar: _bottomBar(context),
+    );
+  }
+
+  /// 底下这条：识别时显示阶段与进度，出错时显示一句人话（不带异常类名）。
+  Widget? _bottomBar(BuildContext context) {
+    if (_busy) {
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(_stage ?? '识别中…'),
+              const SizedBox(height: 8),
+              LinearProgressIndicator(
+                value: _stageTotal > 0 ? _stageDone / _stageTotal : null,
               ),
-            ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (_error == null) return null;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Text(
+          _error!,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+      ),
     );
   }
 
@@ -220,22 +271,40 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     setState(() {
       _busy = true;
       _error = null;
+      _stage = '正在打开相册';
+      _stageDone = 0;
+      _stageTotal = 0;
     });
     TimetableImporter? importer;
     try {
       final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
       if (picked == null) return;
+      if (mounted) setState(() => _stage = '正在读取图片');
       final bytes = await picked.readAsBytes();
 
       importer = TimetableImporter();
-      final scan = await importer.scan(bytes);
+      final scan = await importer.scan(
+        bytes,
+        onProgress: (stage, done, total) {
+          if (!mounted) return;
+          setState(() {
+            _stage = stage;
+            _stageDone = done;
+            _stageTotal = total;
+          });
+        },
+      );
       if (!mounted) return;
       if (!scan.gridFound) {
-        setState(() => _error = '没找到课表格子：这张图可能不是课程表，或者截得太窄。');
+        // 别把责任推给用户：n03 那种白底表格线框是**标准课表**，只是暂不支持。
+        setState(() => _error = '没认出课表格子。要么这张图不是课表，要么是白底表格线框这类暂不支持的排版'
+            '（目前支持彩色块、能看清星期表头的那几类）。可以换一张彩色块的截图，'
+            '也可以点下面的「手动加一门课」一条条补。');
         return;
       }
       if (scan.courses.isEmpty) {
-        setState(() => _error = '认出了格子，但没读出课程名。可以换一张更清晰的截图。');
+        setState(() => _error = '认出了课表格子，但没读出课程名（白底表格线框这类排版暂不支持）。'
+            '可以换一张彩色块的截图，或者点下面的「手动加一门课」一条条补。');
         return;
       }
 
@@ -258,11 +327,21 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('已保存 ${edited.length} 门课')),
       );
-    } catch (e) {
-      if (mounted) setState(() => _error = '识别失败：$e');
+    } catch (e, stack) {
+      // 原始异常只留给日志：界面上出现 `Exception: ...` 或英文堆栈，
+      // 用户既看不懂也不知道下一步该做什么。
+      debugPrint('导入课表失败：$e\n$stack');
+      if (mounted) setState(() => _error = friendlyScanError(e));
     } finally {
       await importer?.dispose();
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _stage = null;
+          _stageDone = 0;
+          _stageTotal = 0;
+        });
+      }
     }
   }
 

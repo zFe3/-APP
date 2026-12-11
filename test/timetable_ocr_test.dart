@@ -41,9 +41,15 @@ void main() {
     });
 
     test('节次编号跳号时按 y 顺序重新编号，不照抄印的数字', () {
-      // 有的课表把第 11 节印成 15（下午/晚上单独编号），照抄会让后面全错位
+      // 有的课表把第 11 节印成 15（下午/晚上单独编号），照抄会让后面全错位。
+      // 这里按「五行等距」摆位置，只有印出来的数字是乱的。
+      const labels = [1, 2, 3, 15, 11];
       final grid = GridGeometry.detect(
-        [...headerWords(), ...rowWords([1, 2, 3, 15, 11])],
+        [
+          ...headerWords(),
+          for (var i = 0; i < labels.length; i++)
+            OcrWord('${labels[i]}', 20, 160.0 + i * 200, 45, 190.0 + i * 200),
+        ],
         imageWidth: 1200,
         imageHeight: 1400,
       );
@@ -52,6 +58,32 @@ void main() {
         grid.rows.map((r) => r.center).toList(),
         orderedEquals([...grid.rows.map((r) => r.center)]..sort()),
       );
+    });
+
+    test('节次数字漏认时按行距把中间的行补齐', () {
+      // t8 那种：6/7/8/9 四个数字全没认出来，5 之后直接接着 10。
+      // 只按认出来的数字建行会得到 7 行，整张表从第 6 行开始整体串位一格。
+      const ys = <int, double>{
+        1: 500,
+        2: 660,
+        3: 820,
+        4: 980,
+        5: 1140,
+        10: 1940,
+        11: 2100,
+      };
+      final words = [
+        ...headerWords(y: 300),
+        for (final e in ys.entries) OcrWord('${e.key}', 20, e.value, 45, e.value + 30),
+      ];
+      final grid = GridGeometry.detect(words, imageWidth: 1200, imageHeight: 2400);
+      expect(grid, isNotNull);
+      expect(grid!.rows.length, 11);
+      expect(grid.rows.map((r) => r.index), List.generate(11, (i) => i + 1));
+      // 补出来的空行要和认出来的行等高，不能挤在一起
+      for (var i = 1; i < grid.rows.length; i++) {
+        expect(grid.rows[i].center - grid.rows[i - 1].center, closeTo(160, 8));
+      }
     });
 
     test('没有星期表头时靠课程块推列，并标记为 inferred', () {
