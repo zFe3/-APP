@@ -50,6 +50,10 @@ class TimetableScan {
 class TimetableImporter {
   TimetableImporter({OcrEngine? engine}) : _engine = engine ?? PaddleOcrEngine();
 
+  /// 进程内共享的实例：模型加载一次（真机实测约 0.85 秒），连续导入复用同一个
+  /// 引擎，不再每张图重新 init。退出时释放方案见 R4 交付（本轮不做退界释放）。
+  static final TimetableImporter shared = TimetableImporter();
+
   final OcrEngine _engine;
   final CellSegmenter _segmenter = const CellSegmenter();
   final CourseTextParser _parser = const CourseTextParser();

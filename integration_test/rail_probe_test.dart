@@ -1,10 +1,7 @@
 import 'dart:io';
 
-import 'dart:ui' as ui;
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:student_overview/domain/timetable/cell_segmenter.dart';
 import 'package:student_overview/domain/timetable/ocr_geometry.dart';
 import 'package:student_overview/domain/timetable/timetable_importer.dart';
 
