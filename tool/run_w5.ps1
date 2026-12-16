@@ -23,6 +23,11 @@ param(
 
 $repo = 'E:\dev\student_overview'
 
+# 命令行用 -Batches 'a,b;c,d' 传多批时（会被当成一个字符串）拆开。
+if ($Batches.Count -eq 1 -and $Batches[0] -match ';') {
+  $Batches = $Batches[0].Split(';')
+}
+
 $i = 0
 foreach ($b in $Batches) {
   $i++
