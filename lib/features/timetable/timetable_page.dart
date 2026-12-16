@@ -312,7 +312,9 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
         MaterialPageRoute(
           builder: (_) => ReviewPage(
             initial: scan.courses,
-            periods: scan.periods.isEmpty ? _periods : scan.periods,
+            // 这张图没写作息时，课程时间是按本机默认作息（08:00）算出来的，
+            // 校对页必须用同一套把分钟反推成节次；用旧图存的作息会把节次算错。
+            periods: scan.periods.isEmpty ? kDefaultPeriodTimes : scan.periods,
             guessedWeekday: scan.inferredColumns,
           ),
         ),
