@@ -9,24 +9,25 @@ param(
   [string]$Flutter = 'E:\dev\flutter\bin\flutter.bat',
   [string]$Adb = 'E:\dev\android-sdk\platform-tools\adb.exe',
   [string]$Device = 'HBDYD21705202585',
-  [string]$Out = 'E:\dev\_samples'
+  [string]$Out = 'E:\dev\_samples',
+  [string]$Prefix = 'probe_w5',
+  [string[]]$Batches = @(
+    't1,t2,t3',
+    't4,t5,t6',
+    't7,t8,n01',
+    'n02,n03,n04',
+    'n05,n06,n07',
+    'n08,n09,n10'
+  )
 )
 
 $repo = 'E:\dev\student_overview'
-$batches = @(
-  't1,t2,t3',
-  't4,t5,t6',
-  't7,t8,n01',
-  'n02,n03,n04',
-  'n05,n06,n07',
-  'n08,n09,n10'
-)
 
 $i = 0
-foreach ($b in $batches) {
+foreach ($b in $Batches) {
   $i++
-  $log = Join-Path $Out ("probe_w5_" + $i + ".txt")
-  $err = Join-Path $Out ("probe_w5_" + $i + ".err.txt")
+  $log = Join-Path $Out ($Prefix + "_" + $i + ".txt")
+  $err = Join-Path $Out ($Prefix + "_" + $i + ".err.txt")
   Write-Output "=== batch $i : $b ==="
   $proc = Start-Process -FilePath $Flutter `
     -ArgumentList @('test', 'integration_test/rail_probe_test.dart', '-d', $Device, '--reporter', 'expanded') `

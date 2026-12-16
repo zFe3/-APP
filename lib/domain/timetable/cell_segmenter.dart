@@ -58,6 +58,11 @@ class CellSegmenter {
     // 粉彩，直接按「够不够白」判会全部当成空格子；换成「和卡片底色差多少」
     // 才既认得淡色块，又不会把卡片本身当课。
     final bg = _backgroundOf(rgba, width, height);
+    // 4-bit 量化中心最多偏 8 个色阶：n10 那种极淡的粉彩块（与白底只差
+    // 10–20）会与底色落进同一个桶，单看 `_dist(mode, bg)` 判成空格子。
+    // 再用「真实底色均值 × 像素占比」兜一层：格子里大半像素都偏离底色
+    // 才算有块（空格的占比 0，n07 的浮层角只有 0.75 左右）。
+    final bgMean = _backgroundMeanOf(rgba, width, height);
     for (final col in grid.columns) {
       // 「今天」那一列常被整列刷一层淡色：它在整列高度上是一条均匀的竖条，
       // 课程块不会占满整列，所以拿列的左右边缘采样就能认出它。
@@ -68,7 +73,10 @@ class CellSegmenter {
         if (box == null) continue;
         final mode = _modeOf(rgba, width, height, box);
         if (mode == null) continue;
-        if (_dist(mode, bg) <= 12) continue;
+        if (_dist(mode, bg) <= 12 &&
+            !_isTintedBlock(rgba, width, height, box, bgMean)) {
+          continue;
+        }
         if (strip != null && _close(mode, strip)) continue;
         if (mode.coverage < minCoverage) continue;
         present[row.index] = mode;
@@ -182,6 +190,85 @@ class CellSegmenter {
       if (lum > bestLum) best = m;
     });
     return best ?? decode(0xF0F0F0, 1);
+  }
+
+  /// 卡片底色的真实平均色：取整张图里最常见的 6-bit 细桶，再对该桶像素求均值。
+  ///
+  /// 用来给「淡色块」判据当参照：4-bit 桶的中心值有 ±8 的误差，淡块与底色
+  /// 只差 10 左右时会失真。
+  _Mean _backgroundMeanOf(Uint8List rgba, int width, int height) {
+    final counts = <int, int>{};
+    for (var y = 0; y < height; y += 4) {
+      for (var x = 0; x < width; x += 4) {
+        final i = (y * width + x) * 4;
+        if (i + 2 >= rgba.length) continue;
+        final key = ((rgba[i] >> 2) << 12) |
+            ((rgba[i + 1] >> 2) << 6) |
+            (rgba[i + 2] >> 2);
+        counts[key] = (counts[key] ?? 0) + 1;
+      }
+    }
+    if (counts.isEmpty) return const _Mean(255, 255, 255);
+    var bestKey = 0;
+    var bestCount = 0;
+    counts.forEach((k, v) {
+      if (v > bestCount) {
+        bestCount = v;
+        bestKey = k;
+      }
+    });
+    var sr = 0;
+    var sg = 0;
+    var sb = 0;
+    var n = 0;
+    for (var y = 0; y < height; y += 2) {
+      for (var x = 0; x < width; x += 2) {
+        final i = (y * width + x) * 4;
+        if (i + 2 >= rgba.length) continue;
+        final key = ((rgba[i] >> 2) << 12) |
+            ((rgba[i + 1] >> 2) << 6) |
+            (rgba[i + 2] >> 2);
+        if (key != bestKey) continue;
+        sr += rgba[i];
+        sg += rgba[i + 1];
+        sb += rgba[i + 2];
+        n++;
+      }
+    }
+    if (n == 0) return const _Mean(255, 255, 255);
+    return _Mean(sr / n, sg / n, sb / n);
+  }
+
+  /// 淡色块的兜底判据：格子内部采样像素里，有明显偏离卡片底色的比例 ≥ 85%。
+  ///
+  /// 空格的占比几乎是 0，n07 那个「展开」浮层弹出的半圆角只有 0.74
+  /// 左右，n10 的淡色块是 0.95–1.0，所以门槛放在 0.85。
+  bool _isTintedBlock(
+    Uint8List rgba,
+    int width,
+    int height,
+    _Rect r,
+    _Mean bgMean,
+  ) {
+    var total = 0;
+    var hit = 0;
+    for (var y = r.top.round(); y <= r.bottom.round(); y += step) {
+      for (var x = r.left.round(); x <= r.right.round(); x += step) {
+        final i = (y * width + x) * 4;
+        if (i + 2 >= rgba.length) continue;
+        total++;
+        final d = math.max(
+          (rgba[i] - bgMean.r).abs(),
+          math.max(
+            (rgba[i + 1] - bgMean.g).abs(),
+            (rgba[i + 2] - bgMean.b).abs(),
+          ),
+        );
+        if (d > 6) hit++;
+      }
+    }
+    if (total == 0) return false;
+    return hit / total >= 0.85;
   }
 
   /// 这一列是不是整列刷了一层底色（「今天」那一列）。是的话返回那层颜色。
@@ -497,4 +584,11 @@ class _Rect {
   final double top;
   final double right;
   final double bottom;
+}
+
+class _Mean {
+  const _Mean(this.r, this.g, this.b);
+  final double r;
+  final double g;
+  final double b;
 }
