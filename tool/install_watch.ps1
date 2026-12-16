@@ -16,11 +16,18 @@ $tapped = 0
 
 while ((Get-Date) -lt $deadline) {
   $focus = (& $Adb shell "dumpsys window | grep -E 'mCurrentFocus'" 2>&1) -join ' '
-  if ($focus -match 'packageinstaller|appmarket|synergy') {
+  # 只在安装器 / 安装成功页上动手：应用市场的详情页也有「安装」按钮，绝不能当弹窗点。
+  if ($focus -match 'PackageInstallerActivity|InstallSuccessActivity') {
     & $Adb shell "uiautomator dump /sdcard/w.xml" 2>&1 | Out-Null
     $xml = (& $Adb shell "cat /sdcard/w.xml" 2>&1) -join ''
+    # 只处理我们自己这个包的安装页，避免误触别的安装界面。
+    if ($xml -notmatch 'student_overview') {
+      Start-Sleep -Seconds 2
+      continue
+    }
     $hit = $null
-    foreach ($label in '继续安装', '安装', '完成', '知道了') {
+    # 绝不点「安装」：安装成功页底下是应用市场的推荐位，误点会把别人的 App 装上。
+    foreach ($label in '继续安装', '完成', '知道了') {
       $m = [regex]::Match($xml, 'text="' + $label + '"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"')
       if ($m.Success) { $hit = $m; break }
     }
