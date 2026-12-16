@@ -131,9 +131,17 @@ class CellSegmenter {
     return cells;
   }
 
-  /// 两格主色算不算同一门课：每通道容差 12。
-  bool _close(_Mode a, _Mode b) =>
-      (a.r - b.r).abs() <= 12 && (a.g - b.g).abs() <= 12 && (a.b - b.b).abs() <= 12;
+  /// 两格主色算不算同一门课：每通道容差 12；饱和块（色块很艳）放宽到 20，
+  /// 因为同一块上下行量化出的主色常差 1 个色阶（t1 周四 5–8 就这样被拆成
+  /// 5-5 / 6-6 / 7-8 三段）。
+  bool _close(_Mode a, _Mode b) {
+    final chroma = math.max(
+      math.max(a.r, math.max(a.g, a.b)) - math.min(a.r, math.min(a.g, a.b)),
+      math.max(b.r, math.max(b.g, b.b)) - math.min(b.r, math.min(b.g, b.b)),
+    );
+    final tol = chroma >= 40 ? 20 : 12;
+    return (a.r - b.r).abs() <= tol && (a.g - b.g).abs() <= tol && (a.b - b.b).abs() <= tol;
+  }
 
   /// 两个颜色差多少（取三个通道里最大的差）。
   int _dist(_Mode a, _Mode b) {
