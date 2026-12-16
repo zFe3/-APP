@@ -6,6 +6,7 @@ import '../../app/providers.dart';
 import '../../data/db/app_database.dart';
 import '../../domain/timetable/course_parser.dart';
 import '../../domain/timetable/period_times.dart';
+import '../../domain/timetable/review_hints.dart';
 import '../../domain/timetable/timetable_importer.dart';
 
 /// 把导入时的异常翻成用户看得懂的一句话 + 下一步动作。
@@ -275,15 +276,14 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       _stageDone = 0;
       _stageTotal = 0;
     });
-    TimetableImporter? importer;
     try {
       final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
       if (picked == null) return;
       if (mounted) setState(() => _stage = '正在读取图片');
       final bytes = await picked.readAsBytes();
 
-      importer = TimetableImporter();
-      final scan = await importer.scan(
+      // 进程内共享引擎：模型 load 一次（真机实测约 0.85 秒），连续导入复用它。
+      final scan = await TimetableImporter.shared.scan(
         bytes,
         onProgress: (stage, done, total) {
           if (!mounted) return;
@@ -310,9 +310,11 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
 
       final edited = await Navigator.of(context).push<List<ParsedCourse>>(
         MaterialPageRoute(
-          builder: (_) => _ReviewPage(
+          builder: (_) => ReviewPage(
             initial: scan.courses,
-            periods: scan.periods.isEmpty ? _periods : scan.periods,
+            // 这张图没写作息时，课程时间是按本机默认作息（08:00）算出来的，
+            // 校对页必须用同一套把分钟反推成节次；用旧图存的作息会把节次算错。
+            periods: scan.periods.isEmpty ? kDefaultPeriodTimes : scan.periods,
             guessedWeekday: scan.inferredColumns,
           ),
         ),
@@ -333,7 +335,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       debugPrint('导入课表失败：$e\n$stack');
       if (mounted) setState(() => _error = friendlyScanError(e));
     } finally {
-      await importer?.dispose();
+      // 共享引擎不在单次导入结束时释放：下次导入还要用，重新加载模型约 0.85 秒。
       if (mounted) {
         setState(() {
           _busy = false;
@@ -795,8 +797,9 @@ class _SlotEditorState extends State<_SlotEditor> {
 }
 
 /// 识别结果确认页：逐条可改，改完一次性替换整张课表。
-class _ReviewPage extends StatefulWidget {
-  const _ReviewPage({
+class ReviewPage extends StatefulWidget {
+  const ReviewPage({
+    super.key,
     required this.initial,
     required this.periods,
     this.guessedWeekday = false,
@@ -809,7 +812,7 @@ class _ReviewPage extends StatefulWidget {
   final bool guessedWeekday;
 
   @override
-  State<_ReviewPage> createState() => _ReviewPageState();
+  State<ReviewPage> createState() => _ReviewPageState();
 }
 
 class _Row {
@@ -893,7 +896,7 @@ int _periodOfEnd(int minutes, List<PeriodTime> list) {
 
 int _max(int a, int b) => a > b ? a : b;
 
-class _ReviewPageState extends State<_ReviewPage> {
+class _ReviewPageState extends State<ReviewPage> {
   late final List<_Row> _rows =
       widget.initial.map((c) => _Row(c, widget.periods)).toList();
 
@@ -953,6 +956,11 @@ class _ReviewPageState extends State<_ReviewPage> {
             );
           }
           final r = _rows[i - offset];
+          final hints = reviewHints(
+            title: r.title.text,
+            from: r.from,
+            to: r.to,
+          );
           return Card(
             margin: const EdgeInsets.only(bottom: 10),
             child: Padding(
@@ -1012,6 +1020,7 @@ class _ReviewPageState extends State<_ReviewPage> {
                       labelText: '课程',
                       isDense: true,
                     ),
+                    onChanged: (_) => setState(() {}),
                   ),
                   TextField(
                     controller: r.location,
@@ -1020,6 +1029,48 @@ class _ReviewPageState extends State<_ReviewPage> {
                       isDense: true,
                     ),
                   ),
+                  if (hints.isNotEmpty)
+                    Container(
+                      margin: const EdgeInsets.only(top: 8, right: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.errorContainer,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final h in hints)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 1),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Icon(
+                                    Icons.warning_amber_rounded,
+                                    size: 16,
+                                    color: theme.colorScheme.onErrorContainer,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      h,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                        color: theme
+                                            .colorScheme.onErrorContainer,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                 ],
               ),
             ),

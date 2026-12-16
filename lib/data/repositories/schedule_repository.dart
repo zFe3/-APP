@@ -29,7 +29,11 @@ class ScheduleRepository {
   /// 用识别结果整表替换。
   ///
   /// [periods] 是这张图左侧写着的作息时间；传了就连同课程一起存，
-  /// 课表格子左边按它显示。传空表示这张图没写时间，保留原来那份。
+  /// 课表格子左边按它显示。
+  ///
+  /// 传空表示这张图没写时间：**把旧作息一起清掉**，回到本机默认作息（08:00）。
+  /// 之前保留旧作息会让「先导带时间的图、再导不带时间的图」时课程按旧作息
+  /// 反推节次，显示错位（08:00 起的 4 节大课被算成 1–3 节）。
   Future<void> replaceAll(
     List<ParsedCourse> courses, {
     List<PeriodTime> periods = const [],
@@ -39,7 +43,7 @@ class ScheduleRepository {
       for (final c in courses) {
         await _insert(c);
       }
-      if (periods.isNotEmpty) await _writePeriods(periods);
+      await _writePeriods(periods);
     });
   }
 

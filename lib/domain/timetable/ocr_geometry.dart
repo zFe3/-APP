@@ -124,14 +124,38 @@ class GridGeometry {
         headerBottom = found.bottom;
       }
     }
-    // 节次：左侧竖排的纯数字
-    final byIndex = <int, double>{};
+    // 节次：左侧竖排的纯数字。课内文字里的数字（如「1@N104」的 4）也会
+    // 落在图片左 20% 内（n09），直接全收进来会把一节课切成好几行、把
+    // 上下两门课并成一块。先按横坐标把候选词聚成竖列，只取成员最多的
+    // 那一列——真正的节次栏是一整列上下对齐的数字。
+    final candidates = <(int, OcrWord)>[];
     for (final w in words) {
       if (w.left > imageWidth * 0.20) continue;
       final n = _periodNo(w.text);
       if (n == null || n < 1 || n > 20) continue;
       if (w.height > imageHeight * 0.05) continue;
-      byIndex.putIfAbsent(n, () => w.centerY);
+      candidates.add((n, w));
+    }
+    final byIndex = <int, double>{};
+    if (candidates.isNotEmpty) {
+      candidates.sort((a, b) => a.$2.centerX.compareTo(b.$2.centerX));
+      final clusterTol = math.max(20.0, imageWidth * 0.02);
+      final clusters = <List<(int, OcrWord)>>[];
+      for (final c in candidates) {
+        if (clusters.isNotEmpty &&
+            (c.$2.centerX - clusters.last.last.$2.centerX).abs() <= clusterTol) {
+          clusters.last.add(c);
+        } else {
+          clusters.add([c]);
+        }
+      }
+      var bestCluster = clusters.first;
+      for (final cluster in clusters) {
+        if (cluster.length > bestCluster.length) bestCluster = cluster;
+      }
+      for (final c in bestCluster) {
+        byIndex.putIfAbsent(c.$1, () => c.$2.centerY);
+      }
     }
     if (byIndex.length < 3) {
       debug?.add('grid=null 节次太少 byIndex=$byIndex');

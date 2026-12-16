@@ -4,6 +4,7 @@ import 'package:student_overview/core/constants/enums.dart';
 import 'package:student_overview/data/db/app_database.dart';
 import 'package:student_overview/data/repositories/schedule_repository.dart';
 import 'package:student_overview/domain/timetable/course_parser.dart';
+import 'package:student_overview/domain/timetable/period_times.dart';
 
 void main() {
   late AppDatabase db;
@@ -62,6 +63,17 @@ void main() {
       await repo.replaceAll([math]);
       await repo.clear();
       expect(await repo.all(), isEmpty);
+    });
+
+    test('导入不带时间的图会清掉旧作息，显示回到默认作息', () async {
+      await repo.savePeriodTimes(const [
+        PeriodTime(1, 8 * 60 + 45, 9 * 60 + 30),
+        PeriodTime(2, 9 * 60 + 40, 10 * 60 + 25),
+      ]);
+      expect((await repo.periodTimes()).length, 2);
+      // 新图左侧没有时间 → 旧作息不能留着污染节次换算
+      await repo.replaceAll([math]);
+      expect(await repo.periodTimes(), isEmpty);
     });
   });
 

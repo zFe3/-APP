@@ -766,4 +766,36 @@ void main() {
       expect(lines, ['高等代数A1', '@综合', '教学1…']);
     });
   });
+
+  group('导入收尾', () {
+    ParsedCourse c(int wd, int start, int end, String title, [String loc = '']) =>
+        ParsedCourse(weekday: wd, startMin: start, endMin: end, title: title, location: loc);
+
+    test('合并阶段把不相干的课名改得面目全非时，保留原格课名（n09）', () {
+      final before = [
+        c(1, 480, 575, '微积分1', 'N104'),
+        c(2, 480, 575, '无机化学C1', 'N405'),
+        c(2, 605, 700, '体育一基础1', 'B01西北侧篮球场'),
+      ];
+      final after = [
+        c(1, 480, 575, '无机化学C1', 'N104'),
+        c(2, 480, 575, '无机化学C1', 'N405'),
+        c(2, 605, 700, '无机化学C1', 'B01西北侧篮球场'),
+      ];
+      final out = finalizeCourses(before, after);
+      expect(out.map((e) => e.title).toList(), ['微积分1', '无机化学C1', '体育一基础1']);
+    });
+
+    test('课名相近的改名仍然采用合并后的代表课名', () {
+      final before = [c(1, 480, 575, '尚寺数学A1')];
+      final after = [c(1, 480, 575, '高等数学A1')];
+      expect(finalizeCourses(before, after).single.title, '高等数学A1');
+    });
+
+    test('浮层按钮「展开」不当作课程（n07）', () {
+      final before = [c(7, 945, 1030, '展开')];
+      final after = const CourseMerger().unify(before);
+      expect(finalizeCourses(before, after), isEmpty);
+    });
+  });
 }

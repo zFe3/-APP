@@ -50,6 +50,10 @@ class TimetableScan {
 class TimetableImporter {
   TimetableImporter({OcrEngine? engine}) : _engine = engine ?? PaddleOcrEngine();
 
+  /// 进程内共享的实例：模型加载一次（真机实测约 0.85 秒），连续导入复用同一个
+  /// 引擎，不再每张图重新 init。退出时释放方案见 R4 交付（本轮不做退界释放）。
+  static final TimetableImporter shared = TimetableImporter();
+
   final OcrEngine _engine;
   final CellSegmenter _segmenter = const CellSegmenter();
   final CourseTextParser _parser = const CourseTextParser();
@@ -183,23 +187,7 @@ class TimetableImporter {
       final merged = CourseTextParser.merge(courses);
       final unified = const CourseMerger().unify(merged, debug: debug);
       debug.add('courses=${merged.length} → ${unified.length}');
-      // 最后再过一遍课名：格子里带进来的「周三2」「第3节」这类前缀，
-      // 不管是在切块、合并还是词库补全哪一步混进来的，这里都清掉。
-      final cleaned = <ParsedCourse>[];
-      for (final c in unified) {
-        final title = CourseTextParser.sanitizeTitle(c.title);
-        if (title.isEmpty) continue;
-        // 页脚、页码、周次这些零碎常被切成只有一两个字的「课」：
-        // 真课名至少两个字，没有地点又没有名字长度的就别显示给用户。
-        if (title.runes.length <= 1 && c.location.isEmpty) continue;
-        cleaned.add(ParsedCourse(
-          weekday: c.weekday,
-          startMin: c.startMin,
-          endMin: c.endMin,
-          title: title,
-          location: c.location,
-        ));
-      }
+      final cleaned = finalizeCourses(merged, unified);
 
       return TimetableScan(
         courses: cleaned,
@@ -380,4 +368,98 @@ class TimetableImporter {
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
     return data!.buffer.asUint8List();
   }
+}
+
+/// 合并之后的最后清理：恢复被合并阶段改得面目全非的课名、去掉浮层按钮
+/// 和只有一两个字的零碎块。抽成纯函数便于单测。
+List<ParsedCourse> finalizeCourses(
+  List<ParsedCourse> merged,
+  List<ParsedCourse> unified,
+) =>
+    _cleanCourses(_restoreFarTitles(merged, unified));
+
+List<ParsedCourse> _cleanCourses(List<ParsedCourse> courses) {
+  // 最后再过一遍课名：格子里带进来的「周三2」「第3节」这类前缀，
+  // 不管是在切块、合并还是词库补全哪一步混进来的，这里都清掉。
+  const floatingLabels = {'展开', '收起'};
+  final cleaned = <ParsedCourse>[];
+  for (final c in courses) {
+    final title = CourseTextParser.sanitizeTitle(c.title);
+    if (title.isEmpty) continue;
+    // 浮在课表上的按钮（n07 右侧的「展开」）也会被切成一块课：标题正好
+    // 是这类界面文案又没有地点时，不当作课程。
+    if (c.location.isEmpty && floatingLabels.contains(title)) continue;
+    // 页脚、页码、周次这些零碎常被切成只有一两个字的「课」：
+    // 真课名至少两个字，没有地点又没有名字长度的就别显示给用户。
+    if (title.runes.length <= 1 && c.location.isEmpty) continue;
+    cleaned.add(ParsedCourse(
+      weekday: c.weekday,
+      startMin: c.startMin,
+      endMin: c.endMin,
+      title: title,
+      location: c.location,
+    ));
+  }
+  return cleaned;
+}
+
+/// 合并阶段会把「像是同一门课」的块统一成同一个代表课名。它的判据有时把
+/// 两门并不相干的课并进同一簇（n09：微积分1 / 体育一基础1 都被改成「无机化学C1」）。
+/// 这里只接受课名确实相近的改名，改得面目全非的沿用合并前的课名。
+List<ParsedCourse> _restoreFarTitles(
+  List<ParsedCourse> before,
+  List<ParsedCourse> after,
+) {
+  if (before.isEmpty || after.isEmpty) return after;
+  final bySlot = <String, ParsedCourse>{};
+  for (final c in before) {
+    bySlot['${c.weekday}|${c.startMin}|${c.endMin}'] = c;
+  }
+  final out = <ParsedCourse>[];
+  for (final c in after) {
+    final orig = bySlot['${c.weekday}|${c.startMin}|${c.endMin}'];
+    if (orig == null ||
+        orig.title == c.title ||
+        _titlesClose(orig.title, c.title)) {
+      out.add(c);
+      continue;
+    }
+    out.add(ParsedCourse(
+      weekday: c.weekday,
+      startMin: c.startMin,
+      endMin: c.endMin,
+      title: orig.title,
+      location: c.location.isNotEmpty ? c.location : orig.location,
+    ));
+  }
+  return out;
+}
+
+bool _titlesClose(String a, String b) {
+  String norm(String s) => s.replaceAll(RegExp(r'[\s…\.。、,，]+'), '');
+  final x = norm(a);
+  final y = norm(b);
+  if (x.isEmpty || y.isEmpty) return true;
+  if (x == y || x.contains(y) || y.contains(x)) return true;
+  if ((x.length - y.length).abs() > 2) return false;
+  return _editDistance(x, y) <= 2;
+}
+
+int _editDistance(String a, String b) {
+  var prev = List<int>.generate(b.length + 1, (i) => i);
+  var cur = List<int>.filled(b.length + 1, 0);
+  for (var i = 1; i <= a.length; i++) {
+    cur[0] = i;
+    for (var j = 1; j <= b.length; j++) {
+      final cost = a[i - 1] == b[j - 1] ? 0 : 1;
+      var v = prev[j - 1] + cost;
+      if (prev[j] + 1 < v) v = prev[j] + 1;
+      if (cur[j - 1] + 1 < v) v = cur[j - 1] + 1;
+      cur[j] = v;
+    }
+    final tmp = prev;
+    prev = cur;
+    cur = tmp;
+  }
+  return prev[b.length];
 }
