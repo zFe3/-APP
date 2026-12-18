@@ -68,13 +68,14 @@ String _rangeText(int a, int b) => a == b ? '$a' : '$a–$b';
 /// 把用户写的周次文本解析成周次集合：`4-15`、`4–15`、`3,5,7-16`、
 /// `3-17 单周`、`2-18 双周`、`4, 7–16 周`（也就是 [formatWeeks] 的输出）。
 ///
+/// 中文输入法打出的全角数字/横线（`４－１５`）会先归一成半角再解析。
 /// 写法不认识、周次超出 1..53、或者解析出来是空集合时返回 null。
 Set<int>? parseWeeksText(String text) {
   final raw = text.trim();
   if (raw.isEmpty) return null;
   final out = <int>{};
   for (final piece in raw.split(RegExp(r'[,，、;；]'))) {
-    var token = piece.replaceAll(RegExp(r'\s+'), '');
+    var token = _normalizeWidth(piece).replaceAll(RegExp(r'[\s\u3000]+'), '');
     if (token.isEmpty) continue;
     var oddOnly = false;
     var evenOnly = false;
@@ -138,7 +139,7 @@ int weekNumberFor(DateTime day, DateTime semesterStart) {
 DateTime? parseDateOnly(String? text) {
   if (text == null) return null;
   final m = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})$')
-      .firstMatch(_normalizeDateText(text));
+      .firstMatch(_normalizeWidth(text));
   if (m == null) return null;
   final y = int.parse(m.group(1)!);
   final mo = int.parse(m.group(2)!);
@@ -149,7 +150,9 @@ DateTime? parseDateOnly(String? text) {
 }
 
 /// 全角数字 `０-９` → 半角；常见横线/减号（`－ — – − ﹣`）→ `-`。
-String _normalizeDateText(String input) {
+///
+/// 中文输入法在日期/周次输入框里常打出全角，日期与周次文本共用这一处归一。
+String _normalizeWidth(String input) {
   final buf = StringBuffer();
   for (final rune in input.trim().runes) {
     if (rune >= 0xFF10 && rune <= 0xFF19) {

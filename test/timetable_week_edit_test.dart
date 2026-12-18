@@ -128,6 +128,28 @@ void main() {
     );
   });
 
+  testWidgets('自选周输入全角（中文输入法）也能保存：４－１９', (tester) async {
+    await seedPdfSlot(weeks: [for (var w = 4; w <= 15; w++) w], currentWeek: 4);
+    await pumpPage(tester);
+
+    await tester.tap(find.text('体育一基础1'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('week-custom-field')),
+      '４－１９',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('已选：4–19 周'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('保存'));
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    final rows = await ScheduleRepository(db).all();
+    expect(rows.single.weeksMask,
+        weeksToMask([for (var w = 4; w <= 19; w++) w]));
+  });
+
   testWidgets('手动加课选「自选周 4-15」：只在第 4–15 周显示，第 3/16 周不显示',
       (tester) async {
     final repo = ScheduleRepository(db);

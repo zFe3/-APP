@@ -53,6 +53,9 @@ void main() {
       expect(parseWeeksText('3-17 单周'), {3, 5, 7, 9, 11, 13, 15, 17});
       expect(parseWeeksText('2-18双周'), {2, 4, 6, 8, 10, 12, 14, 16, 18});
       expect(parseWeeksText('8'), {8});
+      // 中文输入法打出的全角数字/横线也认。
+      expect(parseWeeksText('４－１５'), {for (var w = 4; w <= 15; w++) w});
+      expect(parseWeeksText('３－１７ 单周'), {3, 5, 7, 9, 11, 13, 15, 17});
     });
 
     test('formatWeeks 的输出能原样读回', () {
