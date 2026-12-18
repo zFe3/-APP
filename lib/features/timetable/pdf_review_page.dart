@@ -3,16 +3,21 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/timetable/pdf_timetable_parser.dart';
 import '../../domain/timetable/week_mask.dart';
 
-/// PDF 导入校对页：确认 8 门有排课的课与它们的周次，以及 3 门没排课的课程。
+/// 课表导入校对页：确认有排课的课程与它们的周次，以及没排课的课程。
+///
+/// 教务 PDF 与其他学校的 Excel / CSV / ICS 共用这一页；[title] 区分来源，
+/// PDF 路径保持「确认 PDF 课表」不变。
 class PdfReviewPage extends StatelessWidget {
   const PdfReviewPage({
     super.key,
     required this.table,
     required this.semesterStart,
+    this.title = '确认 PDF 课表',
   });
 
   final PdfTimetable table;
   final String semesterStart;
+  final String title;
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +26,7 @@ class PdfReviewPage extends StatelessWidget {
     final unscheduled = table.courses.where((c) => !c.scheduled).toList();
     return Scaffold(
       appBar: AppBar(
-        title: const Text('确认 PDF 课表'),
+        title: Text(title),
         actions: [
           TextButton(
             key: const ValueKey('pdf-review-save'),

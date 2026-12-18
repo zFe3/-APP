@@ -5,7 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/providers.dart';
 import '../../data/db/app_database.dart';
 import '../../domain/timetable/course_parser.dart';
+import '../../domain/timetable/excel_timetable_parser.dart';
+import '../../domain/timetable/ics_timetable_parser.dart';
 import '../../domain/timetable/pdf_import_plan.dart';
+import '../../domain/timetable/pdf_timetable_parser.dart';
 import '../../domain/timetable/period_times.dart';
 import '../../domain/timetable/review_hints.dart';
 import '../../domain/timetable/timetable_importer.dart';
@@ -57,6 +60,54 @@ String friendlyPdfError(Object error) {
   }
   return '这份 PDF 打不开或不是教务课表。换一份教务导出的 PDF 再试。';
 }
+
+/// 其他学校课表（Excel / CSV / ICS）导入失败时的中文提示。
+///
+/// 解析器抛的 [FormatException] 已经是写给用户看的中文原因（缺哪列、
+/// 哪一行看不懂、文件太大等），这里只补一句前缀；异常类名与英文堆栈只进日志。
+String friendlyOtherImportError(Object error) {
+  final lower = error.toString().toLowerCase();
+  if (error is FormatException) {
+    final message = error.message.trim();
+    if (message.isNotEmpty) {
+      final ended =
+          message.endsWith('。') || message.endsWith('！') || message.endsWith('？');
+      return '这份课表没能导入：${ended ? message : '$message。'}';
+    }
+    return '这份课表里没读出课程。请检查文件内容后再试。';
+  }
+  if (lower.contains('missingplugin') || lower.contains('no implementation')) {
+    return '这台手机还不支持这个导入方式，请更新到最新版本后再试。';
+  }
+  if (lower.contains('pick') || lower.contains('读取文件')) {
+    return '没能打开文件选择器。重新点一次「导入 Excel / ICS」再试。';
+  }
+  return '这个文件打不开或不是课表文件。换一个文件再试。';
+}
+
+/// 取路径里的扩展名（小写、不含点）；没有扩展名返回空串。
+String fileExtensionOf(String path) {
+  final name = path.replaceAll('\\', '/').split('/').last;
+  final dot = name.lastIndexOf('.');
+  if (dot <= 0 || dot == name.length - 1) return '';
+  return name.substring(dot + 1).toLowerCase();
+}
+
+/// 课表页「导入 Excel / ICS」菜单项：两个入口都打开同一个通用选文件器，
+/// 真正按扩展名分派（.xlsx/.csv → Excel/CSV 解析；.ics → ICS 解析）。
+List<PopupMenuEntry<String>> _otherImportMenuItems(BuildContext context) =>
+    const [
+      PopupMenuItem<String>(
+        key: ValueKey('import-excel-item'),
+        value: 'excel',
+        child: Text('导入 Excel / CSV'),
+      ),
+      PopupMenuItem<String>(
+        key: ValueKey('import-ics-item'),
+        value: 'ics',
+        child: Text('导入 ICS'),
+      ),
+    ];
 
 /// 我的课表：一周一张格子，每门课是一个块。
 ///
@@ -110,6 +161,14 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
               icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
               label: const Text('PDF 导入'),
             ),
+          ),
+          PopupMenuButton<String>(
+            key: const ValueKey('import-other-action'),
+            tooltip: '导入 Excel / ICS',
+            enabled: !_busy,
+            onSelected: (_) => _importOther(),
+            icon: const Icon(Icons.upload_file_outlined),
+            itemBuilder: _otherImportMenuItems,
           ),
           IconButton(
             tooltip: '清空课表',
@@ -580,6 +639,30 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
               label: const Text('从教务 PDF 导入'),
             ),
             const SizedBox(height: 10),
+            PopupMenuButton<String>(
+              key: const ValueKey('import-other-empty'),
+              tooltip: '从 Excel / ICS 导入',
+              enabled: !_busy,
+              onSelected: (_) => _importOther(),
+              itemBuilder: _otherImportMenuItems,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: BoxDecoration(
+                  border: Border.all(color: theme.colorScheme.outline),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.upload_file_outlined, size: 18),
+                    SizedBox(width: 8),
+                    Text('从 Excel / ICS 导入'),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
             TextButton.icon(
               onPressed: () => _editAt(1, 1),
               icon: const Icon(Icons.edit_outlined),
@@ -862,6 +945,130 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     } catch (e, stack) {
       debugPrint('PDF 导入失败：$e\n$stack');
       if (mounted) setState(() => _error = friendlyPdfError(e));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _stage = null;
+          _stageDone = 0;
+          _stageTotal = 0;
+        });
+      }
+    }
+  }
+
+  /// 导入其他学校的课表：.xlsx / .csv / .ics。
+  ///
+  /// 选文件统一用 `*/*`（厂商文件管理器对 xlsx/csv/ics 的 MIME 判定不准），
+  /// 回到 Dart 按扩展名分派。开学日：库里已有就直接用，没有才弹窗；
+  /// 解析后走与 PDF 相同的校对页与整表替换落库。
+  Future<void> _importOther() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _stage = '正在打开文件';
+      _stageDone = 0;
+      _stageTotal = 0;
+    });
+    try {
+      final service = ref.read(pdfImportServiceProvider);
+      final path = await service.pickFile();
+      if (path == null || path.isEmpty) return;
+      if (!mounted) return;
+      final ext = fileExtensionOf(path);
+      if (ext == 'xls') {
+        setState(
+          () => _error = '不支持旧版 .xls 文件：请在 Excel 里另存为 .xlsx 后再导入。',
+        );
+        return;
+      }
+      if (ext == 'pdf') {
+        setState(() => _error = '这是 PDF 文件，请点右上角「PDF 导入」。');
+        return;
+      }
+      if (ext != 'xlsx' && ext != 'csv' && ext != 'ics') {
+        setState(
+          () => _error =
+              '只支持 .xlsx / .csv / .ics 文件（旧版 .xls 请先另存为 .xlsx）。',
+        );
+        return;
+      }
+      if (!mounted) return;
+      setState(() => _stage = '正在解析课表');
+
+      // ICS 的发生时刻先解析出来（坏文件在这一步就报错），周次要等开学日定了才算。
+      IcsCalendar? calendar;
+      PdfTimetable? table;
+      if (ext == 'ics') {
+        final text = await service.readImportText(path, label: 'ICS 文件');
+        calendar = parseIcsCalendar(text);
+      } else if (ext == 'csv') {
+        final text = await service.readImportText(path, label: 'CSV 文件');
+        table = parseCsvTimetable(text);
+      } else {
+        final bytes = await service.readImportBytes(path);
+        table = parseXlsxTimetable(bytes);
+      }
+      if (!mounted) return;
+
+      // 开学日：库里已有就直接用，没有就弹窗（与 PDF 流程同一个弹窗）。
+      final repo = ref.read(scheduleRepositoryProvider);
+      var start = (await repo.semesterInfo()).start;
+      if (!mounted) return;
+      if (start == null) {
+        start = await showSemesterStartDialog(context, initial: null);
+        if (start == null || !mounted) return;
+      }
+      final startText = start;
+      if (calendar != null) {
+        table = buildIcsTimetable(calendar, semesterStart: startText);
+      }
+      final parsed = table;
+      if (parsed == null) return;
+
+      final confirmed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => PdfReviewPage(
+            table: parsed,
+            semesterStart: startText,
+            title: '确认导入的课表',
+          ),
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+
+      final plan = planPdfImport(
+        parsed,
+        periods: kDefaultPeriodTimes,
+        semesterStart: startText,
+      );
+      if (plan.slots.isEmpty && plan.unscheduled.isEmpty) {
+        setState(() => _error = '这份文件里没找到课程。检查一下文件内容再试。');
+        return;
+      }
+      setState(() => _stage = '正在保存课表');
+      await repo.replaceAllDetailed(
+        slots: plan.slots,
+        unscheduled: plan.unscheduled,
+        semesterStart: plan.semesterStart,
+        maxWeek: plan.maxWeek,
+      );
+      setState(() {
+        _selectedWeek = null;
+        _showUnscheduled = false;
+      });
+      _reload();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '已导入 ${plan.slots.length} 条排课，${plan.unscheduled.length} 门未排课',
+          ),
+        ),
+      );
+    } catch (e, stack) {
+      debugPrint('Excel/ICS 导入失败：$e\n$stack');
+      if (mounted) setState(() => _error = friendlyOtherImportError(e));
     } finally {
       if (mounted) {
         setState(() {

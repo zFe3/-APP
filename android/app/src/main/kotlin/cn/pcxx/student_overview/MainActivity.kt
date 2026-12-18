@@ -2,8 +2,10 @@ package cn.pcxx.student_overview
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
@@ -21,7 +23,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
-                if (call.method == "pickPdf") {
+                if (call.method == "pickPdf" || call.method == "pickFile") {
                     if (pendingPick != null) {
                         result.error("busy", "正在选文件", null)
                         return@setMethodCallHandler
@@ -30,9 +32,11 @@ class MainActivity : FlutterActivity() {
                     try {
                         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
-                            type = "application/pdf"
+                            // pickPdf 只过滤 PDF；pickFile 放开 */*：厂商文件管理器对
+                            // xlsx/csv/ics 的 MIME 判定不准，统一由 Dart 按扩展名分派。
+                            type = if (call.method == "pickFile") "*/*" else "application/pdf"
                         }
-                        startActivityForResult(intent, REQ_PICK_PDF)
+                        startActivityForResult(intent, REQ_PICK_FILE)
                     } catch (t: Throwable) {
                         pendingPick = null
                         result.error("pick_failed", "没能打开文件选择器", null)
@@ -67,7 +71,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQ_PICK_PDF) return
+        if (requestCode != REQ_PICK_FILE) return
         val pending = pendingPick ?: return
         pendingPick = null
         if (resultCode != Activity.RESULT_OK) {
@@ -80,15 +84,52 @@ class MainActivity : FlutterActivity() {
             return
         }
         try {
-            val out = File(cacheDir, "timetable_import.pdf")
+            // 按原文件名（或 MIME）定缓存扩展名：Dart 靠扩展名分派 xlsx/csv/ics/pdf，
+            // 也靠它识别 .xls 并提示另存。缓存文件统一叫 timetable_import.<ext>。
+            val ext = extensionOf(displayNameOf(uri)) ?: extensionFromMime(contentResolver.getType(uri)) ?: "bin"
+            val out = File(cacheDir, "timetable_import.$ext")
             contentResolver.openInputStream(uri)?.use { input ->
                 out.outputStream().use { output -> input.copyTo(output) }
-            } ?: throw IllegalStateException("读取 PDF 失败")
+            } ?: throw IllegalStateException("读取文件失败")
             pending.success(out.absolutePath)
         } catch (t: Throwable) {
-            pending.error("pick_failed", "读取 PDF 失败", null)
+            pending.error("pick_failed", "读取文件失败", null)
         }
     }
+
+    /** 文件管理器显示的原始文件名；查不到返回 null（不抛异常）。 */
+    private fun displayNameOf(uri: Uri): String? {
+        return try {
+            contentResolver
+                .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+        } catch (t: Throwable) {
+            null
+        }
+    }
+
+    /** 取扩展名并归一成小写字母数字（最多 8 位）；没有或不像扩展名时返回 null。 */
+    private fun extensionOf(name: String?): String? {
+        val n = name?.trim().orEmpty()
+        val dot = n.lastIndexOf('.')
+        if (dot <= 0 || dot == n.length - 1) return null
+        val raw = n.substring(dot + 1).lowercase()
+        val clean = raw.filter { it in 'a'..'z' || it in '0'..'9' }.take(8)
+        return clean.ifEmpty { null }
+    }
+
+    /** 文件名没扩展名时按 MIME 兜底（厂商文件管理器偶尔不给 display name）。 */
+    private fun extensionFromMime(mime: String?): String? =
+        when (mime?.lowercase()) {
+            "application/pdf" -> "pdf"
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" -> "xlsx"
+            "application/vnd.ms-excel" -> "xls"
+            "text/csv", "text/comma-separated-values", "text/plain" -> "csv"
+            "text/calendar", "application/ics" -> "ics"
+            else -> null
+        }
 
     private fun extract(path: String): Map<String, Any> {
         if (!PDFBoxResourceLoader.isReady()) {
@@ -180,6 +221,6 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val CHANNEL = "cn.pcxx.student_overview/pdf"
-        private const val REQ_PICK_PDF = 4192
+        private const val REQ_PICK_FILE = 4192
     }
 }
