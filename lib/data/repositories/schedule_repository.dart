@@ -6,6 +6,7 @@ import '../../core/constants/enums.dart';
 import '../../domain/timetable/course_parser.dart';
 import '../../domain/timetable/period_times.dart';
 import '../../domain/timetable/timetable_entry.dart';
+import '../../domain/timetable/week_mask.dart';
 import '../db/app_database.dart';
 
 /// 课表落库。
@@ -241,10 +242,21 @@ class ScheduleRepository {
 /// 有课表就按课表判断：一门「体育」课，地点里带操场/田径场就是室外，
 /// 带馆/风雨就是室内；地点看不出来时按「多数学校体育课在室外」猜室外，
 /// 但首页仍然可以一键改。
-PeVenue? peVenueFor(List<ScheduleSlot> slots, DateTime day) {
+///
+/// [week] 是今天落在第几周（开学日所在自然周为第 1 周）。传入时按每门课的
+/// `weeksMask` 过滤——体育课只有 4–15 周有，第 3 周就不该说「今天有体育课」。
+/// 传 null（截图导入没有开学日）时不猜周次：只认 `weeksMask == 0` 的课，
+/// 也就是不按周次限制的旧数据。
+PeVenue? peVenueFor(List<ScheduleSlot> slots, DateTime day, {int? week}) {
   final today = day.weekday;
   final pe = slots.where(
-    (s) => s.weekday == today && s.enabled && s.activity == Activity.pe,
+    (s) =>
+        s.weekday == today &&
+        s.enabled &&
+        s.activity == Activity.pe &&
+        (week == null
+            ? s.weeksMask == 0
+            : weeksMaskContains(s.weeksMask, week)),
   );
   if (pe.isEmpty) return null;
   final text = pe.map((s) => s.locationText ?? '').join(' ');

@@ -12,6 +12,7 @@ import '../data/secure_key_store.dart';
 import '../data/weather_service.dart';
 import '../domain/outfit_service.dart';
 import '../domain/timetable/period_times.dart';
+import '../domain/timetable/week_mask.dart';
 import '../domain/weather_digest.dart';
 
 final dbProvider = Provider<AppDatabase>((ref) {
@@ -101,12 +102,20 @@ final schedulePeriodsProvider = FutureProvider<List<PeriodTime>>((ref) async {
 });
 
 /// 今天到底算不算有体育课：手点优先，否则看课表。
+///
+/// 课表判断要带上「今天是第几周」：体育课可能只在 4–15 周上，不能因为
+/// 课表里有这门课就说今天有。没有开学日（截图导入）时周次为 null，
+/// 由 [peVenueFor] 只认不设周次限制的课。
 final todayPeProvider = Provider<PeVenue?>((ref) {
   final selection = ref.watch(peTodayProvider);
   if (selection.overridden) return selection.venue;
   final slots = ref.watch(scheduleSlotsProvider).value;
   if (slots == null || slots.isEmpty) return null;
-  return peVenueFor(slots, DateTime.now());
+  final semester = ref.watch(scheduleSemesterProvider).value;
+  final start = parseDateOnly(semester?.start);
+  final now = DateTime.now();
+  final week = start == null ? null : weekNumberFor(now, start);
+  return peVenueFor(slots, now, week: week);
 });
 
 /// 今日穿搭的候选队列（第一项就是推荐的那套，后面的供「换一套」）。
