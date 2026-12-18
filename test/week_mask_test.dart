@@ -78,4 +78,15 @@ void main() {
       expect(parseWeeksText('4-'), isNull);
     });
   });
+
+  group('日期解析', () {
+    test('全角数字/横线也能读（中文输入法常打出 2026－08－31）', () {
+      expect(parseDateOnly('2026－08－31'), DateTime(2026, 8, 31));
+      expect(parseDateOnly('２０２６-０８-３１'), DateTime(2026, 8, 31));
+      expect(parseDateOnly('2026–08–31'), DateTime(2026, 8, 31));
+      expect(parseDateOnly(' 2026-08-31 '), DateTime(2026, 8, 31));
+      expect(parseDateOnly('2026-13-40'), isNull);
+      expect(parseDateOnly('2026/08/31'), isNull);
+    });
+  });
 }

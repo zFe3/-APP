@@ -162,6 +162,31 @@ void main() {
     expect(find.text('第 16 周 · 本周'), findsOneWidget);
   });
 
+  testWidgets('中文输入法打出的全角日期也能保存（2026－09－07）', (tester) async {
+    String toFullWidth(String s) => String.fromCharCodes(s.runes.map((r) {
+          if (r >= 0x30 && r <= 0x39) return r - 0x30 + 0xFF10;
+          if (r == 0x2D) return 0xFF0D;
+          return r;
+        }));
+
+    final start16 = startForWeek(16);
+    final start15 = startForWeek(15);
+    await seed(start: start16);
+    await pumpPage(tester);
+
+    await openSettings(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey('semester-settings-start')),
+      toFullWidth(start15),
+    );
+    await tester.tap(find.byKey(const ValueKey('semester-settings-save')));
+    await tester.pumpAndSettle();
+
+    final sem = await ScheduleRepository(db).semesterInfo();
+    expect(sem.start, start15, reason: '存进库的应是归一后的半角日期');
+    expect(find.text('第 15 周 · 本周'), findsOneWidget);
+  });
+
   testWidgets('学期设置写错：中文提示、不关弹窗、不落库；弹窗里有重新导入说明',
       (tester) async {
     final start16 = startForWeek(16);

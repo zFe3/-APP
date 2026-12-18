@@ -132,9 +132,13 @@ int weekNumberFor(DateTime day, DateTime semesterStart) {
 }
 
 /// yyyy-MM-dd 字符串与 DateTime 互转；不合法返回 null。
+///
+/// 中文输入法常把数字和横线打成全角（`2026－08－31`），这里先归一成半角再解析，
+/// 省得用户在系统输入法里切英文键盘。
 DateTime? parseDateOnly(String? text) {
   if (text == null) return null;
-  final m = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})$').firstMatch(text.trim());
+  final m = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})$')
+      .firstMatch(_normalizeDateText(text));
   if (m == null) return null;
   final y = int.parse(m.group(1)!);
   final mo = int.parse(m.group(2)!);
@@ -142,6 +146,28 @@ DateTime? parseDateOnly(String? text) {
   final dt = DateTime(y, mo, d);
   if (dt.year != y || dt.month != mo || dt.day != d) return null;
   return dt;
+}
+
+/// 全角数字 `０-９` → 半角；常见横线/减号（`－ — – − ﹣`）→ `-`。
+String _normalizeDateText(String input) {
+  final buf = StringBuffer();
+  for (final rune in input.trim().runes) {
+    if (rune >= 0xFF10 && rune <= 0xFF19) {
+      buf.writeCharCode(rune - 0xFF10 + 0x30);
+    } else if (rune == 0xFF0D ||
+        rune == 0x2010 ||
+        rune == 0x2011 ||
+        rune == 0x2012 ||
+        rune == 0x2013 ||
+        rune == 0x2014 ||
+        rune == 0x2212 ||
+        rune == 0xFE63) {
+      buf.write('-');
+    } else {
+      buf.writeCharCode(rune);
+    }
+  }
+  return buf.toString();
 }
 
 String dateToText(DateTime d) => '${d.year.toString().padLeft(4, '0')}-'
