@@ -108,14 +108,23 @@ void main() {
 
     expect(span.from, 1);
     expect(span.to, 4, reason: '按默认作息，08:00–11:40 是第 1–4 节');
-    expect(span.to, isNot(3), reason: '按旧作息会显示成 1–3 节');
+    expect(span.to, isNot(3), reason: '不出现 1–3');
 
-    // 反证：如果旧作息没被清掉，同一节课会被算成 1–3。
+    // 反证：如果旧作息没被清掉，「周三 08:00–09:35 习近平…」会被算成 1–1
+    // （n05 作息第 1 节 08:45–09:30，09:35 离第 1 节下课最近）。
     if (storedAfterN05.isNotEmpty) {
-      final wrong = _periodsOf(product.startMin, product.endMin, storedAfterN05);
+      final other = slots.firstWhere(
+        (s) => s.weekday == 3 && s.title.contains('习近平'),
+        orElse: () => throw StateError('没有找到周三的「习近平…」'),
+      );
+      final ok = _periodsOf(other.startMin, other.endMin, periods);
+      final wrong = _periodsOf(other.startMin, other.endMin, storedAfterN05);
       // ignore: avoid_print
-      print('E2E 对照（旧作息）→ 第 ${wrong.from}-${wrong.to} 节');
-      expect(wrong.to, 3, reason: '这正是本用例要防的错位');
+      print('E2E 习近平 周${other.weekday} 默认作息 → 第 ${ok.from}-${ok.to} 节；'
+          '旧作息反而会算成第 ${wrong.from}-${wrong.to} 节');
+      expect(ok.from, 1);
+      expect(ok.to, 2);
+      expect(wrong.to, 1, reason: '旧作息留下的错位示例（1–1 而非 1–2）');
     }
   });
 }
