@@ -46,6 +46,7 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   paddle_ocr_native: ^0.1.1
   image_picker: ^1.2.4
+  excel: ^4.0.6
 
 dev_dependencies:
   flutter_test:

@@ -75,7 +75,7 @@ Set<int>? parseWeeksText(String text) {
   if (raw.isEmpty) return null;
   final out = <int>{};
   for (final piece in raw.split(RegExp(r'[,，、;；]'))) {
-    var token = _normalizeWidth(piece).replaceAll(RegExp(r'[\s\u3000]+'), '');
+    var token = normalizeWidth(piece).replaceAll(RegExp(r'[\s\u3000]+'), '');
     if (token.isEmpty) continue;
     var oddOnly = false;
     var evenOnly = false;
@@ -139,7 +139,7 @@ int weekNumberFor(DateTime day, DateTime semesterStart) {
 DateTime? parseDateOnly(String? text) {
   if (text == null) return null;
   final m = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})$')
-      .firstMatch(_normalizeWidth(text));
+      .firstMatch(normalizeWidth(text));
   if (m == null) return null;
   final y = int.parse(m.group(1)!);
   final mo = int.parse(m.group(2)!);
@@ -152,7 +152,8 @@ DateTime? parseDateOnly(String? text) {
 /// 全角数字 `０-９` → 半角；常见横线/减号（`－ — – − ﹣`）→ `-`。
 ///
 /// 中文输入法在日期/周次输入框里常打出全角，日期与周次文本共用这一处归一。
-String _normalizeWidth(String input) {
+/// 其他学校的 Excel/CSV/ICS 表头与节次文本也复用这一处。
+String normalizeWidth(String input) {
   final buf = StringBuffer();
   for (final rune in input.trim().runes) {
     if (rune >= 0xFF10 && rune <= 0xFF19) {
