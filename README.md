@@ -74,7 +74,7 @@ lib/
   data/                drift 表、双源天气客户端与合并、secure storage、仓储层
   features/            首启页、天气卡、穿搭卡、衣柜页、课表页、设置页
 tool/                  诊断探针（真实天气链路、温度表、分区自检）
-test/                  211 个单测：求解器边界、单位回归、时间线、仓储、录入表单、课表识别与格子视图、首启页布局、校对页提示
+test/                  213 个单测：求解器边界、单位回归、时间线、仓储、录入表单、课表识别与格子视图、首启页布局、校对页提示
 ```
 
 ---
@@ -102,7 +102,7 @@ test/                  211 个单测：求解器边界、单位回归、时间�
 
 ```bash
 flutter pub get
-flutter test          # 211 项
+flutter test          # 213 项
 flutter build apk --release
 ```
 
