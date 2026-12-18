@@ -4,3 +4,7 @@
 -keep class ai.onnxruntime.** { *; }
 -keep class org.opencv.** { *; }
 -keep class com.flespark.paddle_ocr_native.** { *; }
+
+# Keep PDFBox-Android reflection targets (SecurityHandler, font/cmap loaders).
+-keep class com.tom_roush.pdfbox.** { *; }
+-dontwarn com.tom_roush.pdfbox.**
