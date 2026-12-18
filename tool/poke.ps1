@@ -12,6 +12,7 @@
 param(
   [string]$Adb = 'E:\dev\android-sdk\platform-tools\adb.exe',
   [string]$Batch = '',
+  [string]$Pdf = '',
   [int]$Seconds = 600
 )
 
@@ -34,6 +35,9 @@ while ((Get-Date) -lt $deadline) {
     for ($i = 1; $i -le 10; $i++) {
       $k = $i.ToString('00')
       & $Adb push (Join-Path $samples ("n$k." + $nExt[$i])) ("$dst/n$k." + $nExt[$i]) 2>&1 | Out-Null
+    }
+    if ($Pdf -ne '') {
+      & $Adb push $Pdf "$dst/course.pdf" 2>&1 | Out-Null
     }
     if ($Batch -ne '') {
       ($Batch -split ',') | Out-File -FilePath "$env:TEMP\batch.txt" -Encoding ascii
