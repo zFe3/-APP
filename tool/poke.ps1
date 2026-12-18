@@ -47,10 +47,6 @@ while ((Get-Date) -lt $deadline) {
   if ($focus -match 'PackageInstallerActivity|InstallSuccessActivity') {
     & $Adb shell "uiautomator dump /sdcard/pi.xml" 2>&1 | Out-Null
     $xml = (& $Adb shell "cat /sdcard/pi.xml" 2>&1) -join ''
-    if ($xml -notmatch 'student_overview') {
-      Start-Sleep -Seconds 2
-      continue
-    }
     foreach ($label in $want) {
       $m = [regex]::Match($xml, 'text="' + $label + '"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"')
       if ($m.Success) {
