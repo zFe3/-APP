@@ -12,6 +12,7 @@
 param(
   [string]$Adb = 'E:\dev\android-sdk\platform-tools\adb.exe',
   [string]$Batch = '',
+  [string]$Pdf = '',
   [int]$Seconds = 600
 )
 
@@ -35,6 +36,9 @@ while ((Get-Date) -lt $deadline) {
       $k = $i.ToString('00')
       & $Adb push (Join-Path $samples ("n$k." + $nExt[$i])) ("$dst/n$k." + $nExt[$i]) 2>&1 | Out-Null
     }
+    if ($Pdf -ne '') {
+      & $Adb push $Pdf "$dst/course.pdf" 2>&1 | Out-Null
+    }
     if ($Batch -ne '') {
       ($Batch -split ',') | Out-File -FilePath "$env:TEMP\batch.txt" -Encoding ascii
       & $Adb push "$env:TEMP\batch.txt" "$dst/batch.txt" 2>&1 | Out-Null
@@ -47,10 +51,6 @@ while ((Get-Date) -lt $deadline) {
   if ($focus -match 'PackageInstallerActivity|InstallSuccessActivity') {
     & $Adb shell "uiautomator dump /sdcard/pi.xml" 2>&1 | Out-Null
     $xml = (& $Adb shell "cat /sdcard/pi.xml" 2>&1) -join ''
-    if ($xml -notmatch 'student_overview') {
-      Start-Sleep -Seconds 2
-      continue
-    }
     foreach ($label in $want) {
       $m = [regex]::Match($xml, 'text="' + $label + '"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"')
       if ($m.Success) {

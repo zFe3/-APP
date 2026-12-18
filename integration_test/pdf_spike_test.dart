@@ -14,6 +14,22 @@ void main() {
 
   testWidgets('PDF spike: 抽取文字坐标并解析 11 门课', (tester) async {
     const channel = MethodChannel('cn.pcxx.student_overview/pdf');
+    // flutter test 会先卸载旧包、外部目录一起消失，等宿主机推完 PDF 再开始。
+    final dir = Directory('/sdcard/Android/data/cn.pcxx.student_overview/files/tt');
+    if (!dir.existsSync()) {
+      try {
+        dir.createSync(recursive: true);
+      } catch (_) {
+        // Android 10 上应用建不了 Android/data/<pkg>，让宿主机 adb push 去建。
+      }
+    }
+    final ready = File('${dir.path}/ready.txt');
+    final deadline = DateTime.now().add(const Duration(seconds: 240));
+    while (!ready.existsSync() && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    if (ready.existsSync()) ready.deleteSync();
+
     const candidates = <String>[
       '/sdcard/Android/data/cn.pcxx.student_overview/files/tt/course.pdf',
       '/sdcard/Android/data/cn.pcxx.student_overview/files/tt/学生大课表.pdf',
