@@ -18,6 +18,10 @@ class CourseMerger {
   /// 相邻两块的间隔在这个范围内才认为是一门课被切开。
   static const int joinGapMinutes = 30;
 
+  /// 同名两段之间隔着一个课间（超过这个分钟数）时是两段独立排课，不算被劈开。
+  /// OCR 白字行劈开的上下两半通常只隔 5–10 分钟。
+  static const int sameTitleJoinMaxGapMinutes = 15;
+
   List<ParsedCourse> unify(List<ParsedCourse> courses, {List<String>? debug}) {
     if (courses.length < 2) return List.of(courses);
 
@@ -190,7 +194,12 @@ class _Cluster {
   static bool _adjacent(ParsedCourse a, ParsedCourse b) {
     if (a.weekday != b.weekday) return false;
     final gap = b.startMin >= a.startMin ? b.startMin - a.endMin : a.startMin - b.endMin;
-    return gap <= CourseMerger.joinGapMinutes;
+    if (gap > CourseMerger.joinGapMinutes) return false;
+    if (gap > CourseMerger.sameTitleJoinMaxGapMinutes &&
+        _norm(a.title) == _norm(b.title)) {
+      return false;
+    }
+    return true;
   }
 
   /// 两段碎片拼起来是否正好对得上词库里的一门课（对得上就返回课名）。

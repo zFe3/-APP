@@ -662,6 +662,25 @@ void main() {
       expect(out.first.endMin, 1030);
     });
 
+    test('同名两段隔一个空节不合并（n06 周四 5-6 与 7-8）', () {
+      final out = merger.unify([
+        c(4, 14 * 60, 15 * 60 + 5, 'C语言程序设计'),
+        c(4, 15 * 60 + 35, 17 * 60 + 10, 'C语言程序设计'),
+      ]);
+      expect(out.length, 2);
+      expect(out[0].endMin, 15 * 60 + 5);
+      expect(out[1].startMin, 15 * 60 + 35);
+    });
+
+    test('同名两段只隔一个课间仍合并', () {
+      final out = merger.unify([
+        c(4, 14 * 60, 14 * 60 + 45, 'C语言程序设计'),
+        c(4, 14 * 60 + 55, 15 * 60 + 40, 'C语言程序设计'),
+      ]);
+      expect(out.length, 1);
+      expect(out.first.endMin, 15 * 60 + 40);
+    });
+
     test('两门短课名上下挨着，不会被拼成一门', () {
       final out = CourseTextParser.merge(const [
         ParsedCourse(
