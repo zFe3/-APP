@@ -7,6 +7,7 @@ import '../../core/constants/city_presets.dart';
 import '../../data/datasources/weather/weather_clients.dart';
 import '../../data/datasources/weather/weather_exception.dart';
 import '../../data/db/app_database.dart';
+import '../timetable/semester_settings_dialog.dart';
 import '../timetable/timetable_page.dart';
 
 /// 设置页：补/改/清和风 Key，切换城市。
@@ -110,6 +111,27 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     await _refreshWeather();
   }
 
+  /// 学期设置：改开学日/最大周；保存后周次与首页体育课判断都按新设置走。
+  Future<void> _openSemesterSettings() async {
+    final sem = await ref.read(scheduleSemesterProvider.future);
+    if (!mounted) return;
+    final result = await showSemesterSettingsDialog(
+      context,
+      initialStart: sem.start,
+      initialMaxWeek: sem.maxWeek,
+    );
+    if (result == null || !mounted) return;
+    await ref.read(scheduleRepositoryProvider).saveSemester(
+          start: result.start,
+          maxWeek: result.maxWeek,
+        );
+    ref.invalidate(scheduleSemesterProvider);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('学期设置已保存')),
+    );
+  }
+
   Future<void> _refreshWeather() async {
     final city = await ref.read(defaultCityProvider.future);
     if (city != null) {
@@ -187,9 +209,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     Navigator.of(context).maybePop();
   }
 
+  String _semesterSubtitle(AsyncValue<({String? start, int? maxWeek})> sem) {
+    final value = sem.value;
+    if (value == null) return '开学日、最大周与重新导入说明';
+    if (value.start == null) return '还没设开学日 · 最大第 ${value.maxWeek ?? 18} 周';
+    return '开学日 ${value.start} · 最大第 ${value.maxWeek ?? 18} 周';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final semester = ref.watch(scheduleSemesterProvider);
     final hasKey = _hostCtrl.text.trim().isNotEmpty &&
         _keyCtrl.text.trim().isNotEmpty;
 
@@ -210,6 +240,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(builder: (_) => const TimetablePage()),
                     ),
+                  ),
+                ),
+                Card(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  child: ListTile(
+                    key: const ValueKey('semester-settings-entry'),
+                    leading: const Icon(Icons.edit_calendar_outlined),
+                    title: const Text('学期设置'),
+                    subtitle: Text(_semesterSubtitle(semester)),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _openSemesterSettings,
                   ),
                 ),
                 Card(

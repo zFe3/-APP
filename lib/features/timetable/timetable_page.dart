@@ -11,6 +11,7 @@ import '../../domain/timetable/review_hints.dart';
 import '../../domain/timetable/timetable_importer.dart';
 import '../../domain/timetable/week_mask.dart';
 import 'pdf_review_page.dart';
+import 'semester_settings_dialog.dart';
 import 'semester_start_dialog.dart';
 
 /// 把导入时的异常翻成用户看得懂的一句话 + 下一步动作。
@@ -272,9 +273,39 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
               onPressed: onNext,
               icon: const Icon(Icons.chevron_right),
             ),
+            IconButton(
+              key: const ValueKey('semester-settings'),
+              tooltip: '学期设置',
+              onPressed: _openSemesterSettings,
+              icon: const Icon(Icons.edit_calendar_outlined),
+            ),
           ],
         ),
       ),
+    );
+  }
+
+  /// 改开学日 / 最大周。保存后回到「本周」，周次范围按新设置重算。
+  Future<void> _openSemesterSettings() async {
+    final sem = ref.read(scheduleSemesterProvider).value;
+    final result = await showSemesterSettingsDialog(
+      context,
+      initialStart: sem?.start,
+      initialMaxWeek: sem?.maxWeek,
+    );
+    if (result == null || !mounted) return;
+    await ref.read(scheduleRepositoryProvider).saveSemester(
+          start: result.start,
+          maxWeek: result.maxWeek,
+        );
+    if (!mounted) return;
+    setState(() {
+      _selectedWeek = null;
+      _showUnscheduled = false;
+    });
+    _reload();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('学期设置已保存')),
     );
   }
 

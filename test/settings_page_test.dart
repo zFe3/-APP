@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:student_overview/app/providers.dart';
 import 'package:student_overview/data/datasources/weather/weather_clients.dart';
 import 'package:student_overview/data/db/app_database.dart';
+import 'package:student_overview/data/repositories/schedule_repository.dart';
 import 'package:student_overview/data/secure_key_store.dart';
 import 'package:student_overview/features/settings/settings_page.dart';
 
@@ -111,5 +112,50 @@ void main() {
 
     expect(store.saves, 0, reason: '半填不该落库');
     expect(find.text('Host 和 Key 要么都填，要么都清空'), findsOneWidget);
+  });
+
+  testWidgets('学期设置：入口显示当前开学日/最大周，改完保存落库，取消不改库',
+      (tester) async {
+    final repo = ScheduleRepository(db);
+    await repo.saveSemester(start: '2026-08-31', maxWeek: 19);
+    await pumpSettings(tester);
+
+    expect(find.text('学期设置'), findsOneWidget);
+    expect(find.text('开学日 2026-08-31 · 最大第 19 周'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('semester-settings-entry')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('semester-settings-hint')), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('semester-settings-start')),
+      '2026-09-07',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('semester-settings-max-week')),
+      '17',
+    );
+    await tester.tap(find.byKey(const ValueKey('semester-settings-save')));
+    await tester.pumpAndSettle();
+
+    var sem = await repo.semesterInfo();
+    expect(sem.start, '2026-09-07');
+    expect(sem.maxWeek, 17);
+    expect(find.text('开学日 2026-09-07 · 最大第 17 周'), findsOneWidget);
+    expect(find.text('学期设置已保存'), findsOneWidget);
+
+    // 再打开，取消不改库。
+    await tester.tap(find.byKey(const ValueKey('semester-settings-entry')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('semester-settings-start')),
+      '2027-01-01',
+    );
+    await tester.tap(find.byKey(const ValueKey('semester-settings-cancel')));
+    await tester.pumpAndSettle();
+
+    sem = await repo.semesterInfo();
+    expect(sem.start, '2026-09-07');
+    expect(sem.maxWeek, 17);
   });
 }

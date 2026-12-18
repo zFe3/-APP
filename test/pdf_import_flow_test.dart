@@ -9,6 +9,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:student_overview/app/providers.dart';
 import 'package:student_overview/data/db/app_database.dart';
 import 'package:student_overview/data/repositories/schedule_repository.dart';
+import 'package:student_overview/domain/timetable/course_parser.dart';
+import 'package:student_overview/domain/timetable/period_times.dart';
+import 'package:student_overview/domain/timetable/timetable_entry.dart';
 import 'package:student_overview/features/timetable/timetable_page.dart';
 
 /// PDF 导入的界面链路：选文件 → 抽字 → 开学日弹窗（PDF 预填）→ 校对页 → 落库。
@@ -119,5 +122,55 @@ void main() {
     expect((await repo.semesterInfo()).start, isNull);
     expect(await repo.unscheduledCourses(), isEmpty);
     expect(find.text('还没有课表'), findsOneWidget);
+  });
+
+  testWidgets('重新导入 PDF：旧课表被替换、未排课更新、学期字段更新', (tester) async {
+    final repo = ScheduleRepository(db);
+    final p = kDefaultPeriodTimes;
+    await repo.replaceAllDetailed(
+      slots: [
+        TimetableSlotDraft(
+          course: ParsedCourse(
+            weekday: 1,
+            startMin: p[0].startMin,
+            endMin: p[1].endMin,
+            title: '旧的课',
+            location: '旧教室',
+          ),
+          weeksMask: 0,
+          fromPeriod: 1,
+          toPeriod: 2,
+        ),
+      ],
+      unscheduled: const [
+        UnscheduledCourseDraft(title: '旧的未排课', credits: '10.0'),
+      ],
+      semesterStart: '2026-01-01',
+      maxWeek: 5,
+    );
+    await pumpPage(tester);
+
+    // 旧学期只剩 5 周，今天早已不在学期内；AppBar 的 PDF 导入入口仍然可用。
+    await tester.tap(find.byKey(const ValueKey('import-pdf-action')));
+    await pumpUntil(tester, find.text('开学日期'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const ValueKey('semester-start-confirm')));
+    await pumpUntil(tester, find.text('确认 PDF 课表'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const ValueKey('pdf-review-save')));
+    await tester.pumpAndSettle();
+
+    final slots = await repo.all();
+    final sem = await repo.semesterInfo();
+    final uns = await repo.unscheduledCourses();
+    expect(slots.map((s) => s.title), isNot(contains('旧的课')));
+    expect(slots.any((s) => s.title == '高等代数A1'), isTrue);
+    expect(uns.map((c) => c.title), isNot(contains('旧的未排课')));
+    expect(
+      uns.map((c) => c.title).toList(),
+      containsAll(['AI大模型及其应用', '军训', '英语综合能力认证']),
+    );
+    expect(sem.start, '2026-08-31');
+    expect(sem.maxWeek, 19);
   });
 }

@@ -176,6 +176,8 @@ void main() {
       120,
       scrollable: find.byType(Scrollable).last,
     );
+    await tester.ensureVisible(find.byKey(const ValueKey('week-option-16')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('week-option-16')));
     await tester.pumpAndSettle();
     expect(find.textContaining('第 16 周'), findsWidgets);
