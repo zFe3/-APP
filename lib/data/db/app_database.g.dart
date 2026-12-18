@@ -6386,6 +6386,40 @@ class $ScheduleSlotsTable extends ScheduleSlots
     requiredDuringInsert: false,
     defaultValue: const Constant(18),
   );
+  static const VerificationMeta _weeksMaskMeta = const VerificationMeta(
+    'weeksMask',
+  );
+  @override
+  late final GeneratedColumn<int> weeksMask = GeneratedColumn<int>(
+    'weeks_mask',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _fromPeriodMeta = const VerificationMeta(
+    'fromPeriod',
+  );
+  @override
+  late final GeneratedColumn<int> fromPeriod = GeneratedColumn<int>(
+    'from_period',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _toPeriodMeta = const VerificationMeta(
+    'toPeriod',
+  );
+  @override
+  late final GeneratedColumn<int> toPeriod = GeneratedColumn<int>(
+    'to_period',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _enabledMeta = const VerificationMeta(
     'enabled',
   );
@@ -6413,6 +6447,9 @@ class $ScheduleSlotsTable extends ScheduleSlots
     locationText,
     weekFrom,
     weekTo,
+    weeksMask,
+    fromPeriod,
+    toPeriod,
     enabled,
   ];
   @override
@@ -6489,6 +6526,24 @@ class $ScheduleSlotsTable extends ScheduleSlots
         weekTo.isAcceptableOrUnknown(data['week_to']!, _weekToMeta),
       );
     }
+    if (data.containsKey('weeks_mask')) {
+      context.handle(
+        _weeksMaskMeta,
+        weeksMask.isAcceptableOrUnknown(data['weeks_mask']!, _weeksMaskMeta),
+      );
+    }
+    if (data.containsKey('from_period')) {
+      context.handle(
+        _fromPeriodMeta,
+        fromPeriod.isAcceptableOrUnknown(data['from_period']!, _fromPeriodMeta),
+      );
+    }
+    if (data.containsKey('to_period')) {
+      context.handle(
+        _toPeriodMeta,
+        toPeriod.isAcceptableOrUnknown(data['to_period']!, _toPeriodMeta),
+      );
+    }
     if (data.containsKey('enabled')) {
       context.handle(
         _enabledMeta,
@@ -6550,6 +6605,18 @@ class $ScheduleSlotsTable extends ScheduleSlots
         DriftSqlType.int,
         data['${effectivePrefix}week_to'],
       )!,
+      weeksMask: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}weeks_mask'],
+      )!,
+      fromPeriod: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}from_period'],
+      ),
+      toPeriod: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}to_period'],
+      ),
       enabled: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}enabled'],
@@ -6581,6 +6648,13 @@ class ScheduleSlot extends DataClass implements Insertable<ScheduleSlot> {
   /// 学期周次范围，用于"第 12–14 周"这类差异周
   final int weekFrom;
   final int weekTo;
+
+  /// 周次位图：bit0 = 第 1 周；0 = 每周都上（截图导入 = 0，PDF 导入按实际周次）
+  final int weeksMask;
+
+  /// PDF/手动选择的第几节到第几节；NULL 时回退按 startMin/endMin 反推
+  final int? fromPeriod;
+  final int? toPeriod;
   final bool enabled;
   const ScheduleSlot({
     required this.id,
@@ -6593,6 +6667,9 @@ class ScheduleSlot extends DataClass implements Insertable<ScheduleSlot> {
     this.locationText,
     required this.weekFrom,
     required this.weekTo,
+    required this.weeksMask,
+    this.fromPeriod,
+    this.toPeriod,
     required this.enabled,
   });
   @override
@@ -6616,6 +6693,13 @@ class ScheduleSlot extends DataClass implements Insertable<ScheduleSlot> {
     }
     map['week_from'] = Variable<int>(weekFrom);
     map['week_to'] = Variable<int>(weekTo);
+    map['weeks_mask'] = Variable<int>(weeksMask);
+    if (!nullToAbsent || fromPeriod != null) {
+      map['from_period'] = Variable<int>(fromPeriod);
+    }
+    if (!nullToAbsent || toPeriod != null) {
+      map['to_period'] = Variable<int>(toPeriod);
+    }
     map['enabled'] = Variable<bool>(enabled);
     return map;
   }
@@ -6636,6 +6720,13 @@ class ScheduleSlot extends DataClass implements Insertable<ScheduleSlot> {
           : Value(locationText),
       weekFrom: Value(weekFrom),
       weekTo: Value(weekTo),
+      weeksMask: Value(weeksMask),
+      fromPeriod: fromPeriod == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fromPeriod),
+      toPeriod: toPeriod == null && nullToAbsent
+          ? const Value.absent()
+          : Value(toPeriod),
       enabled: Value(enabled),
     );
   }
@@ -6658,6 +6749,9 @@ class ScheduleSlot extends DataClass implements Insertable<ScheduleSlot> {
       locationText: serializer.fromJson<String?>(json['locationText']),
       weekFrom: serializer.fromJson<int>(json['weekFrom']),
       weekTo: serializer.fromJson<int>(json['weekTo']),
+      weeksMask: serializer.fromJson<int>(json['weeksMask']),
+      fromPeriod: serializer.fromJson<int?>(json['fromPeriod']),
+      toPeriod: serializer.fromJson<int?>(json['toPeriod']),
       enabled: serializer.fromJson<bool>(json['enabled']),
     );
   }
@@ -6677,6 +6771,9 @@ class ScheduleSlot extends DataClass implements Insertable<ScheduleSlot> {
       'locationText': serializer.toJson<String?>(locationText),
       'weekFrom': serializer.toJson<int>(weekFrom),
       'weekTo': serializer.toJson<int>(weekTo),
+      'weeksMask': serializer.toJson<int>(weeksMask),
+      'fromPeriod': serializer.toJson<int?>(fromPeriod),
+      'toPeriod': serializer.toJson<int?>(toPeriod),
       'enabled': serializer.toJson<bool>(enabled),
     };
   }
@@ -6692,6 +6789,9 @@ class ScheduleSlot extends DataClass implements Insertable<ScheduleSlot> {
     Value<String?> locationText = const Value.absent(),
     int? weekFrom,
     int? weekTo,
+    int? weeksMask,
+    Value<int?> fromPeriod = const Value.absent(),
+    Value<int?> toPeriod = const Value.absent(),
     bool? enabled,
   }) => ScheduleSlot(
     id: id ?? this.id,
@@ -6704,6 +6804,9 @@ class ScheduleSlot extends DataClass implements Insertable<ScheduleSlot> {
     locationText: locationText.present ? locationText.value : this.locationText,
     weekFrom: weekFrom ?? this.weekFrom,
     weekTo: weekTo ?? this.weekTo,
+    weeksMask: weeksMask ?? this.weeksMask,
+    fromPeriod: fromPeriod.present ? fromPeriod.value : this.fromPeriod,
+    toPeriod: toPeriod.present ? toPeriod.value : this.toPeriod,
     enabled: enabled ?? this.enabled,
   );
   ScheduleSlot copyWithCompanion(ScheduleSlotsCompanion data) {
@@ -6720,6 +6823,11 @@ class ScheduleSlot extends DataClass implements Insertable<ScheduleSlot> {
           : this.locationText,
       weekFrom: data.weekFrom.present ? data.weekFrom.value : this.weekFrom,
       weekTo: data.weekTo.present ? data.weekTo.value : this.weekTo,
+      weeksMask: data.weeksMask.present ? data.weeksMask.value : this.weeksMask,
+      fromPeriod: data.fromPeriod.present
+          ? data.fromPeriod.value
+          : this.fromPeriod,
+      toPeriod: data.toPeriod.present ? data.toPeriod.value : this.toPeriod,
       enabled: data.enabled.present ? data.enabled.value : this.enabled,
     );
   }
@@ -6737,6 +6845,9 @@ class ScheduleSlot extends DataClass implements Insertable<ScheduleSlot> {
           ..write('locationText: $locationText, ')
           ..write('weekFrom: $weekFrom, ')
           ..write('weekTo: $weekTo, ')
+          ..write('weeksMask: $weeksMask, ')
+          ..write('fromPeriod: $fromPeriod, ')
+          ..write('toPeriod: $toPeriod, ')
           ..write('enabled: $enabled')
           ..write(')'))
         .toString();
@@ -6754,6 +6865,9 @@ class ScheduleSlot extends DataClass implements Insertable<ScheduleSlot> {
     locationText,
     weekFrom,
     weekTo,
+    weeksMask,
+    fromPeriod,
+    toPeriod,
     enabled,
   );
   @override
@@ -6770,6 +6884,9 @@ class ScheduleSlot extends DataClass implements Insertable<ScheduleSlot> {
           other.locationText == this.locationText &&
           other.weekFrom == this.weekFrom &&
           other.weekTo == this.weekTo &&
+          other.weeksMask == this.weeksMask &&
+          other.fromPeriod == this.fromPeriod &&
+          other.toPeriod == this.toPeriod &&
           other.enabled == this.enabled);
 }
 
@@ -6784,6 +6901,9 @@ class ScheduleSlotsCompanion extends UpdateCompanion<ScheduleSlot> {
   final Value<String?> locationText;
   final Value<int> weekFrom;
   final Value<int> weekTo;
+  final Value<int> weeksMask;
+  final Value<int?> fromPeriod;
+  final Value<int?> toPeriod;
   final Value<bool> enabled;
   const ScheduleSlotsCompanion({
     this.id = const Value.absent(),
@@ -6796,6 +6916,9 @@ class ScheduleSlotsCompanion extends UpdateCompanion<ScheduleSlot> {
     this.locationText = const Value.absent(),
     this.weekFrom = const Value.absent(),
     this.weekTo = const Value.absent(),
+    this.weeksMask = const Value.absent(),
+    this.fromPeriod = const Value.absent(),
+    this.toPeriod = const Value.absent(),
     this.enabled = const Value.absent(),
   });
   ScheduleSlotsCompanion.insert({
@@ -6809,6 +6932,9 @@ class ScheduleSlotsCompanion extends UpdateCompanion<ScheduleSlot> {
     this.locationText = const Value.absent(),
     this.weekFrom = const Value.absent(),
     this.weekTo = const Value.absent(),
+    this.weeksMask = const Value.absent(),
+    this.fromPeriod = const Value.absent(),
+    this.toPeriod = const Value.absent(),
     this.enabled = const Value.absent(),
   }) : weekday = Value(weekday),
        startMin = Value(startMin),
@@ -6825,6 +6951,9 @@ class ScheduleSlotsCompanion extends UpdateCompanion<ScheduleSlot> {
     Expression<String>? locationText,
     Expression<int>? weekFrom,
     Expression<int>? weekTo,
+    Expression<int>? weeksMask,
+    Expression<int>? fromPeriod,
+    Expression<int>? toPeriod,
     Expression<bool>? enabled,
   }) {
     return RawValuesInsertable({
@@ -6838,6 +6967,9 @@ class ScheduleSlotsCompanion extends UpdateCompanion<ScheduleSlot> {
       if (locationText != null) 'location_text': locationText,
       if (weekFrom != null) 'week_from': weekFrom,
       if (weekTo != null) 'week_to': weekTo,
+      if (weeksMask != null) 'weeks_mask': weeksMask,
+      if (fromPeriod != null) 'from_period': fromPeriod,
+      if (toPeriod != null) 'to_period': toPeriod,
       if (enabled != null) 'enabled': enabled,
     });
   }
@@ -6853,6 +6985,9 @@ class ScheduleSlotsCompanion extends UpdateCompanion<ScheduleSlot> {
     Value<String?>? locationText,
     Value<int>? weekFrom,
     Value<int>? weekTo,
+    Value<int>? weeksMask,
+    Value<int?>? fromPeriod,
+    Value<int?>? toPeriod,
     Value<bool>? enabled,
   }) {
     return ScheduleSlotsCompanion(
@@ -6866,6 +7001,9 @@ class ScheduleSlotsCompanion extends UpdateCompanion<ScheduleSlot> {
       locationText: locationText ?? this.locationText,
       weekFrom: weekFrom ?? this.weekFrom,
       weekTo: weekTo ?? this.weekTo,
+      weeksMask: weeksMask ?? this.weeksMask,
+      fromPeriod: fromPeriod ?? this.fromPeriod,
+      toPeriod: toPeriod ?? this.toPeriod,
       enabled: enabled ?? this.enabled,
     );
   }
@@ -6905,6 +7043,15 @@ class ScheduleSlotsCompanion extends UpdateCompanion<ScheduleSlot> {
     if (weekTo.present) {
       map['week_to'] = Variable<int>(weekTo.value);
     }
+    if (weeksMask.present) {
+      map['weeks_mask'] = Variable<int>(weeksMask.value);
+    }
+    if (fromPeriod.present) {
+      map['from_period'] = Variable<int>(fromPeriod.value);
+    }
+    if (toPeriod.present) {
+      map['to_period'] = Variable<int>(toPeriod.value);
+    }
     if (enabled.present) {
       map['enabled'] = Variable<bool>(enabled.value);
     }
@@ -6924,6 +7071,9 @@ class ScheduleSlotsCompanion extends UpdateCompanion<ScheduleSlot> {
           ..write('locationText: $locationText, ')
           ..write('weekFrom: $weekFrom, ')
           ..write('weekTo: $weekTo, ')
+          ..write('weeksMask: $weeksMask, ')
+          ..write('fromPeriod: $fromPeriod, ')
+          ..write('toPeriod: $toPeriod, ')
           ..write('enabled: $enabled')
           ..write(')'))
         .toString();
@@ -6957,6 +7107,28 @@ class $TimetablePrefsTable extends TimetablePrefs
     requiredDuringInsert: false,
     defaultValue: const Constant('[]'),
   );
+  static const VerificationMeta _semesterStartMeta = const VerificationMeta(
+    'semesterStart',
+  );
+  @override
+  late final GeneratedColumn<String> semesterStart = GeneratedColumn<String>(
+    'semester_start',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _maxWeekMeta = const VerificationMeta(
+    'maxWeek',
+  );
+  @override
+  late final GeneratedColumn<int> maxWeek = GeneratedColumn<int>(
+    'max_week',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -6969,7 +7141,13 @@ class $TimetablePrefsTable extends TimetablePrefs
     requiredDuringInsert: true,
   );
   @override
-  List<GeneratedColumn> get $columns => [id, periodsJson, updatedAt];
+  List<GeneratedColumn> get $columns => [
+    id,
+    periodsJson,
+    semesterStart,
+    maxWeek,
+    updatedAt,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -6992,6 +7170,21 @@ class $TimetablePrefsTable extends TimetablePrefs
           data['periods_json']!,
           _periodsJsonMeta,
         ),
+      );
+    }
+    if (data.containsKey('semester_start')) {
+      context.handle(
+        _semesterStartMeta,
+        semesterStart.isAcceptableOrUnknown(
+          data['semester_start']!,
+          _semesterStartMeta,
+        ),
+      );
+    }
+    if (data.containsKey('max_week')) {
+      context.handle(
+        _maxWeekMeta,
+        maxWeek.isAcceptableOrUnknown(data['max_week']!, _maxWeekMeta),
       );
     }
     if (data.containsKey('updated_at')) {
@@ -7019,6 +7212,14 @@ class $TimetablePrefsTable extends TimetablePrefs
         DriftSqlType.string,
         data['${effectivePrefix}periods_json'],
       )!,
+      semesterStart: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}semester_start'],
+      ),
+      maxWeek: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}max_week'],
+      ),
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
@@ -7037,10 +7238,18 @@ class TimetablePref extends DataClass implements Insertable<TimetablePref> {
 
   /// JSON 数组：[{"i":1,"s":510,"e":550}, …]
   final String periodsJson;
+
+  /// 学期开学日（yyyy-MM-dd），用于把「今天」换算成第几周；截图导入可为空。
+  final String? semesterStart;
+
+  /// 这学期的最大周数（PDF 周次列数）；空则界面按 18 周兜底。
+  final int? maxWeek;
   final DateTime updatedAt;
   const TimetablePref({
     required this.id,
     required this.periodsJson,
+    this.semesterStart,
+    this.maxWeek,
     required this.updatedAt,
   });
   @override
@@ -7048,6 +7257,12 @@ class TimetablePref extends DataClass implements Insertable<TimetablePref> {
     final map = <String, Expression>{};
     map['id'] = Variable<int>(id);
     map['periods_json'] = Variable<String>(periodsJson);
+    if (!nullToAbsent || semesterStart != null) {
+      map['semester_start'] = Variable<String>(semesterStart);
+    }
+    if (!nullToAbsent || maxWeek != null) {
+      map['max_week'] = Variable<int>(maxWeek);
+    }
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
   }
@@ -7056,6 +7271,12 @@ class TimetablePref extends DataClass implements Insertable<TimetablePref> {
     return TimetablePrefsCompanion(
       id: Value(id),
       periodsJson: Value(periodsJson),
+      semesterStart: semesterStart == null && nullToAbsent
+          ? const Value.absent()
+          : Value(semesterStart),
+      maxWeek: maxWeek == null && nullToAbsent
+          ? const Value.absent()
+          : Value(maxWeek),
       updatedAt: Value(updatedAt),
     );
   }
@@ -7068,6 +7289,8 @@ class TimetablePref extends DataClass implements Insertable<TimetablePref> {
     return TimetablePref(
       id: serializer.fromJson<int>(json['id']),
       periodsJson: serializer.fromJson<String>(json['periodsJson']),
+      semesterStart: serializer.fromJson<String?>(json['semesterStart']),
+      maxWeek: serializer.fromJson<int?>(json['maxWeek']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
   }
@@ -7077,22 +7300,37 @@ class TimetablePref extends DataClass implements Insertable<TimetablePref> {
     return <String, dynamic>{
       'id': serializer.toJson<int>(id),
       'periodsJson': serializer.toJson<String>(periodsJson),
+      'semesterStart': serializer.toJson<String?>(semesterStart),
+      'maxWeek': serializer.toJson<int?>(maxWeek),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
   }
 
-  TimetablePref copyWith({int? id, String? periodsJson, DateTime? updatedAt}) =>
-      TimetablePref(
-        id: id ?? this.id,
-        periodsJson: periodsJson ?? this.periodsJson,
-        updatedAt: updatedAt ?? this.updatedAt,
-      );
+  TimetablePref copyWith({
+    int? id,
+    String? periodsJson,
+    Value<String?> semesterStart = const Value.absent(),
+    Value<int?> maxWeek = const Value.absent(),
+    DateTime? updatedAt,
+  }) => TimetablePref(
+    id: id ?? this.id,
+    periodsJson: periodsJson ?? this.periodsJson,
+    semesterStart: semesterStart.present
+        ? semesterStart.value
+        : this.semesterStart,
+    maxWeek: maxWeek.present ? maxWeek.value : this.maxWeek,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
   TimetablePref copyWithCompanion(TimetablePrefsCompanion data) {
     return TimetablePref(
       id: data.id.present ? data.id.value : this.id,
       periodsJson: data.periodsJson.present
           ? data.periodsJson.value
           : this.periodsJson,
+      semesterStart: data.semesterStart.present
+          ? data.semesterStart.value
+          : this.semesterStart,
+      maxWeek: data.maxWeek.present ? data.maxWeek.value : this.maxWeek,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
@@ -7102,44 +7340,59 @@ class TimetablePref extends DataClass implements Insertable<TimetablePref> {
     return (StringBuffer('TimetablePref(')
           ..write('id: $id, ')
           ..write('periodsJson: $periodsJson, ')
+          ..write('semesterStart: $semesterStart, ')
+          ..write('maxWeek: $maxWeek, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, periodsJson, updatedAt);
+  int get hashCode =>
+      Object.hash(id, periodsJson, semesterStart, maxWeek, updatedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is TimetablePref &&
           other.id == this.id &&
           other.periodsJson == this.periodsJson &&
+          other.semesterStart == this.semesterStart &&
+          other.maxWeek == this.maxWeek &&
           other.updatedAt == this.updatedAt);
 }
 
 class TimetablePrefsCompanion extends UpdateCompanion<TimetablePref> {
   final Value<int> id;
   final Value<String> periodsJson;
+  final Value<String?> semesterStart;
+  final Value<int?> maxWeek;
   final Value<DateTime> updatedAt;
   const TimetablePrefsCompanion({
     this.id = const Value.absent(),
     this.periodsJson = const Value.absent(),
+    this.semesterStart = const Value.absent(),
+    this.maxWeek = const Value.absent(),
     this.updatedAt = const Value.absent(),
   });
   TimetablePrefsCompanion.insert({
     this.id = const Value.absent(),
     this.periodsJson = const Value.absent(),
+    this.semesterStart = const Value.absent(),
+    this.maxWeek = const Value.absent(),
     required DateTime updatedAt,
   }) : updatedAt = Value(updatedAt);
   static Insertable<TimetablePref> custom({
     Expression<int>? id,
     Expression<String>? periodsJson,
+    Expression<String>? semesterStart,
+    Expression<int>? maxWeek,
     Expression<DateTime>? updatedAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (periodsJson != null) 'periods_json': periodsJson,
+      if (semesterStart != null) 'semester_start': semesterStart,
+      if (maxWeek != null) 'max_week': maxWeek,
       if (updatedAt != null) 'updated_at': updatedAt,
     });
   }
@@ -7147,11 +7400,15 @@ class TimetablePrefsCompanion extends UpdateCompanion<TimetablePref> {
   TimetablePrefsCompanion copyWith({
     Value<int>? id,
     Value<String>? periodsJson,
+    Value<String?>? semesterStart,
+    Value<int?>? maxWeek,
     Value<DateTime>? updatedAt,
   }) {
     return TimetablePrefsCompanion(
       id: id ?? this.id,
       periodsJson: periodsJson ?? this.periodsJson,
+      semesterStart: semesterStart ?? this.semesterStart,
+      maxWeek: maxWeek ?? this.maxWeek,
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
@@ -7165,6 +7422,12 @@ class TimetablePrefsCompanion extends UpdateCompanion<TimetablePref> {
     if (periodsJson.present) {
       map['periods_json'] = Variable<String>(periodsJson.value);
     }
+    if (semesterStart.present) {
+      map['semester_start'] = Variable<String>(semesterStart.value);
+    }
+    if (maxWeek.present) {
+      map['max_week'] = Variable<int>(maxWeek.value);
+    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
@@ -7176,7 +7439,259 @@ class TimetablePrefsCompanion extends UpdateCompanion<TimetablePref> {
     return (StringBuffer('TimetablePrefsCompanion(')
           ..write('id: $id, ')
           ..write('periodsJson: $periodsJson, ')
+          ..write('semesterStart: $semesterStart, ')
+          ..write('maxWeek: $maxWeek, ')
           ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $UnscheduledCoursesTable extends UnscheduledCourses
+    with TableInfo<$UnscheduledCoursesTable, UnscheduledCourse> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $UnscheduledCoursesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _creditsMeta = const VerificationMeta(
+    'credits',
+  );
+  @override
+  late final GeneratedColumn<String> credits = GeneratedColumn<String>(
+    'credits',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, title, credits];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'unscheduled_courses';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<UnscheduledCourse> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('credits')) {
+      context.handle(
+        _creditsMeta,
+        credits.isAcceptableOrUnknown(data['credits']!, _creditsMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  UnscheduledCourse map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return UnscheduledCourse(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      credits: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}credits'],
+      )!,
+    );
+  }
+
+  @override
+  $UnscheduledCoursesTable createAlias(String alias) {
+    return $UnscheduledCoursesTable(attachedDatabase, alias);
+  }
+}
+
+class UnscheduledCourse extends DataClass
+    implements Insertable<UnscheduledCourse> {
+  final int id;
+  final String title;
+
+  /// 学分/学时原文，如 `32.0/2.0`；没有就空串。
+  final String credits;
+  const UnscheduledCourse({
+    required this.id,
+    required this.title,
+    required this.credits,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['title'] = Variable<String>(title);
+    map['credits'] = Variable<String>(credits);
+    return map;
+  }
+
+  UnscheduledCoursesCompanion toCompanion(bool nullToAbsent) {
+    return UnscheduledCoursesCompanion(
+      id: Value(id),
+      title: Value(title),
+      credits: Value(credits),
+    );
+  }
+
+  factory UnscheduledCourse.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return UnscheduledCourse(
+      id: serializer.fromJson<int>(json['id']),
+      title: serializer.fromJson<String>(json['title']),
+      credits: serializer.fromJson<String>(json['credits']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'title': serializer.toJson<String>(title),
+      'credits': serializer.toJson<String>(credits),
+    };
+  }
+
+  UnscheduledCourse copyWith({int? id, String? title, String? credits}) =>
+      UnscheduledCourse(
+        id: id ?? this.id,
+        title: title ?? this.title,
+        credits: credits ?? this.credits,
+      );
+  UnscheduledCourse copyWithCompanion(UnscheduledCoursesCompanion data) {
+    return UnscheduledCourse(
+      id: data.id.present ? data.id.value : this.id,
+      title: data.title.present ? data.title.value : this.title,
+      credits: data.credits.present ? data.credits.value : this.credits,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UnscheduledCourse(')
+          ..write('id: $id, ')
+          ..write('title: $title, ')
+          ..write('credits: $credits')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, title, credits);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is UnscheduledCourse &&
+          other.id == this.id &&
+          other.title == this.title &&
+          other.credits == this.credits);
+}
+
+class UnscheduledCoursesCompanion extends UpdateCompanion<UnscheduledCourse> {
+  final Value<int> id;
+  final Value<String> title;
+  final Value<String> credits;
+  const UnscheduledCoursesCompanion({
+    this.id = const Value.absent(),
+    this.title = const Value.absent(),
+    this.credits = const Value.absent(),
+  });
+  UnscheduledCoursesCompanion.insert({
+    this.id = const Value.absent(),
+    required String title,
+    this.credits = const Value.absent(),
+  }) : title = Value(title);
+  static Insertable<UnscheduledCourse> custom({
+    Expression<int>? id,
+    Expression<String>? title,
+    Expression<String>? credits,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (title != null) 'title': title,
+      if (credits != null) 'credits': credits,
+    });
+  }
+
+  UnscheduledCoursesCompanion copyWith({
+    Value<int>? id,
+    Value<String>? title,
+    Value<String>? credits,
+  }) {
+    return UnscheduledCoursesCompanion(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      credits: credits ?? this.credits,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (credits.present) {
+      map['credits'] = Variable<String>(credits.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UnscheduledCoursesCompanion(')
+          ..write('id: $id, ')
+          ..write('title: $title, ')
+          ..write('credits: $credits')
           ..write(')'))
         .toString();
   }
@@ -8874,6 +9389,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $MicroclimateZonesTable(this);
   late final $ScheduleSlotsTable scheduleSlots = $ScheduleSlotsTable(this);
   late final $TimetablePrefsTable timetablePrefs = $TimetablePrefsTable(this);
+  late final $UnscheduledCoursesTable unscheduledCourses =
+      $UnscheduledCoursesTable(this);
   late final $UserProfilesTable userProfiles = $UserProfilesTable(this);
   late final $AlgorithmConfigsTable algorithmConfigs = $AlgorithmConfigsTable(
     this,
@@ -8897,6 +9414,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     microclimateZones,
     scheduleSlots,
     timetablePrefs,
+    unscheduledCourses,
     userProfiles,
     algorithmConfigs,
     calibrationBins,
@@ -13475,6 +13993,9 @@ typedef $$ScheduleSlotsTableCreateCompanionBuilder =
       Value<String?> locationText,
       Value<int> weekFrom,
       Value<int> weekTo,
+      Value<int> weeksMask,
+      Value<int?> fromPeriod,
+      Value<int?> toPeriod,
       Value<bool> enabled,
     });
 typedef $$ScheduleSlotsTableUpdateCompanionBuilder =
@@ -13489,6 +14010,9 @@ typedef $$ScheduleSlotsTableUpdateCompanionBuilder =
       Value<String?> locationText,
       Value<int> weekFrom,
       Value<int> weekTo,
+      Value<int> weeksMask,
+      Value<int?> fromPeriod,
+      Value<int?> toPeriod,
       Value<bool> enabled,
     });
 
@@ -13571,6 +14095,21 @@ class $$ScheduleSlotsTableFilterComposer
 
   ColumnFilters<int> get weekTo => $composableBuilder(
     column: $table.weekTo,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get weeksMask => $composableBuilder(
+    column: $table.weeksMask,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get fromPeriod => $composableBuilder(
+    column: $table.fromPeriod,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get toPeriod => $composableBuilder(
+    column: $table.toPeriod,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -13657,6 +14196,21 @@ class $$ScheduleSlotsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get weeksMask => $composableBuilder(
+    column: $table.weeksMask,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get fromPeriod => $composableBuilder(
+    column: $table.fromPeriod,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get toPeriod => $composableBuilder(
+    column: $table.toPeriod,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get enabled => $composableBuilder(
     column: $table.enabled,
     builder: (column) => ColumnOrderings(column),
@@ -13724,6 +14278,17 @@ class $$ScheduleSlotsTableAnnotationComposer
   GeneratedColumn<int> get weekTo =>
       $composableBuilder(column: $table.weekTo, builder: (column) => column);
 
+  GeneratedColumn<int> get weeksMask =>
+      $composableBuilder(column: $table.weeksMask, builder: (column) => column);
+
+  GeneratedColumn<int> get fromPeriod => $composableBuilder(
+    column: $table.fromPeriod,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get toPeriod =>
+      $composableBuilder(column: $table.toPeriod, builder: (column) => column);
+
   GeneratedColumn<bool> get enabled =>
       $composableBuilder(column: $table.enabled, builder: (column) => column);
 
@@ -13790,6 +14355,9 @@ class $$ScheduleSlotsTableTableManager
                 Value<String?> locationText = const Value.absent(),
                 Value<int> weekFrom = const Value.absent(),
                 Value<int> weekTo = const Value.absent(),
+                Value<int> weeksMask = const Value.absent(),
+                Value<int?> fromPeriod = const Value.absent(),
+                Value<int?> toPeriod = const Value.absent(),
                 Value<bool> enabled = const Value.absent(),
               }) => ScheduleSlotsCompanion(
                 id: id,
@@ -13802,6 +14370,9 @@ class $$ScheduleSlotsTableTableManager
                 locationText: locationText,
                 weekFrom: weekFrom,
                 weekTo: weekTo,
+                weeksMask: weeksMask,
+                fromPeriod: fromPeriod,
+                toPeriod: toPeriod,
                 enabled: enabled,
               ),
           createCompanionCallback:
@@ -13816,6 +14387,9 @@ class $$ScheduleSlotsTableTableManager
                 Value<String?> locationText = const Value.absent(),
                 Value<int> weekFrom = const Value.absent(),
                 Value<int> weekTo = const Value.absent(),
+                Value<int> weeksMask = const Value.absent(),
+                Value<int?> fromPeriod = const Value.absent(),
+                Value<int?> toPeriod = const Value.absent(),
                 Value<bool> enabled = const Value.absent(),
               }) => ScheduleSlotsCompanion.insert(
                 id: id,
@@ -13828,6 +14402,9 @@ class $$ScheduleSlotsTableTableManager
                 locationText: locationText,
                 weekFrom: weekFrom,
                 weekTo: weekTo,
+                weeksMask: weeksMask,
+                fromPeriod: fromPeriod,
+                toPeriod: toPeriod,
                 enabled: enabled,
               ),
           withReferenceMapper: (p0) => p0
@@ -13899,12 +14476,16 @@ typedef $$TimetablePrefsTableCreateCompanionBuilder =
     TimetablePrefsCompanion Function({
       Value<int> id,
       Value<String> periodsJson,
+      Value<String?> semesterStart,
+      Value<int?> maxWeek,
       required DateTime updatedAt,
     });
 typedef $$TimetablePrefsTableUpdateCompanionBuilder =
     TimetablePrefsCompanion Function({
       Value<int> id,
       Value<String> periodsJson,
+      Value<String?> semesterStart,
+      Value<int?> maxWeek,
       Value<DateTime> updatedAt,
     });
 
@@ -13924,6 +14505,16 @@ class $$TimetablePrefsTableFilterComposer
 
   ColumnFilters<String> get periodsJson => $composableBuilder(
     column: $table.periodsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get semesterStart => $composableBuilder(
+    column: $table.semesterStart,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get maxWeek => $composableBuilder(
+    column: $table.maxWeek,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -13952,6 +14543,16 @@ class $$TimetablePrefsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get semesterStart => $composableBuilder(
+    column: $table.semesterStart,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get maxWeek => $composableBuilder(
+    column: $table.maxWeek,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -13974,6 +14575,14 @@ class $$TimetablePrefsTableAnnotationComposer
     column: $table.periodsJson,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get semesterStart => $composableBuilder(
+    column: $table.semesterStart,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get maxWeek =>
+      $composableBuilder(column: $table.maxWeek, builder: (column) => column);
 
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
@@ -14014,20 +14623,28 @@ class $$TimetablePrefsTableTableManager
               ({
                 Value<int> id = const Value.absent(),
                 Value<String> periodsJson = const Value.absent(),
+                Value<String?> semesterStart = const Value.absent(),
+                Value<int?> maxWeek = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
               }) => TimetablePrefsCompanion(
                 id: id,
                 periodsJson: periodsJson,
+                semesterStart: semesterStart,
+                maxWeek: maxWeek,
                 updatedAt: updatedAt,
               ),
           createCompanionCallback:
               ({
                 Value<int> id = const Value.absent(),
                 Value<String> periodsJson = const Value.absent(),
+                Value<String?> semesterStart = const Value.absent(),
+                Value<int?> maxWeek = const Value.absent(),
                 required DateTime updatedAt,
               }) => TimetablePrefsCompanion.insert(
                 id: id,
                 periodsJson: periodsJson,
+                semesterStart: semesterStart,
+                maxWeek: maxWeek,
                 updatedAt: updatedAt,
               ),
           withReferenceMapper: (p0) => p0
@@ -14062,6 +14679,186 @@ typedef $$TimetablePrefsTableProcessedTableManager =
         BaseReferences<_$AppDatabase, $TimetablePrefsTable, TimetablePref>,
       ),
       TimetablePref,
+      PrefetchHooks Function()
+    >;
+typedef $$UnscheduledCoursesTableCreateCompanionBuilder =
+    UnscheduledCoursesCompanion Function({
+      Value<int> id,
+      required String title,
+      Value<String> credits,
+    });
+typedef $$UnscheduledCoursesTableUpdateCompanionBuilder =
+    UnscheduledCoursesCompanion Function({
+      Value<int> id,
+      Value<String> title,
+      Value<String> credits,
+    });
+
+class $$UnscheduledCoursesTableFilterComposer
+    extends Composer<_$AppDatabase, $UnscheduledCoursesTable> {
+  $$UnscheduledCoursesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get credits => $composableBuilder(
+    column: $table.credits,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$UnscheduledCoursesTableOrderingComposer
+    extends Composer<_$AppDatabase, $UnscheduledCoursesTable> {
+  $$UnscheduledCoursesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get credits => $composableBuilder(
+    column: $table.credits,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$UnscheduledCoursesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $UnscheduledCoursesTable> {
+  $$UnscheduledCoursesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get credits =>
+      $composableBuilder(column: $table.credits, builder: (column) => column);
+}
+
+class $$UnscheduledCoursesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $UnscheduledCoursesTable,
+          UnscheduledCourse,
+          $$UnscheduledCoursesTableFilterComposer,
+          $$UnscheduledCoursesTableOrderingComposer,
+          $$UnscheduledCoursesTableAnnotationComposer,
+          $$UnscheduledCoursesTableCreateCompanionBuilder,
+          $$UnscheduledCoursesTableUpdateCompanionBuilder,
+          (
+            UnscheduledCourse,
+            BaseReferences<
+              _$AppDatabase,
+              $UnscheduledCoursesTable,
+              UnscheduledCourse
+            >,
+          ),
+          UnscheduledCourse,
+          PrefetchHooks Function()
+        > {
+  $$UnscheduledCoursesTableTableManager(
+    _$AppDatabase db,
+    $UnscheduledCoursesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$UnscheduledCoursesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$UnscheduledCoursesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$UnscheduledCoursesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<String> credits = const Value.absent(),
+              }) => UnscheduledCoursesCompanion(
+                id: id,
+                title: title,
+                credits: credits,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String title,
+                Value<String> credits = const Value.absent(),
+              }) => UnscheduledCoursesCompanion.insert(
+                id: id,
+                title: title,
+                credits: credits,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$UnscheduledCoursesTable, UnscheduledCourse>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $UnscheduledCoursesTable,
+                    UnscheduledCourse
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$UnscheduledCoursesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $UnscheduledCoursesTable,
+      UnscheduledCourse,
+      $$UnscheduledCoursesTableFilterComposer,
+      $$UnscheduledCoursesTableOrderingComposer,
+      $$UnscheduledCoursesTableAnnotationComposer,
+      $$UnscheduledCoursesTableCreateCompanionBuilder,
+      $$UnscheduledCoursesTableUpdateCompanionBuilder,
+      (
+        UnscheduledCourse,
+        BaseReferences<
+          _$AppDatabase,
+          $UnscheduledCoursesTable,
+          UnscheduledCourse
+        >,
+      ),
+      UnscheduledCourse,
       PrefetchHooks Function()
     >;
 typedef $$UserProfilesTableCreateCompanionBuilder =
@@ -15122,6 +15919,8 @@ class $AppDatabaseManager {
       $$ScheduleSlotsTableTableManager(_db, _db.scheduleSlots);
   $$TimetablePrefsTableTableManager get timetablePrefs =>
       $$TimetablePrefsTableTableManager(_db, _db.timetablePrefs);
+  $$UnscheduledCoursesTableTableManager get unscheduledCourses =>
+      $$UnscheduledCoursesTableTableManager(_db, _db.unscheduledCourses);
   $$UserProfilesTableTableManager get userProfiles =>
       $$UserProfilesTableTableManager(_db, _db.userProfiles);
   $$AlgorithmConfigsTableTableManager get algorithmConfigs =>

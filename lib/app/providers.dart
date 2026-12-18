@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/constants/enums.dart';
 import '../data/datasources/weather/weather_clients.dart';
 import '../data/db/app_database.dart';
+import '../data/pdf_import_service.dart';
 import '../data/repositories/outfit_repository.dart';
 import '../data/repositories/schedule_repository.dart';
 import '../data/repositories/wardrobe_repository.dart';
@@ -77,6 +78,20 @@ final scheduleRepositoryProvider = Provider<ScheduleRepository>(
 
 final scheduleSlotsProvider = FutureProvider<List<ScheduleSlot>>(
   (ref) => ref.watch(scheduleRepositoryProvider).all(),
+);
+
+/// 学期开学日与最大周数（截图导入时可为空；PDF 导入后供周次切换用）。
+final scheduleSemesterProvider = FutureProvider<({String? start, int? maxWeek})>(
+  (ref) => ref.watch(scheduleRepositoryProvider).semesterInfo(),
+);
+
+/// 没有排课时间的课程（PDF 的「未排课」页）。
+final unscheduledCoursesProvider = FutureProvider<List<UnscheduledCourse>>(
+  (ref) => ref.watch(scheduleRepositoryProvider).unscheduledCourses(),
+);
+
+final pdfImportServiceProvider = Provider<PdfImportService>(
+  (ref) => const PdfImportService(),
 );
 
 /// 课表作息：导入截图时记下来的那份；没有就用本机默认作息。

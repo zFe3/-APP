@@ -17,7 +17,7 @@ void main() {
     verifier = SchemaVerifier(GeneratedHelper());
   });
 
-  test('v1 → v2：只剩新增表，旧数据不丢', () async {
+  test('v1 → 最新：旧数据不丢，新表可用', () async {
     // 1. 从 v1 结构建库（等价于老版本用户升级前的状态）
     final connection = await verifier.startAt(1);
     final db = AppDatabase.forTesting(connection);
@@ -40,8 +40,9 @@ void main() {
           ),
         );
 
-    // 3. 升级到 v2 并校验结构
-    await verifier.migrateAndValidate(db, 2);
+    // 3. 升级到最新结构并校验（原来这里验证到 v2；schema 升到 v4 后
+    // 旧断言（老数据还在、新表可用）保持不变，只把目标版本换成最新）
+    await verifier.migrateAndValidate(db, 4);
 
     // 4. 老数据还在，新表可用
     final snapshots = await db.select(db.weatherSnapshots).get();
@@ -63,6 +64,59 @@ void main() {
     final connection = await verifier.startAt(2);
     final db = AppDatabase.forTesting(connection);
     await verifier.migrateAndValidate(db, 2);
+    await db.close();
+  });
+
+  test('v3 → v4：旧课表保留且周次位图归零，节次号留空', () async {
+    final connection = await verifier.startAt(3);
+    final db = AppDatabase.forTesting(connection);
+
+    await db.customStatement(
+      "INSERT INTO schedule_slots "
+      "(weekday, start_min, end_min, title, activity, week_from, week_to, "
+      "enabled) VALUES (2, 480, 635, '高等代数A1', 'lesson', 1, 18, 1)",
+    );
+    await db.customStatement(
+      "INSERT INTO timetable_prefs (id, periods_json, updated_at) "
+      "VALUES (1, '[]', 1)",
+    );
+
+    await verifier.migrateAndValidate(db, 4);
+
+    final rows = await db.select(db.scheduleSlots).get();
+    expect(rows, hasLength(1));
+    expect(rows.single.title, '高等代数A1');
+    expect(rows.single.weeksMask, 0);
+    expect(rows.single.fromPeriod, equals(null));
+    expect(rows.single.toPeriod, equals(null));
+
+    await db.into(db.unscheduledCourses).insert(
+          UnscheduledCoursesCompanion.insert(
+            title: '军训',
+            credits: const Value('48.0'),
+          ),
+        );
+    expect(await db.select(db.unscheduledCourses).get(), hasLength(1));
+
+    await db.into(db.timetablePrefs).insertOnConflictUpdate(
+          TimetablePrefsCompanion.insert(
+            id: const Value(1),
+            semesterStart: const Value('2026-08-31'),
+            maxWeek: const Value(19),
+            updatedAt: DateTime(2026, 12, 18),
+          ),
+        );
+    final pref = await db.select(db.timetablePrefs).getSingle();
+    expect(pref.semesterStart, '2026-08-31');
+    expect(pref.maxWeek, 19);
+
+    await db.close();
+  });
+
+  test('v4 全新建库结构正确', () async {
+    final connection = await verifier.startAt(4);
+    final db = AppDatabase.forTesting(connection);
+    await verifier.migrateAndValidate(db, 4);
     await db.close();
   });
 }

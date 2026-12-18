@@ -1,5 +1,7 @@
 package cn.pcxx.student_overview
 
+import android.app.Activity
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
@@ -13,11 +15,30 @@ import java.io.File
 
 class MainActivity : FlutterActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var pendingPick: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
+                if (call.method == "pickPdf") {
+                    if (pendingPick != null) {
+                        result.error("busy", "正在选文件", null)
+                        return@setMethodCallHandler
+                    }
+                    pendingPick = result
+                    try {
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "application/pdf"
+                        }
+                        startActivityForResult(intent, REQ_PICK_PDF)
+                    } catch (t: Throwable) {
+                        pendingPick = null
+                        result.error("pick_failed", "没能打开文件选择器", null)
+                    }
+                    return@setMethodCallHandler
+                }
                 if (call.method != "extractWords") {
                     result.notImplemented()
                     return@setMethodCallHandler
@@ -42,6 +63,31 @@ class MainActivity : FlutterActivity() {
                     }
                 }.start()
             }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_PICK_PDF) return
+        val pending = pendingPick ?: return
+        pendingPick = null
+        if (resultCode != Activity.RESULT_OK) {
+            pending.success(null)
+            return
+        }
+        val uri = data?.data
+        if (uri == null) {
+            pending.success(null)
+            return
+        }
+        try {
+            val out = File(cacheDir, "timetable_import.pdf")
+            contentResolver.openInputStream(uri)?.use { input ->
+                out.outputStream().use { output -> input.copyTo(output) }
+            } ?: throw IllegalStateException("读取 PDF 失败")
+            pending.success(out.absolutePath)
+        } catch (t: Throwable) {
+            pending.error("pick_failed", "读取 PDF 失败", null)
+        }
     }
 
     private fun extract(path: String): Map<String, Any> {
@@ -134,5 +180,6 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val CHANNEL = "cn.pcxx.student_overview/pdf"
+        private const val REQ_PICK_PDF = 4192
     }
 }

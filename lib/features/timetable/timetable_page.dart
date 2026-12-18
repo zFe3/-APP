@@ -5,9 +5,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/providers.dart';
 import '../../data/db/app_database.dart';
 import '../../domain/timetable/course_parser.dart';
+import '../../domain/timetable/pdf_import_plan.dart';
 import '../../domain/timetable/period_times.dart';
 import '../../domain/timetable/review_hints.dart';
 import '../../domain/timetable/timetable_importer.dart';
+import '../../domain/timetable/week_mask.dart';
+import 'pdf_review_page.dart';
+import 'semester_start_dialog.dart';
 
 /// 把导入时的异常翻成用户看得懂的一句话 + 下一步动作。
 ///
@@ -33,6 +37,26 @@ String friendlyScanError(Object error) {
   return '这张图没能识别出来。换一张更清楚的截图，或者退出应用重进后再试。';
 }
 
+/// PDF 导入失败时的中文提示：不把异常类名、英文堆栈或文件路径摊到界面上。
+String friendlyPdfError(Object error) {
+  final lower = error.toString().toLowerCase();
+  if (error is FormatException) {
+    final message = error.message.trim();
+    if (message.isNotEmpty) {
+      return '这份 PDF 没能导入：$message。'
+          '请确认是大工教务导出的学生大课表 PDF，再试一次。';
+    }
+    return '这份 PDF 里没读出课表。换一份教务导出的学生大课表 PDF 再试。';
+  }
+  if (lower.contains('missingplugin') || lower.contains('no implementation')) {
+    return '这台手机还不支持 PDF 导入，请更新到最新版本后再试。';
+  }
+  if (lower.contains('pick') || lower.contains('读取 pdf')) {
+    return '没能打开文件选择器。重新点一次「从教务 PDF 导入」。';
+  }
+  return '这份 PDF 打不开或不是教务课表。换一份教务导出的 PDF 再试。';
+}
+
 /// 我的课表：一周一张格子，每门课是一个块。
 ///
 /// 识别一定不会全对（截图来自各家教务 App，字号和配色都不一样），所以流程是
@@ -53,6 +77,10 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   int _stageDone = 0;
   int _stageTotal = 0;
 
+  /// 当前选中的周（null = 跟随「本周」）；「未排课」是周次切换的最后一页。
+  int? _selectedWeek;
+  bool _showUnscheduled = false;
+
   /// 当前作息：导入过就按图上的，没导入过按本机默认。
   List<PeriodTime> get _periods =>
       ref.read(schedulePeriodsProvider).value ?? kDefaultPeriodTimes;
@@ -60,6 +88,8 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   @override
   Widget build(BuildContext context) {
     final slots = ref.watch(scheduleSlotsProvider);
+    final semester = ref.watch(scheduleSemesterProvider);
+    final unscheduled = ref.watch(unscheduledCoursesProvider);
     final periods =
         ref.watch(schedulePeriodsProvider).value ?? kDefaultPeriodTimes;
 
@@ -67,6 +97,15 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       appBar: AppBar(
         title: const Text('我的课表'),
         actions: [
+          Tooltip(
+            message: '从教务 PDF 导入',
+            child: TextButton.icon(
+              key: const ValueKey('import-pdf-action'),
+              onPressed: _busy ? null : _importPdf,
+              icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+              label: const Text('PDF 导入'),
+            ),
+          ),
           IconButton(
             tooltip: '清空课表',
             onPressed: _busy ? null : _clear,
@@ -74,11 +113,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           ),
         ],
       ),
-      body: slots.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('读取课表失败：${e.runtimeType}')),
-        data: (rows) => rows.isEmpty ? _empty(context) : _grid(context, rows, periods),
-      ),
+      body: _body(context, slots, semester, unscheduled, periods),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _busy ? null : _import,
         icon: _busy
@@ -91,6 +126,357 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
         label: Text(_busy ? '识别中…' : '导入课表截图'),
       ),
       bottomNavigationBar: _bottomBar(context),
+    );
+  }
+
+  Widget _body(
+    BuildContext context,
+    AsyncValue<List<ScheduleSlot>> slots,
+    AsyncValue<({String? start, int? maxWeek})> semester,
+    AsyncValue<List<UnscheduledCourse>> unscheduled,
+    List<PeriodTime> periods,
+  ) {
+    if (slots.isLoading || semester.isLoading || unscheduled.isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (slots.hasError || semester.hasError || unscheduled.hasError) {
+      return const Center(child: Text('读取课表失败，退出应用重进一次试试'));
+    }
+    final rows = slots.value ?? const <ScheduleSlot>[];
+    final sem = semester.value ?? (start: null, maxWeek: null);
+    final uns = unscheduled.value ?? const <UnscheduledCourse>[];
+    if (rows.isEmpty && uns.isEmpty) return _empty(context);
+
+    final start = parseDateOnly(sem.start);
+    if (start == null) {
+      // 截图导入的旧数据没有开学日：不做周次过滤，保持原样显示。
+      if (rows.isEmpty) return _unscheduledView(context, uns);
+      return _grid(context, rows, periods);
+    }
+
+    final maxWeek = (sem.maxWeek ?? 18).clamp(1, 53);
+    final currentWeek = weekNumberFor(DateTime.now(), start);
+    final shownWeek = _selectedWeek ?? currentWeek;
+    final inRange = shownWeek >= 1 && shownWeek <= maxWeek;
+
+    Widget content;
+    if (_showUnscheduled) {
+      content = _unscheduledView(context, uns);
+    } else if (!inRange) {
+      content = _outOfSemester(
+        context,
+        start,
+        currentWeek,
+        maxWeek,
+        hasUnscheduled: uns.isNotEmpty,
+      );
+    } else {
+      final weekRows = rows
+          .where((r) => weeksMaskContains(r.weeksMask, shownWeek))
+          .toList();
+      content = _grid(context, weekRows, periods);
+    }
+
+    return Column(
+      children: [
+        _weekBar(
+          context,
+          currentWeek: currentWeek,
+          shownWeek: shownWeek,
+          maxWeek: maxWeek,
+          unscheduledCount: uns.length,
+          inRange: inRange,
+        ),
+        Expanded(child: content),
+      ],
+    );
+  }
+
+  Widget _weekBar(
+    BuildContext context, {
+    required int currentWeek,
+    required int shownWeek,
+    required int maxWeek,
+    required int unscheduledCount,
+    required bool inRange,
+  }) {
+    final theme = Theme.of(context);
+    final showingUnscheduled = _showUnscheduled;
+    final String label;
+    if (showingUnscheduled) {
+      label = '未排课${unscheduledCount > 0 ? '（$unscheduledCount）' : ''}';
+    } else if (inRange) {
+      label = '第 $shownWeek 周${shownWeek == currentWeek ? ' · 本周' : ''}';
+    } else {
+      label = '第 $shownWeek 周（不在学期内）';
+    }
+
+    VoidCallback? onPrev;
+    if (showingUnscheduled) {
+      onPrev = () => setState(() {
+            _showUnscheduled = false;
+            _selectedWeek = maxWeek;
+          });
+    } else if (inRange && shownWeek > 1) {
+      onPrev = () => setState(() => _selectedWeek = shownWeek - 1);
+    }
+
+    VoidCallback? onNext;
+    if (!showingUnscheduled && inRange) {
+      if (shownWeek < maxWeek) {
+        onNext = () => setState(() => _selectedWeek = shownWeek + 1);
+      } else {
+        // 最大周的下一页就是「未排课」。
+        onNext = () => setState(() => _showUnscheduled = true);
+      }
+    }
+
+    return Material(
+      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: Row(
+          children: [
+            IconButton(
+              key: const ValueKey('week-prev'),
+              tooltip: '上一周',
+              onPressed: onPrev,
+              icon: const Icon(Icons.chevron_left),
+            ),
+            Expanded(
+              child: Center(
+                child: TextButton(
+                  key: const ValueKey('week-picker'),
+                  onPressed: () => _pickWeek(
+                    currentWeek: currentWeek,
+                    selectedWeek: shownWeek,
+                    maxWeek: maxWeek,
+                    unscheduledCount: unscheduledCount,
+                    inRange: inRange,
+                  ),
+                  child: Text(
+                    label,
+                    style: theme.textTheme.titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
+            ),
+            IconButton(
+              key: const ValueKey('week-next'),
+              tooltip: '下一周',
+              onPressed: onNext,
+              icon: const Icon(Icons.chevron_right),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickWeek({
+    required int currentWeek,
+    required int selectedWeek,
+    required int maxWeek,
+    required int unscheduledCount,
+    required bool inRange,
+  }) async {
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) {
+        final height = MediaQuery.of(ctx).size.height * 0.55;
+        return SafeArea(
+          child: SizedBox(
+            height: height,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: Text(
+                    '选择周次',
+                    style: Theme.of(ctx).textTheme.titleMedium,
+                  ),
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    itemCount: maxWeek + 1,
+                    itemBuilder: (context, i) {
+                      if (i < maxWeek) {
+                        final w = i + 1;
+                        final selected =
+                            !_showUnscheduled && inRange && selectedWeek == w;
+                        return ListTile(
+                          key: ValueKey('week-option-$w'),
+                          dense: true,
+                          title: Text(w == currentWeek ? '第 $w 周 · 本周' : '第 $w 周'),
+                          trailing: selected
+                              ? Icon(
+                                  Icons.check,
+                                  color: Theme.of(context).colorScheme.primary,
+                                )
+                              : null,
+                          onTap: () => Navigator.of(ctx).pop(w),
+                        );
+                      }
+                      return ListTile(
+                        key: const ValueKey('week-option-unscheduled'),
+                        dense: true,
+                        title: const Text('未排课'),
+                        subtitle: Text(
+                          unscheduledCount == 0
+                              ? '没有未排课的课程'
+                              : '$unscheduledCount 门没有时间的课程',
+                        ),
+                        trailing: _showUnscheduled
+                            ? Icon(
+                                Icons.check,
+                                color: Theme.of(context).colorScheme.primary,
+                              )
+                            : null,
+                        onTap: () => Navigator.of(ctx).pop(0),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (picked == 0) {
+        _showUnscheduled = true;
+      } else {
+        _showUnscheduled = false;
+        _selectedWeek = picked;
+      }
+    });
+  }
+
+  Widget _outOfSemester(
+    BuildContext context,
+    DateTime start,
+    int currentWeek,
+    int maxWeek, {
+    required bool hasUnscheduled,
+  }) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.event_busy_outlined,
+              size: 48,
+              color: theme.colorScheme.outline,
+            ),
+            const SizedBox(height: 12),
+            Text('现在不在学期内', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Text(
+              '开学日是 ${dateToText(start)}，按今天算是第 $currentWeek 周，'
+              '这学期一共 $maxWeek 周。',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 20),
+            FilledButton(
+              key: const ValueKey('go-week-1'),
+              onPressed: () => setState(() {
+                _showUnscheduled = false;
+                _selectedWeek = 1;
+              }),
+              child: const Text('切到第 1 周'),
+            ),
+            if (hasUnscheduled) ...[
+              const SizedBox(height: 10),
+              OutlinedButton(
+                key: const ValueKey('go-unscheduled'),
+                onPressed: () => setState(() => _showUnscheduled = true),
+                child: const Text('查看未排课'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _unscheduledView(
+    BuildContext context,
+    List<UnscheduledCourse> courses,
+  ) {
+    final theme = Theme.of(context);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+      children: [
+        Text(
+          '未排课',
+          style: theme.textTheme.titleMedium
+              ?.copyWith(fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          '这些课程在教务 PDF 里没有排上课表时间。',
+          style: theme.textTheme.bodySmall,
+        ),
+        const SizedBox(height: 12),
+        if (courses.isEmpty)
+          Text('没有未排课的课程', style: theme.textTheme.bodyMedium)
+        else
+          Table(
+            key: const ValueKey('unscheduled-table'),
+            border: TableBorder.all(color: theme.colorScheme.outlineVariant),
+            columnWidths: const {
+              0: FlexColumnWidth(2.6),
+              1: FlexColumnWidth(1.2),
+            },
+            children: [
+              TableRow(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text(
+                      '课程',
+                      style: theme.textTheme.labelMedium
+                          ?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text(
+                      '学分/学时',
+                      style: theme.textTheme.labelMedium
+                          ?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+              for (final c in courses)
+                TableRow(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(8),
+                      child:
+                          Text(c.title, style: theme.textTheme.bodySmall),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Text(
+                        c.credits.isEmpty ? '—' : c.credits,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+      ],
     );
   }
 
@@ -152,6 +538,13 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
               label: const Text('选一张课表截图'),
             ),
             const SizedBox(height: 10),
+            OutlinedButton.icon(
+              key: const ValueKey('import-pdf-empty'),
+              onPressed: _busy ? null : _importPdf,
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              label: const Text('从教务 PDF 导入'),
+            ),
+            const SizedBox(height: 10),
             TextButton.icon(
               onPressed: () => _editAt(1, 1),
               icon: const Icon(Icons.edit_outlined),
@@ -171,7 +564,13 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     // 只画到用得着的最后一节，免得下面拖出一大片空白；至少留 8 节。
     var lastPeriod = 8;
     for (final r in rows) {
-      final span = _periodsOf(r.startMin, r.endMin, all);
+      final span = periodSpanForSlot(
+        fromPeriod: r.fromPeriod,
+        toPeriod: r.toPeriod,
+        startMin: r.startMin,
+        endMin: r.endMin,
+        periods: all,
+      );
       lastPeriod = _max(lastPeriod, span.to);
     }
     final periods = all.where((p) => p.index <= lastPeriod).toList();
@@ -225,8 +624,13 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     try {
       if (result == _SlotEditor.deleted) {
         await repo.remove(slot.id);
-      } else if (result is ParsedCourse) {
-        await repo.update(slot.id, result);
+      } else if (result is _SlotEdit) {
+        await repo.update(
+          slot.id,
+          result.course,
+          fromPeriod: result.fromPeriod,
+          toPeriod: result.toPeriod,
+        );
       }
     } catch (_) {
       if (mounted) {
@@ -248,9 +652,9 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       builder: (_) =>
           _SlotEditor(weekday: weekday, period: period, periods: _periods),
     );
-    if (result is! ParsedCourse || !mounted) return;
+    if (result is! _SlotEdit || !mounted) return;
     try {
-      await ref.read(scheduleRepositoryProvider).add(result);
+      await ref.read(scheduleRepositoryProvider).add(result.course);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -265,6 +669,8 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   void _reload() {
     ref.invalidate(scheduleSlotsProvider);
     ref.invalidate(schedulePeriodsProvider);
+    ref.invalidate(scheduleSemesterProvider);
+    ref.invalidate(unscheduledCoursesProvider);
     ref.invalidate(outfitDeckProvider);
   }
 
@@ -336,6 +742,80 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       if (mounted) setState(() => _error = friendlyScanError(e));
     } finally {
       // 共享引擎不在单次导入结束时释放：下次导入还要用，重新加载模型约 0.85 秒。
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _stage = null;
+          _stageDone = 0;
+          _stageTotal = 0;
+        });
+      }
+    }
+  }
+
+  Future<void> _importPdf() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _stage = '正在打开文件';
+      _stageDone = 0;
+      _stageTotal = 0;
+    });
+    try {
+      final service = ref.read(pdfImportServiceProvider);
+      final path = await service.pickPdf();
+      if (path == null || path.isEmpty) return;
+      if (!mounted) return;
+      setState(() => _stage = '正在解析 PDF');
+      final table = await service.parsePdf(path);
+      if (!mounted) return;
+
+      final start = await showSemesterStartDialog(
+        context,
+        initial: table.semesterStart,
+      );
+      if (start == null || !mounted) return;
+
+      final confirmed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => PdfReviewPage(table: table, semesterStart: start),
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+
+      final plan = planPdfImport(
+        table,
+        periods: kDefaultPeriodTimes,
+        semesterStart: start,
+      );
+      if (plan.slots.isEmpty && plan.unscheduled.isEmpty) {
+        setState(() => _error = '这份 PDF 里没找到课程。换一份教务导出的学生大课表 PDF 再试。');
+        return;
+      }
+      setState(() => _stage = '正在保存课表');
+      await ref.read(scheduleRepositoryProvider).replaceAllDetailed(
+            slots: plan.slots,
+            unscheduled: plan.unscheduled,
+            semesterStart: plan.semesterStart,
+            maxWeek: plan.maxWeek,
+          );
+      setState(() {
+        _selectedWeek = null;
+        _showUnscheduled = false;
+      });
+      _reload();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '已导入 ${plan.slots.length} 条排课，${plan.unscheduled.length} 门未排课',
+          ),
+        ),
+      );
+    } catch (e, stack) {
+      debugPrint('PDF 导入失败：$e\n$stack');
+      if (mounted) setState(() => _error = friendlyPdfError(e));
+    } finally {
       if (mounted) {
         setState(() {
           _busy = false;
@@ -469,7 +949,13 @@ class _DayColumn extends StatelessWidget {
     final blocks = <Widget>[];
 
     for (final s in slots) {
-      final span0 = _periodsOf(s.startMin, s.endMin, periods);
+      final span0 = periodSpanForSlot(
+        fromPeriod: s.fromPeriod,
+        toPeriod: s.toPeriod,
+        startMin: s.startMin,
+        endMin: s.endMin,
+        periods: periods,
+      );
       final from = span0.from;
       final to = span0.to;
       final first = byPeriod.containsKey(from) ? from : periods.first.index;
@@ -635,6 +1121,16 @@ class _SlotEditor extends StatefulWidget {
   State<_SlotEditor> createState() => _SlotEditorState();
 }
 
+/// 编辑面板的结果：改好的课，以及需要同步回去的节次（只有原本就是
+/// PDF 导入、带 from/to 的课才带这里；截图导入的老数据继续用分钟算）。
+class _SlotEdit {
+  const _SlotEdit({required this.course, this.fromPeriod, this.toPeriod});
+
+  final ParsedCourse course;
+  final int? fromPeriod;
+  final int? toPeriod;
+}
+
 class _SlotEditorState extends State<_SlotEditor> {
   late final TextEditingController _title;
   late final TextEditingController _location;
@@ -654,7 +1150,13 @@ class _SlotEditorState extends State<_SlotEditor> {
       _from = p;
       _to = p;
     } else {
-      final span = _periodsOf(e.startMin, e.endMin, widget.periods);
+      final span = periodSpanForSlot(
+        fromPeriod: e.fromPeriod,
+        toPeriod: e.toPeriod,
+        startMin: e.startMin,
+        endMin: e.endMin,
+        periods: widget.periods,
+      );
       _from = span.from;
       _to = span.to;
     }
@@ -783,14 +1285,20 @@ class _SlotEditorState extends State<_SlotEditor> {
     }
     final from = widget.periods.firstWhere((p) => p.index == _from);
     final to = widget.periods.firstWhere((p) => p.index == _to);
+    final e = widget.existing;
+    final pinned = e != null && (e.fromPeriod != null || e.toPeriod != null);
     Navigator.pop(
       context,
-      ParsedCourse(
-        weekday: _day,
-        startMin: from.startMin,
-        endMin: to.endMin,
-        title: title,
-        location: _location.text.trim(),
+      _SlotEdit(
+        course: ParsedCourse(
+          weekday: _day,
+          startMin: from.startMin,
+          endMin: to.endMin,
+          title: title,
+          location: _location.text.trim(),
+        ),
+        fromPeriod: pinned ? _from : null,
+        toPeriod: pinned ? _to : null,
       ),
     );
   }
@@ -848,50 +1356,9 @@ class _Row {
   }
 }
 
-/// 分钟 → 节次（上课用）：落在某一节里就是那一节，落在两节之间取「上课时间」最近的一节。
-///
-/// 不给区间加容差：作息是一节接一节、中间只隔 5 分钟，第 9 节 17:10 下课、
-/// 第 10 节 17:15 上课，容差一旦到 5 分钟，17:15 就会被第 9 节抢走——
-/// 于是「选第 10 节」存进去变成第 9 节（选 11 变成 10）。
-int _periodOfStart(int minutes, List<PeriodTime> list) {
-  for (final p in list) {
-    if (minutes >= p.startMin && minutes < p.endMin) return p.index;
-  }
-  var best = list.first.index;
-  var dist = double.infinity;
-  for (final p in list) {
-    final d = (p.startMin - minutes).abs().toDouble();
-    if (d < dist) {
-      dist = d;
-      best = p.index;
-    }
-  }
-  return best;
-}
-
-/// 分钟 → 节次（下课用）：落在某一节里就是那一节，落在两节之间取「下课时间」最近的一节。
-int _periodOfEnd(int minutes, List<PeriodTime> list) {
-  for (final p in list) {
-    if (minutes > p.startMin && minutes <= p.endMin) return p.index;
-  }
-  var best = list.first.index;
-  var dist = double.infinity;
-  for (final p in list) {
-    final d = (p.endMin - minutes).abs().toDouble();
-    if (d < dist) {
-      dist = d;
-      best = p.index;
-    }
-  }
-  return best;
-}
-
 /// 一段时间的起止节次：起点按上课时间归，终点按下课时间归，保证 `from <= to`。
 ({int from, int to}) _periodsOf(int startMin, int endMin, List<PeriodTime> list) {
-  var from = _periodOfStart(startMin, list);
-  var to = _periodOfEnd(endMin, list);
-  if (to < from) to = from;
-  return (from: from, to: to);
+  return periodSpanOf(startMin, endMin, list);
 }
 
 int _max(int a, int b) => a > b ? a : b;

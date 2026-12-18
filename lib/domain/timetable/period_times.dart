@@ -24,7 +24,79 @@ const List<PeriodTime> kDefaultPeriodTimes = [
   PeriodTime(9, 18 * 60, 18 * 60 + 45),
   PeriodTime(10, 18 * 60 + 55, 19 * 60 + 40),
   PeriodTime(11, 19 * 60 + 50, 20 * 60 + 35),
+  // 教务 PDF 的节次行有「9~12」：本机默认作息补到 12 节。
+  PeriodTime(12, 20 * 60 + 45, 21 * 60 + 30),
 ];
+
+/// 分钟 → 节次（上课用）：落在某一节里就是那一节，落在两节之间取「上课时间」最近的一节。
+///
+/// 不给区间加容差：作息是一节接一节、中间只隔 5 分钟，第 9 节 17:10 下课、
+/// 第 10 节 17:15 上课，容差一旦到 5 分钟，17:15 就会被第 9 节抢走——
+/// 于是「选第 10 节」存进去变成第 9 节（选 11 变成 10）。
+int periodOfStart(int minutes, List<PeriodTime> list) {
+  for (final p in list) {
+    if (minutes >= p.startMin && minutes < p.endMin) return p.index;
+  }
+  var best = list.first.index;
+  var dist = double.infinity;
+  for (final p in list) {
+    final d = (p.startMin - minutes).abs().toDouble();
+    if (d < dist) {
+      dist = d;
+      best = p.index;
+    }
+  }
+  return best;
+}
+
+/// 分钟 → 节次（下课用）：落在某一节里就是那一节，落在两节之间取「下课时间」最近的一节。
+int periodOfEnd(int minutes, List<PeriodTime> list) {
+  for (final p in list) {
+    if (minutes > p.startMin && minutes <= p.endMin) return p.index;
+  }
+  var best = list.first.index;
+  var dist = double.infinity;
+  for (final p in list) {
+    final d = (p.endMin - minutes).abs().toDouble();
+    if (d < dist) {
+      dist = d;
+      best = p.index;
+    }
+  }
+  return best;
+}
+
+/// 一段时间的起止节次：起点按上课时间归，终点按下课时间归，保证 `from <= to`。
+({int from, int to}) periodSpanOf(
+  int startMin,
+  int endMin,
+  List<PeriodTime> list,
+) {
+  final times = list.isEmpty ? kDefaultPeriodTimes : list;
+  var from = periodOfStart(startMin, times);
+  var to = periodOfEnd(endMin, times);
+  if (to < from) to = from;
+  return (from: from, to: to);
+}
+
+/// 显示用起止节次：有 from/to（PDF 导入或手动改过）就优先用，否则回退分钟反推。
+({int from, int to}) periodSpanForSlot({
+  int? fromPeriod,
+  int? toPeriod,
+  required int startMin,
+  required int endMin,
+  required List<PeriodTime> periods,
+}) {
+  final times = periods.isEmpty ? kDefaultPeriodTimes : periods;
+  if (fromPeriod != null && toPeriod != null) {
+    final hasFrom = times.any((p) => p.index == fromPeriod);
+    final hasTo = times.any((p) => p.index == toPeriod);
+    if (hasFrom && hasTo && toPeriod >= fromPeriod) {
+      return (from: fromPeriod, to: toPeriod);
+    }
+  }
+  return periodSpanOf(startMin, endMin, times);
+}
 
 /// 从整图 OCR 的词里收集「08:00」这种时间，配到节次上。
 ///

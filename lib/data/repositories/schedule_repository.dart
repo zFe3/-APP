@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import '../../core/constants/enums.dart';
 import '../../domain/timetable/course_parser.dart';
 import '../../domain/timetable/period_times.dart';
+import '../../domain/timetable/timetable_entry.dart';
 import '../db/app_database.dart';
 
 /// 课表落库。
@@ -40,12 +41,63 @@ class ScheduleRepository {
   }) async {
     await _db.transaction(() async {
       await _db.delete(_db.scheduleSlots).go();
+      await _db.delete(_db.unscheduledCourses).go();
       for (final c in courses) {
         await _insert(c);
       }
       await _writePeriods(periods);
     });
   }
+
+  /// PDF 导入整表替换：带周次位图、节次号与未排课课程。
+  ///
+  /// PDF 里没有作息时间，[periods] 固定写空，显示走本机默认作息。
+  Future<void> replaceAllDetailed({
+    required List<TimetableSlotDraft> slots,
+    List<UnscheduledCourseDraft> unscheduled = const [],
+    String? semesterStart,
+    int? maxWeek,
+  }) async {
+    await _db.transaction(() async {
+      await _db.delete(_db.scheduleSlots).go();
+      await _db.delete(_db.unscheduledCourses).go();
+      for (final d in slots) {
+        await _insertDraft(d);
+      }
+      for (final u in unscheduled) {
+        await _db.into(_db.unscheduledCourses).insert(
+              UnscheduledCoursesCompanion.insert(
+                title: u.title,
+                credits: Value(u.credits),
+              ),
+            );
+      }
+      await _writePrefs(
+        periods: const [],
+        semesterStart: semesterStart,
+        maxWeek: maxWeek,
+      );
+    });
+  }
+
+  /// 学期信息：开学日（yyyy-MM-dd，可空）与最大周数（可空）。
+  Future<({String? start, int? maxWeek})> semesterInfo() async {
+    final row = await (_db.select(_db.timetablePrefs)
+          ..where((t) => t.id.equals(1)))
+        .getSingleOrNull();
+    if (row == null) return (start: null, maxWeek: null);
+    return (start: row.semesterStart, maxWeek: row.maxWeek);
+  }
+
+  /// 未排课的课程（PDF 里没有周次格子的课程）。
+  Future<List<UnscheduledCourse>> unscheduledCourses() {
+    final q = _db.select(_db.unscheduledCourses)
+      ..orderBy([(t) => OrderingTerm(expression: t.id)]);
+    return q.get();
+  }
+
+  Future<void> saveSemester({String? start, int? maxWeek}) =>
+      _writePrefs(semesterStart: start, maxWeek: maxWeek);
 
   /// 本机存的作息（导入时从截图左侧读到的）。
   Future<List<PeriodTime>> periodTimes() async {
@@ -73,24 +125,51 @@ class ScheduleRepository {
 
   Future<void> savePeriodTimes(List<PeriodTime> periods) => _writePeriods(periods);
 
-  Future<void> _writePeriods(List<PeriodTime> periods) async {
-    final json = jsonEncode([
-      for (final p in periods) {'i': p.index, 's': p.startMin, 'e': p.endMin},
-    ]);
+  Future<void> _writePeriods(List<PeriodTime> periods) =>
+      _writePrefs(periods: periods);
+
+  /// 写偏好表的一项或多项，没传的字段保持原值。
+  Future<void> _writePrefs({
+    List<PeriodTime>? periods,
+    String? semesterStart,
+    int? maxWeek,
+    bool clearSemester = false,
+  }) async {
+    final row = await (_db.select(_db.timetablePrefs)
+          ..where((t) => t.id.equals(1)))
+        .getSingleOrNull();
+    final json = periods == null
+        ? (row?.periodsJson ?? '[]')
+        : jsonEncode([
+            for (final p in periods)
+              {'i': p.index, 's': p.startMin, 'e': p.endMin},
+          ]);
+    final start = clearSemester
+        ? null
+        : (semesterStart ?? row?.semesterStart);
+    final maxW = clearSemester ? null : (maxWeek ?? row?.maxWeek);
     await _db.into(_db.timetablePrefs).insertOnConflictUpdate(
           TimetablePrefsCompanion.insert(
             id: const Value(1),
             periodsJson: Value(json),
+            semesterStart: Value(start),
+            maxWeek: Value(maxW),
             updatedAt: DateTime.now(),
           ),
         );
   }
 
-  Future<void> add(ParsedCourse c) => _insert(c);
+  Future<void> add(ParsedCourse c, {int? fromPeriod, int? toPeriod}) =>
+      _insert(c, fromPeriod: fromPeriod, toPeriod: toPeriod);
 
   /// 改一门课的周几/节次/课名/地点。体育课的身份由课名重新判定，
   /// 所以改名成「体育…」会自动变成体育课，改掉也会退回普通课。
-  Future<void> update(int id, ParsedCourse c) =>
+  Future<void> update(
+    int id,
+    ParsedCourse c, {
+    int? fromPeriod,
+    int? toPeriod,
+  }) =>
       (_db.update(_db.scheduleSlots)..where((t) => t.id.equals(id))).write(
         ScheduleSlotsCompanion(
           weekday: Value(c.weekday),
@@ -99,24 +178,62 @@ class ScheduleRepository {
           title: Value(c.title),
           activity: Value(c.isPe ? Activity.pe : Activity.lesson),
           locationText: Value(c.location.isEmpty ? null : c.location),
+          fromPeriod: fromPeriod == null
+              ? const Value.absent()
+              : Value(fromPeriod),
+          toPeriod:
+              toPeriod == null ? const Value.absent() : Value(toPeriod),
         ),
       );
 
   Future<void> remove(int id) =>
       (_db.delete(_db.scheduleSlots)..where((t) => t.id.equals(id))).go();
 
-  Future<void> clear() => _db.delete(_db.scheduleSlots).go();
+  Future<void> clear() async {
+    await _db.transaction(() async {
+      await _db.delete(_db.scheduleSlots).go();
+      await _db.delete(_db.unscheduledCourses).go();
+    });
+  }
 
-  Future<int> _insert(ParsedCourse c) => _db.into(_db.scheduleSlots).insert(
-        ScheduleSlotsCompanion.insert(
-          weekday: c.weekday,
-          startMin: c.startMin,
-          endMin: c.endMin,
-          title: c.title,
-          activity: Value(c.isPe ? Activity.pe : Activity.lesson),
-          locationText: Value(c.location.isEmpty ? null : c.location),
-        ),
-      );
+  Future<int> _insert(
+    ParsedCourse c, {
+    int? fromPeriod,
+    int? toPeriod,
+  }) =>
+      _db.into(_db.scheduleSlots).insert(
+            ScheduleSlotsCompanion.insert(
+              weekday: c.weekday,
+              startMin: c.startMin,
+              endMin: c.endMin,
+              title: c.title,
+              activity: Value(c.isPe ? Activity.pe : Activity.lesson),
+              locationText: Value(c.location.isEmpty ? null : c.location),
+              fromPeriod: Value(fromPeriod),
+              toPeriod: Value(toPeriod),
+            ),
+          );
+
+  Future<int> _insertDraft(TimetableSlotDraft d) =>
+      _db.into(_db.scheduleSlots).insert(
+            ScheduleSlotsCompanion.insert(
+              weekday: d.course.weekday,
+              startMin: d.course.startMin,
+              endMin: d.course.endMin,
+              title: d.course.title,
+              activity: Value(
+                d.course.isPe ? Activity.pe : Activity.lesson,
+              ),
+              locationText: Value(
+                d.course.location.isEmpty ? null : d.course.location,
+              ),
+              weeksMask: Value(d.weeksMask),
+              fromPeriod: Value(d.fromPeriod),
+              toPeriod: Value(d.toPeriod),
+              weekFrom: Value(d.weekFrom),
+              weekTo: Value(d.weekTo),
+            ),
+          );
 }
 
 /// 今天有体育课吗？在哪上？

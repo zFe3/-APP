@@ -1,0 +1,161 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../domain/timetable/pdf_timetable_parser.dart';
+import '../../domain/timetable/week_mask.dart';
+
+/// PDF 导入校对页：确认 8 门有排课的课与它们的周次，以及 3 门没排课的课程。
+class PdfReviewPage extends StatelessWidget {
+  const PdfReviewPage({
+    super.key,
+    required this.table,
+    required this.semesterStart,
+  });
+
+  final PdfTimetable table;
+  final String semesterStart;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheduled = table.courses.where((c) => c.scheduled).toList();
+    final unscheduled = table.courses.where((c) => !c.scheduled).toList();
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('确认 PDF 课表'),
+        actions: [
+          TextButton(
+            key: const ValueKey('pdf-review-save'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
+        children: [
+          Text(
+            '开学日期：$semesterStart（所在自然周算第 1 周）\n'
+            '共 ${scheduled.length} 门有排课，${unscheduled.length} 门未排课。',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 12),
+          for (final c in scheduled) _ScheduledCard(course: c),
+          const SizedBox(height: 20),
+          Text(
+            '未排课',
+            style: theme.textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
+          if (unscheduled.isEmpty)
+            Text('没有未排课的课程', style: theme.textTheme.bodySmall)
+          else
+            _UnscheduledTable(courses: unscheduled),
+        ],
+      ),
+    );
+  }
+}
+
+class _ScheduledCard extends StatelessWidget {
+  const _ScheduledCard({required this.course});
+
+  final PdfCourse course;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      key: ValueKey('pdf-course-${course.note}'),
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    course.name,
+                    style: theme.textTheme.titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                if (course.credits.isNotEmpty)
+                  Text(
+                    '学分/学时 ${course.credits}',
+                    style: theme.textTheme.labelSmall,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            for (final s in course.sessions) ...[
+              Text(
+                '周${'一二三四五六日'[s.day - 1]} 第 ${s.startPeriod}–${s.endPeriod} 节'
+                '${s.room.isEmpty ? '' : ' · ${s.room}'}',
+                style: theme.textTheme.bodySmall,
+              ),
+              Text(
+                formatWeeks(s.weeks),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _UnscheduledTable extends StatelessWidget {
+  const _UnscheduledTable({required this.courses});
+
+  final List<PdfCourse> courses;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    TextStyle? headStyle =
+        theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600);
+    return Table(
+      key: const ValueKey('pdf-unscheduled-table'),
+      border: TableBorder.all(color: theme.colorScheme.outlineVariant),
+      columnWidths: const {0: FlexColumnWidth(2.6), 1: FlexColumnWidth(1.2)},
+      children: [
+        TableRow(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Text('课程', style: headStyle),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Text('学分/学时', style: headStyle),
+            ),
+          ],
+        ),
+        for (final c in courses)
+          TableRow(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Text(c.name, style: theme.textTheme.bodySmall),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Text(
+                  c.credits.isEmpty ? '—' : c.credits,
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}

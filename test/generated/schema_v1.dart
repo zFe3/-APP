@@ -4,7 +4,7 @@
 //
 import 'package:drift/drift.dart';
 
-class Clothings extends Table with TableInfo {
+class Clothings extends Table with TableInfo<Clothings, ClothingsData> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
@@ -219,8 +219,94 @@ class Clothings extends Table with TableInfo {
   @override
   Set<GeneratedColumn> get $primaryKey => {id};
   @override
-  Never map(Map<String, dynamic> data, {String? tablePrefix}) {
-    throw UnsupportedError('TableInfo.map in schema verification code');
+  ClothingsData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ClothingsData(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      layerRole: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}layer_role'],
+      )!,
+      sleeve: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sleeve'],
+      )!,
+      category: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}category'],
+      )!,
+      warmth: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}warmth'],
+      )!,
+      rValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}r_value'],
+      ),
+      windBlock: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}wind_block'],
+      )!,
+      waterproof: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}waterproof'],
+      )!,
+      imagePath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}image_path'],
+      ),
+      color: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}color'],
+      ),
+      formality: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}formality'],
+      )!,
+      activityTags: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}activity_tags'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      isFavorite: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}is_favorite'],
+      )!,
+      lastWornAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_worn_at'],
+      ),
+      wornCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}worn_count'],
+      )!,
+      note: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}note'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}deleted_at'],
+      ),
+    );
   }
 
   @override
@@ -230,13 +316,614 @@ class Clothings extends Table with TableInfo {
 
   @override
   List<String> get customConstraints => const [
-    'CHECK(warmth BETWEEN 1 AND 10)',
+    'CHECK (warmth BETWEEN 1 AND 10)',
   ];
   @override
   bool get dontWriteConstraints => true;
 }
 
-class Shoes extends Table with TableInfo {
+class ClothingsData extends DataClass implements Insertable<ClothingsData> {
+  final int id;
+  final String name;
+  final String layerRole;
+  final String sleeve;
+  final String category;
+  final int warmth;
+  final double? rValue;
+  final double windBlock;
+  final int waterproof;
+  final String? imagePath;
+  final String? color;
+  final int formality;
+  final String activityTags;
+  final String status;
+  final int isFavorite;
+  final int? lastWornAt;
+  final int wornCount;
+  final String? note;
+  final int createdAt;
+  final int updatedAt;
+  final int? deletedAt;
+  const ClothingsData({
+    required this.id,
+    required this.name,
+    required this.layerRole,
+    required this.sleeve,
+    required this.category,
+    required this.warmth,
+    this.rValue,
+    required this.windBlock,
+    required this.waterproof,
+    this.imagePath,
+    this.color,
+    required this.formality,
+    required this.activityTags,
+    required this.status,
+    required this.isFavorite,
+    this.lastWornAt,
+    required this.wornCount,
+    this.note,
+    required this.createdAt,
+    required this.updatedAt,
+    this.deletedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['name'] = Variable<String>(name);
+    map['layer_role'] = Variable<String>(layerRole);
+    map['sleeve'] = Variable<String>(sleeve);
+    map['category'] = Variable<String>(category);
+    map['warmth'] = Variable<int>(warmth);
+    if (!nullToAbsent || rValue != null) {
+      map['r_value'] = Variable<double>(rValue);
+    }
+    map['wind_block'] = Variable<double>(windBlock);
+    map['waterproof'] = Variable<int>(waterproof);
+    if (!nullToAbsent || imagePath != null) {
+      map['image_path'] = Variable<String>(imagePath);
+    }
+    if (!nullToAbsent || color != null) {
+      map['color'] = Variable<String>(color);
+    }
+    map['formality'] = Variable<int>(formality);
+    map['activity_tags'] = Variable<String>(activityTags);
+    map['status'] = Variable<String>(status);
+    map['is_favorite'] = Variable<int>(isFavorite);
+    if (!nullToAbsent || lastWornAt != null) {
+      map['last_worn_at'] = Variable<int>(lastWornAt);
+    }
+    map['worn_count'] = Variable<int>(wornCount);
+    if (!nullToAbsent || note != null) {
+      map['note'] = Variable<String>(note);
+    }
+    map['created_at'] = Variable<int>(createdAt);
+    map['updated_at'] = Variable<int>(updatedAt);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<int>(deletedAt);
+    }
+    return map;
+  }
+
+  ClothingsCompanion toCompanion(bool nullToAbsent) {
+    return ClothingsCompanion(
+      id: Value(id),
+      name: Value(name),
+      layerRole: Value(layerRole),
+      sleeve: Value(sleeve),
+      category: Value(category),
+      warmth: Value(warmth),
+      rValue: rValue == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rValue),
+      windBlock: Value(windBlock),
+      waterproof: Value(waterproof),
+      imagePath: imagePath == null && nullToAbsent
+          ? const Value.absent()
+          : Value(imagePath),
+      color: color == null && nullToAbsent
+          ? const Value.absent()
+          : Value(color),
+      formality: Value(formality),
+      activityTags: Value(activityTags),
+      status: Value(status),
+      isFavorite: Value(isFavorite),
+      lastWornAt: lastWornAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastWornAt),
+      wornCount: Value(wornCount),
+      note: note == null && nullToAbsent ? const Value.absent() : Value(note),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+    );
+  }
+
+  factory ClothingsData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ClothingsData(
+      id: serializer.fromJson<int>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      layerRole: serializer.fromJson<String>(json['layerRole']),
+      sleeve: serializer.fromJson<String>(json['sleeve']),
+      category: serializer.fromJson<String>(json['category']),
+      warmth: serializer.fromJson<int>(json['warmth']),
+      rValue: serializer.fromJson<double?>(json['rValue']),
+      windBlock: serializer.fromJson<double>(json['windBlock']),
+      waterproof: serializer.fromJson<int>(json['waterproof']),
+      imagePath: serializer.fromJson<String?>(json['imagePath']),
+      color: serializer.fromJson<String?>(json['color']),
+      formality: serializer.fromJson<int>(json['formality']),
+      activityTags: serializer.fromJson<String>(json['activityTags']),
+      status: serializer.fromJson<String>(json['status']),
+      isFavorite: serializer.fromJson<int>(json['isFavorite']),
+      lastWornAt: serializer.fromJson<int?>(json['lastWornAt']),
+      wornCount: serializer.fromJson<int>(json['wornCount']),
+      note: serializer.fromJson<String?>(json['note']),
+      createdAt: serializer.fromJson<int>(json['createdAt']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+      deletedAt: serializer.fromJson<int?>(json['deletedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'name': serializer.toJson<String>(name),
+      'layerRole': serializer.toJson<String>(layerRole),
+      'sleeve': serializer.toJson<String>(sleeve),
+      'category': serializer.toJson<String>(category),
+      'warmth': serializer.toJson<int>(warmth),
+      'rValue': serializer.toJson<double?>(rValue),
+      'windBlock': serializer.toJson<double>(windBlock),
+      'waterproof': serializer.toJson<int>(waterproof),
+      'imagePath': serializer.toJson<String?>(imagePath),
+      'color': serializer.toJson<String?>(color),
+      'formality': serializer.toJson<int>(formality),
+      'activityTags': serializer.toJson<String>(activityTags),
+      'status': serializer.toJson<String>(status),
+      'isFavorite': serializer.toJson<int>(isFavorite),
+      'lastWornAt': serializer.toJson<int?>(lastWornAt),
+      'wornCount': serializer.toJson<int>(wornCount),
+      'note': serializer.toJson<String?>(note),
+      'createdAt': serializer.toJson<int>(createdAt),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+      'deletedAt': serializer.toJson<int?>(deletedAt),
+    };
+  }
+
+  ClothingsData copyWith({
+    int? id,
+    String? name,
+    String? layerRole,
+    String? sleeve,
+    String? category,
+    int? warmth,
+    Value<double?> rValue = const Value.absent(),
+    double? windBlock,
+    int? waterproof,
+    Value<String?> imagePath = const Value.absent(),
+    Value<String?> color = const Value.absent(),
+    int? formality,
+    String? activityTags,
+    String? status,
+    int? isFavorite,
+    Value<int?> lastWornAt = const Value.absent(),
+    int? wornCount,
+    Value<String?> note = const Value.absent(),
+    int? createdAt,
+    int? updatedAt,
+    Value<int?> deletedAt = const Value.absent(),
+  }) => ClothingsData(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    layerRole: layerRole ?? this.layerRole,
+    sleeve: sleeve ?? this.sleeve,
+    category: category ?? this.category,
+    warmth: warmth ?? this.warmth,
+    rValue: rValue.present ? rValue.value : this.rValue,
+    windBlock: windBlock ?? this.windBlock,
+    waterproof: waterproof ?? this.waterproof,
+    imagePath: imagePath.present ? imagePath.value : this.imagePath,
+    color: color.present ? color.value : this.color,
+    formality: formality ?? this.formality,
+    activityTags: activityTags ?? this.activityTags,
+    status: status ?? this.status,
+    isFavorite: isFavorite ?? this.isFavorite,
+    lastWornAt: lastWornAt.present ? lastWornAt.value : this.lastWornAt,
+    wornCount: wornCount ?? this.wornCount,
+    note: note.present ? note.value : this.note,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+  );
+  ClothingsData copyWithCompanion(ClothingsCompanion data) {
+    return ClothingsData(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      layerRole: data.layerRole.present ? data.layerRole.value : this.layerRole,
+      sleeve: data.sleeve.present ? data.sleeve.value : this.sleeve,
+      category: data.category.present ? data.category.value : this.category,
+      warmth: data.warmth.present ? data.warmth.value : this.warmth,
+      rValue: data.rValue.present ? data.rValue.value : this.rValue,
+      windBlock: data.windBlock.present ? data.windBlock.value : this.windBlock,
+      waterproof: data.waterproof.present
+          ? data.waterproof.value
+          : this.waterproof,
+      imagePath: data.imagePath.present ? data.imagePath.value : this.imagePath,
+      color: data.color.present ? data.color.value : this.color,
+      formality: data.formality.present ? data.formality.value : this.formality,
+      activityTags: data.activityTags.present
+          ? data.activityTags.value
+          : this.activityTags,
+      status: data.status.present ? data.status.value : this.status,
+      isFavorite: data.isFavorite.present
+          ? data.isFavorite.value
+          : this.isFavorite,
+      lastWornAt: data.lastWornAt.present
+          ? data.lastWornAt.value
+          : this.lastWornAt,
+      wornCount: data.wornCount.present ? data.wornCount.value : this.wornCount,
+      note: data.note.present ? data.note.value : this.note,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ClothingsData(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('layerRole: $layerRole, ')
+          ..write('sleeve: $sleeve, ')
+          ..write('category: $category, ')
+          ..write('warmth: $warmth, ')
+          ..write('rValue: $rValue, ')
+          ..write('windBlock: $windBlock, ')
+          ..write('waterproof: $waterproof, ')
+          ..write('imagePath: $imagePath, ')
+          ..write('color: $color, ')
+          ..write('formality: $formality, ')
+          ..write('activityTags: $activityTags, ')
+          ..write('status: $status, ')
+          ..write('isFavorite: $isFavorite, ')
+          ..write('lastWornAt: $lastWornAt, ')
+          ..write('wornCount: $wornCount, ')
+          ..write('note: $note, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    id,
+    name,
+    layerRole,
+    sleeve,
+    category,
+    warmth,
+    rValue,
+    windBlock,
+    waterproof,
+    imagePath,
+    color,
+    formality,
+    activityTags,
+    status,
+    isFavorite,
+    lastWornAt,
+    wornCount,
+    note,
+    createdAt,
+    updatedAt,
+    deletedAt,
+  ]);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ClothingsData &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.layerRole == this.layerRole &&
+          other.sleeve == this.sleeve &&
+          other.category == this.category &&
+          other.warmth == this.warmth &&
+          other.rValue == this.rValue &&
+          other.windBlock == this.windBlock &&
+          other.waterproof == this.waterproof &&
+          other.imagePath == this.imagePath &&
+          other.color == this.color &&
+          other.formality == this.formality &&
+          other.activityTags == this.activityTags &&
+          other.status == this.status &&
+          other.isFavorite == this.isFavorite &&
+          other.lastWornAt == this.lastWornAt &&
+          other.wornCount == this.wornCount &&
+          other.note == this.note &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.deletedAt == this.deletedAt);
+}
+
+class ClothingsCompanion extends UpdateCompanion<ClothingsData> {
+  final Value<int> id;
+  final Value<String> name;
+  final Value<String> layerRole;
+  final Value<String> sleeve;
+  final Value<String> category;
+  final Value<int> warmth;
+  final Value<double?> rValue;
+  final Value<double> windBlock;
+  final Value<int> waterproof;
+  final Value<String?> imagePath;
+  final Value<String?> color;
+  final Value<int> formality;
+  final Value<String> activityTags;
+  final Value<String> status;
+  final Value<int> isFavorite;
+  final Value<int?> lastWornAt;
+  final Value<int> wornCount;
+  final Value<String?> note;
+  final Value<int> createdAt;
+  final Value<int> updatedAt;
+  final Value<int?> deletedAt;
+  const ClothingsCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.layerRole = const Value.absent(),
+    this.sleeve = const Value.absent(),
+    this.category = const Value.absent(),
+    this.warmth = const Value.absent(),
+    this.rValue = const Value.absent(),
+    this.windBlock = const Value.absent(),
+    this.waterproof = const Value.absent(),
+    this.imagePath = const Value.absent(),
+    this.color = const Value.absent(),
+    this.formality = const Value.absent(),
+    this.activityTags = const Value.absent(),
+    this.status = const Value.absent(),
+    this.isFavorite = const Value.absent(),
+    this.lastWornAt = const Value.absent(),
+    this.wornCount = const Value.absent(),
+    this.note = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+  });
+  ClothingsCompanion.insert({
+    this.id = const Value.absent(),
+    required String name,
+    required String layerRole,
+    this.sleeve = const Value.absent(),
+    this.category = const Value.absent(),
+    required int warmth,
+    this.rValue = const Value.absent(),
+    this.windBlock = const Value.absent(),
+    this.waterproof = const Value.absent(),
+    this.imagePath = const Value.absent(),
+    this.color = const Value.absent(),
+    this.formality = const Value.absent(),
+    this.activityTags = const Value.absent(),
+    this.status = const Value.absent(),
+    this.isFavorite = const Value.absent(),
+    this.lastWornAt = const Value.absent(),
+    this.wornCount = const Value.absent(),
+    this.note = const Value.absent(),
+    required int createdAt,
+    required int updatedAt,
+    this.deletedAt = const Value.absent(),
+  }) : name = Value(name),
+       layerRole = Value(layerRole),
+       warmth = Value(warmth),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<ClothingsData> custom({
+    Expression<int>? id,
+    Expression<String>? name,
+    Expression<String>? layerRole,
+    Expression<String>? sleeve,
+    Expression<String>? category,
+    Expression<int>? warmth,
+    Expression<double>? rValue,
+    Expression<double>? windBlock,
+    Expression<int>? waterproof,
+    Expression<String>? imagePath,
+    Expression<String>? color,
+    Expression<int>? formality,
+    Expression<String>? activityTags,
+    Expression<String>? status,
+    Expression<int>? isFavorite,
+    Expression<int>? lastWornAt,
+    Expression<int>? wornCount,
+    Expression<String>? note,
+    Expression<int>? createdAt,
+    Expression<int>? updatedAt,
+    Expression<int>? deletedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (layerRole != null) 'layer_role': layerRole,
+      if (sleeve != null) 'sleeve': sleeve,
+      if (category != null) 'category': category,
+      if (warmth != null) 'warmth': warmth,
+      if (rValue != null) 'r_value': rValue,
+      if (windBlock != null) 'wind_block': windBlock,
+      if (waterproof != null) 'waterproof': waterproof,
+      if (imagePath != null) 'image_path': imagePath,
+      if (color != null) 'color': color,
+      if (formality != null) 'formality': formality,
+      if (activityTags != null) 'activity_tags': activityTags,
+      if (status != null) 'status': status,
+      if (isFavorite != null) 'is_favorite': isFavorite,
+      if (lastWornAt != null) 'last_worn_at': lastWornAt,
+      if (wornCount != null) 'worn_count': wornCount,
+      if (note != null) 'note': note,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+    });
+  }
+
+  ClothingsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? name,
+    Value<String>? layerRole,
+    Value<String>? sleeve,
+    Value<String>? category,
+    Value<int>? warmth,
+    Value<double?>? rValue,
+    Value<double>? windBlock,
+    Value<int>? waterproof,
+    Value<String?>? imagePath,
+    Value<String?>? color,
+    Value<int>? formality,
+    Value<String>? activityTags,
+    Value<String>? status,
+    Value<int>? isFavorite,
+    Value<int?>? lastWornAt,
+    Value<int>? wornCount,
+    Value<String?>? note,
+    Value<int>? createdAt,
+    Value<int>? updatedAt,
+    Value<int?>? deletedAt,
+  }) {
+    return ClothingsCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      layerRole: layerRole ?? this.layerRole,
+      sleeve: sleeve ?? this.sleeve,
+      category: category ?? this.category,
+      warmth: warmth ?? this.warmth,
+      rValue: rValue ?? this.rValue,
+      windBlock: windBlock ?? this.windBlock,
+      waterproof: waterproof ?? this.waterproof,
+      imagePath: imagePath ?? this.imagePath,
+      color: color ?? this.color,
+      formality: formality ?? this.formality,
+      activityTags: activityTags ?? this.activityTags,
+      status: status ?? this.status,
+      isFavorite: isFavorite ?? this.isFavorite,
+      lastWornAt: lastWornAt ?? this.lastWornAt,
+      wornCount: wornCount ?? this.wornCount,
+      note: note ?? this.note,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (layerRole.present) {
+      map['layer_role'] = Variable<String>(layerRole.value);
+    }
+    if (sleeve.present) {
+      map['sleeve'] = Variable<String>(sleeve.value);
+    }
+    if (category.present) {
+      map['category'] = Variable<String>(category.value);
+    }
+    if (warmth.present) {
+      map['warmth'] = Variable<int>(warmth.value);
+    }
+    if (rValue.present) {
+      map['r_value'] = Variable<double>(rValue.value);
+    }
+    if (windBlock.present) {
+      map['wind_block'] = Variable<double>(windBlock.value);
+    }
+    if (waterproof.present) {
+      map['waterproof'] = Variable<int>(waterproof.value);
+    }
+    if (imagePath.present) {
+      map['image_path'] = Variable<String>(imagePath.value);
+    }
+    if (color.present) {
+      map['color'] = Variable<String>(color.value);
+    }
+    if (formality.present) {
+      map['formality'] = Variable<int>(formality.value);
+    }
+    if (activityTags.present) {
+      map['activity_tags'] = Variable<String>(activityTags.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (isFavorite.present) {
+      map['is_favorite'] = Variable<int>(isFavorite.value);
+    }
+    if (lastWornAt.present) {
+      map['last_worn_at'] = Variable<int>(lastWornAt.value);
+    }
+    if (wornCount.present) {
+      map['worn_count'] = Variable<int>(wornCount.value);
+    }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<int>(deletedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ClothingsCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('layerRole: $layerRole, ')
+          ..write('sleeve: $sleeve, ')
+          ..write('category: $category, ')
+          ..write('warmth: $warmth, ')
+          ..write('rValue: $rValue, ')
+          ..write('windBlock: $windBlock, ')
+          ..write('waterproof: $waterproof, ')
+          ..write('imagePath: $imagePath, ')
+          ..write('color: $color, ')
+          ..write('formality: $formality, ')
+          ..write('activityTags: $activityTags, ')
+          ..write('status: $status, ')
+          ..write('isFavorite: $isFavorite, ')
+          ..write('lastWornAt: $lastWornAt, ')
+          ..write('wornCount: $wornCount, ')
+          ..write('note: $note, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class Shoes extends Table with TableInfo<Shoes, ShoesData> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
@@ -397,8 +1084,70 @@ class Shoes extends Table with TableInfo {
   @override
   Set<GeneratedColumn> get $primaryKey => {id};
   @override
-  Never map(Map<String, dynamic> data, {String? tablePrefix}) {
-    throw UnsupportedError('TableInfo.map in schema verification code');
+  ShoesData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ShoesData(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      category: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}category'],
+      )!,
+      warmth: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}warmth'],
+      )!,
+      breathability: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}breathability'],
+      )!,
+      waterproof: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}waterproof'],
+      )!,
+      soleGrip: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sole_grip'],
+      )!,
+      formality: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}formality'],
+      )!,
+      activityTags: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}activity_tags'],
+      )!,
+      imagePath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}image_path'],
+      ),
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      lastWornAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_worn_at'],
+      ),
+      wornCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}worn_count'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
   }
 
   @override
@@ -408,15 +1157,462 @@ class Shoes extends Table with TableInfo {
 
   @override
   List<String> get customConstraints => const [
-    'CHECK(warmth BETWEEN 1 AND 10)',
-    'CHECK(breathability BETWEEN 1 AND 5)',
-    'CHECK(sole_grip BETWEEN 1 AND 5)',
+    'CHECK (warmth BETWEEN 1 AND 10)',
+    'CHECK (breathability BETWEEN 1 AND 5)',
+    'CHECK (sole_grip BETWEEN 1 AND 5)',
   ];
   @override
   bool get dontWriteConstraints => true;
 }
 
-class Cities extends Table with TableInfo {
+class ShoesData extends DataClass implements Insertable<ShoesData> {
+  final int id;
+  final String name;
+  final String category;
+  final int warmth;
+  final int breathability;
+  final int waterproof;
+  final int soleGrip;
+  final int formality;
+  final String activityTags;
+  final String? imagePath;
+  final String status;
+  final int? lastWornAt;
+  final int wornCount;
+  final int createdAt;
+  final int updatedAt;
+  const ShoesData({
+    required this.id,
+    required this.name,
+    required this.category,
+    required this.warmth,
+    required this.breathability,
+    required this.waterproof,
+    required this.soleGrip,
+    required this.formality,
+    required this.activityTags,
+    this.imagePath,
+    required this.status,
+    this.lastWornAt,
+    required this.wornCount,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['name'] = Variable<String>(name);
+    map['category'] = Variable<String>(category);
+    map['warmth'] = Variable<int>(warmth);
+    map['breathability'] = Variable<int>(breathability);
+    map['waterproof'] = Variable<int>(waterproof);
+    map['sole_grip'] = Variable<int>(soleGrip);
+    map['formality'] = Variable<int>(formality);
+    map['activity_tags'] = Variable<String>(activityTags);
+    if (!nullToAbsent || imagePath != null) {
+      map['image_path'] = Variable<String>(imagePath);
+    }
+    map['status'] = Variable<String>(status);
+    if (!nullToAbsent || lastWornAt != null) {
+      map['last_worn_at'] = Variable<int>(lastWornAt);
+    }
+    map['worn_count'] = Variable<int>(wornCount);
+    map['created_at'] = Variable<int>(createdAt);
+    map['updated_at'] = Variable<int>(updatedAt);
+    return map;
+  }
+
+  ShoesCompanion toCompanion(bool nullToAbsent) {
+    return ShoesCompanion(
+      id: Value(id),
+      name: Value(name),
+      category: Value(category),
+      warmth: Value(warmth),
+      breathability: Value(breathability),
+      waterproof: Value(waterproof),
+      soleGrip: Value(soleGrip),
+      formality: Value(formality),
+      activityTags: Value(activityTags),
+      imagePath: imagePath == null && nullToAbsent
+          ? const Value.absent()
+          : Value(imagePath),
+      status: Value(status),
+      lastWornAt: lastWornAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastWornAt),
+      wornCount: Value(wornCount),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory ShoesData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ShoesData(
+      id: serializer.fromJson<int>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      category: serializer.fromJson<String>(json['category']),
+      warmth: serializer.fromJson<int>(json['warmth']),
+      breathability: serializer.fromJson<int>(json['breathability']),
+      waterproof: serializer.fromJson<int>(json['waterproof']),
+      soleGrip: serializer.fromJson<int>(json['soleGrip']),
+      formality: serializer.fromJson<int>(json['formality']),
+      activityTags: serializer.fromJson<String>(json['activityTags']),
+      imagePath: serializer.fromJson<String?>(json['imagePath']),
+      status: serializer.fromJson<String>(json['status']),
+      lastWornAt: serializer.fromJson<int?>(json['lastWornAt']),
+      wornCount: serializer.fromJson<int>(json['wornCount']),
+      createdAt: serializer.fromJson<int>(json['createdAt']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'name': serializer.toJson<String>(name),
+      'category': serializer.toJson<String>(category),
+      'warmth': serializer.toJson<int>(warmth),
+      'breathability': serializer.toJson<int>(breathability),
+      'waterproof': serializer.toJson<int>(waterproof),
+      'soleGrip': serializer.toJson<int>(soleGrip),
+      'formality': serializer.toJson<int>(formality),
+      'activityTags': serializer.toJson<String>(activityTags),
+      'imagePath': serializer.toJson<String?>(imagePath),
+      'status': serializer.toJson<String>(status),
+      'lastWornAt': serializer.toJson<int?>(lastWornAt),
+      'wornCount': serializer.toJson<int>(wornCount),
+      'createdAt': serializer.toJson<int>(createdAt),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+    };
+  }
+
+  ShoesData copyWith({
+    int? id,
+    String? name,
+    String? category,
+    int? warmth,
+    int? breathability,
+    int? waterproof,
+    int? soleGrip,
+    int? formality,
+    String? activityTags,
+    Value<String?> imagePath = const Value.absent(),
+    String? status,
+    Value<int?> lastWornAt = const Value.absent(),
+    int? wornCount,
+    int? createdAt,
+    int? updatedAt,
+  }) => ShoesData(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    category: category ?? this.category,
+    warmth: warmth ?? this.warmth,
+    breathability: breathability ?? this.breathability,
+    waterproof: waterproof ?? this.waterproof,
+    soleGrip: soleGrip ?? this.soleGrip,
+    formality: formality ?? this.formality,
+    activityTags: activityTags ?? this.activityTags,
+    imagePath: imagePath.present ? imagePath.value : this.imagePath,
+    status: status ?? this.status,
+    lastWornAt: lastWornAt.present ? lastWornAt.value : this.lastWornAt,
+    wornCount: wornCount ?? this.wornCount,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  ShoesData copyWithCompanion(ShoesCompanion data) {
+    return ShoesData(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      category: data.category.present ? data.category.value : this.category,
+      warmth: data.warmth.present ? data.warmth.value : this.warmth,
+      breathability: data.breathability.present
+          ? data.breathability.value
+          : this.breathability,
+      waterproof: data.waterproof.present
+          ? data.waterproof.value
+          : this.waterproof,
+      soleGrip: data.soleGrip.present ? data.soleGrip.value : this.soleGrip,
+      formality: data.formality.present ? data.formality.value : this.formality,
+      activityTags: data.activityTags.present
+          ? data.activityTags.value
+          : this.activityTags,
+      imagePath: data.imagePath.present ? data.imagePath.value : this.imagePath,
+      status: data.status.present ? data.status.value : this.status,
+      lastWornAt: data.lastWornAt.present
+          ? data.lastWornAt.value
+          : this.lastWornAt,
+      wornCount: data.wornCount.present ? data.wornCount.value : this.wornCount,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ShoesData(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('category: $category, ')
+          ..write('warmth: $warmth, ')
+          ..write('breathability: $breathability, ')
+          ..write('waterproof: $waterproof, ')
+          ..write('soleGrip: $soleGrip, ')
+          ..write('formality: $formality, ')
+          ..write('activityTags: $activityTags, ')
+          ..write('imagePath: $imagePath, ')
+          ..write('status: $status, ')
+          ..write('lastWornAt: $lastWornAt, ')
+          ..write('wornCount: $wornCount, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    name,
+    category,
+    warmth,
+    breathability,
+    waterproof,
+    soleGrip,
+    formality,
+    activityTags,
+    imagePath,
+    status,
+    lastWornAt,
+    wornCount,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ShoesData &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.category == this.category &&
+          other.warmth == this.warmth &&
+          other.breathability == this.breathability &&
+          other.waterproof == this.waterproof &&
+          other.soleGrip == this.soleGrip &&
+          other.formality == this.formality &&
+          other.activityTags == this.activityTags &&
+          other.imagePath == this.imagePath &&
+          other.status == this.status &&
+          other.lastWornAt == this.lastWornAt &&
+          other.wornCount == this.wornCount &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class ShoesCompanion extends UpdateCompanion<ShoesData> {
+  final Value<int> id;
+  final Value<String> name;
+  final Value<String> category;
+  final Value<int> warmth;
+  final Value<int> breathability;
+  final Value<int> waterproof;
+  final Value<int> soleGrip;
+  final Value<int> formality;
+  final Value<String> activityTags;
+  final Value<String?> imagePath;
+  final Value<String> status;
+  final Value<int?> lastWornAt;
+  final Value<int> wornCount;
+  final Value<int> createdAt;
+  final Value<int> updatedAt;
+  const ShoesCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.category = const Value.absent(),
+    this.warmth = const Value.absent(),
+    this.breathability = const Value.absent(),
+    this.waterproof = const Value.absent(),
+    this.soleGrip = const Value.absent(),
+    this.formality = const Value.absent(),
+    this.activityTags = const Value.absent(),
+    this.imagePath = const Value.absent(),
+    this.status = const Value.absent(),
+    this.lastWornAt = const Value.absent(),
+    this.wornCount = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  });
+  ShoesCompanion.insert({
+    this.id = const Value.absent(),
+    required String name,
+    this.category = const Value.absent(),
+    this.warmth = const Value.absent(),
+    this.breathability = const Value.absent(),
+    this.waterproof = const Value.absent(),
+    this.soleGrip = const Value.absent(),
+    this.formality = const Value.absent(),
+    this.activityTags = const Value.absent(),
+    this.imagePath = const Value.absent(),
+    this.status = const Value.absent(),
+    this.lastWornAt = const Value.absent(),
+    this.wornCount = const Value.absent(),
+    required int createdAt,
+    required int updatedAt,
+  }) : name = Value(name),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<ShoesData> custom({
+    Expression<int>? id,
+    Expression<String>? name,
+    Expression<String>? category,
+    Expression<int>? warmth,
+    Expression<int>? breathability,
+    Expression<int>? waterproof,
+    Expression<int>? soleGrip,
+    Expression<int>? formality,
+    Expression<String>? activityTags,
+    Expression<String>? imagePath,
+    Expression<String>? status,
+    Expression<int>? lastWornAt,
+    Expression<int>? wornCount,
+    Expression<int>? createdAt,
+    Expression<int>? updatedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (category != null) 'category': category,
+      if (warmth != null) 'warmth': warmth,
+      if (breathability != null) 'breathability': breathability,
+      if (waterproof != null) 'waterproof': waterproof,
+      if (soleGrip != null) 'sole_grip': soleGrip,
+      if (formality != null) 'formality': formality,
+      if (activityTags != null) 'activity_tags': activityTags,
+      if (imagePath != null) 'image_path': imagePath,
+      if (status != null) 'status': status,
+      if (lastWornAt != null) 'last_worn_at': lastWornAt,
+      if (wornCount != null) 'worn_count': wornCount,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+    });
+  }
+
+  ShoesCompanion copyWith({
+    Value<int>? id,
+    Value<String>? name,
+    Value<String>? category,
+    Value<int>? warmth,
+    Value<int>? breathability,
+    Value<int>? waterproof,
+    Value<int>? soleGrip,
+    Value<int>? formality,
+    Value<String>? activityTags,
+    Value<String?>? imagePath,
+    Value<String>? status,
+    Value<int?>? lastWornAt,
+    Value<int>? wornCount,
+    Value<int>? createdAt,
+    Value<int>? updatedAt,
+  }) {
+    return ShoesCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      category: category ?? this.category,
+      warmth: warmth ?? this.warmth,
+      breathability: breathability ?? this.breathability,
+      waterproof: waterproof ?? this.waterproof,
+      soleGrip: soleGrip ?? this.soleGrip,
+      formality: formality ?? this.formality,
+      activityTags: activityTags ?? this.activityTags,
+      imagePath: imagePath ?? this.imagePath,
+      status: status ?? this.status,
+      lastWornAt: lastWornAt ?? this.lastWornAt,
+      wornCount: wornCount ?? this.wornCount,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (category.present) {
+      map['category'] = Variable<String>(category.value);
+    }
+    if (warmth.present) {
+      map['warmth'] = Variable<int>(warmth.value);
+    }
+    if (breathability.present) {
+      map['breathability'] = Variable<int>(breathability.value);
+    }
+    if (waterproof.present) {
+      map['waterproof'] = Variable<int>(waterproof.value);
+    }
+    if (soleGrip.present) {
+      map['sole_grip'] = Variable<int>(soleGrip.value);
+    }
+    if (formality.present) {
+      map['formality'] = Variable<int>(formality.value);
+    }
+    if (activityTags.present) {
+      map['activity_tags'] = Variable<String>(activityTags.value);
+    }
+    if (imagePath.present) {
+      map['image_path'] = Variable<String>(imagePath.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (lastWornAt.present) {
+      map['last_worn_at'] = Variable<int>(lastWornAt.value);
+    }
+    if (wornCount.present) {
+      map['worn_count'] = Variable<int>(wornCount.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ShoesCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('category: $category, ')
+          ..write('warmth: $warmth, ')
+          ..write('breathability: $breathability, ')
+          ..write('waterproof: $waterproof, ')
+          ..write('soleGrip: $soleGrip, ')
+          ..write('formality: $formality, ')
+          ..write('activityTags: $activityTags, ')
+          ..write('imagePath: $imagePath, ')
+          ..write('status: $status, ')
+          ..write('lastWornAt: $lastWornAt, ')
+          ..write('wornCount: $wornCount, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class Cities extends Table with TableInfo<Cities, CitiesData> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
@@ -510,8 +1706,42 @@ class Cities extends Table with TableInfo {
     {remoteId},
   ];
   @override
-  Never map(Map<String, dynamic> data, {String? tablePrefix}) {
-    throw UnsupportedError('TableInfo.map in schema verification code');
+  CitiesData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CitiesData(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      admArea: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}adm_area'],
+      ),
+      latitude: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}latitude'],
+      )!,
+      longitude: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}longitude'],
+      )!,
+      timezone: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}timezone'],
+      )!,
+      remoteId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}remote_id'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
   }
 
   @override
@@ -520,12 +1750,292 @@ class Cities extends Table with TableInfo {
   }
 
   @override
-  List<String> get customConstraints => const ['UNIQUE(remote_id)'];
+  List<String> get customConstraints => const ['UNIQUE (remote_id)'];
   @override
   bool get dontWriteConstraints => true;
 }
 
-class WeatherSnapshots extends Table with TableInfo {
+class CitiesData extends DataClass implements Insertable<CitiesData> {
+  final int id;
+  final String name;
+  final String? admArea;
+  final double latitude;
+  final double longitude;
+  final String timezone;
+  final String? remoteId;
+  final int createdAt;
+  const CitiesData({
+    required this.id,
+    required this.name,
+    this.admArea,
+    required this.latitude,
+    required this.longitude,
+    required this.timezone,
+    this.remoteId,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['name'] = Variable<String>(name);
+    if (!nullToAbsent || admArea != null) {
+      map['adm_area'] = Variable<String>(admArea);
+    }
+    map['latitude'] = Variable<double>(latitude);
+    map['longitude'] = Variable<double>(longitude);
+    map['timezone'] = Variable<String>(timezone);
+    if (!nullToAbsent || remoteId != null) {
+      map['remote_id'] = Variable<String>(remoteId);
+    }
+    map['created_at'] = Variable<int>(createdAt);
+    return map;
+  }
+
+  CitiesCompanion toCompanion(bool nullToAbsent) {
+    return CitiesCompanion(
+      id: Value(id),
+      name: Value(name),
+      admArea: admArea == null && nullToAbsent
+          ? const Value.absent()
+          : Value(admArea),
+      latitude: Value(latitude),
+      longitude: Value(longitude),
+      timezone: Value(timezone),
+      remoteId: remoteId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(remoteId),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory CitiesData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CitiesData(
+      id: serializer.fromJson<int>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      admArea: serializer.fromJson<String?>(json['admArea']),
+      latitude: serializer.fromJson<double>(json['latitude']),
+      longitude: serializer.fromJson<double>(json['longitude']),
+      timezone: serializer.fromJson<String>(json['timezone']),
+      remoteId: serializer.fromJson<String?>(json['remoteId']),
+      createdAt: serializer.fromJson<int>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'name': serializer.toJson<String>(name),
+      'admArea': serializer.toJson<String?>(admArea),
+      'latitude': serializer.toJson<double>(latitude),
+      'longitude': serializer.toJson<double>(longitude),
+      'timezone': serializer.toJson<String>(timezone),
+      'remoteId': serializer.toJson<String?>(remoteId),
+      'createdAt': serializer.toJson<int>(createdAt),
+    };
+  }
+
+  CitiesData copyWith({
+    int? id,
+    String? name,
+    Value<String?> admArea = const Value.absent(),
+    double? latitude,
+    double? longitude,
+    String? timezone,
+    Value<String?> remoteId = const Value.absent(),
+    int? createdAt,
+  }) => CitiesData(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    admArea: admArea.present ? admArea.value : this.admArea,
+    latitude: latitude ?? this.latitude,
+    longitude: longitude ?? this.longitude,
+    timezone: timezone ?? this.timezone,
+    remoteId: remoteId.present ? remoteId.value : this.remoteId,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  CitiesData copyWithCompanion(CitiesCompanion data) {
+    return CitiesData(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      admArea: data.admArea.present ? data.admArea.value : this.admArea,
+      latitude: data.latitude.present ? data.latitude.value : this.latitude,
+      longitude: data.longitude.present ? data.longitude.value : this.longitude,
+      timezone: data.timezone.present ? data.timezone.value : this.timezone,
+      remoteId: data.remoteId.present ? data.remoteId.value : this.remoteId,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CitiesData(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('admArea: $admArea, ')
+          ..write('latitude: $latitude, ')
+          ..write('longitude: $longitude, ')
+          ..write('timezone: $timezone, ')
+          ..write('remoteId: $remoteId, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    name,
+    admArea,
+    latitude,
+    longitude,
+    timezone,
+    remoteId,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CitiesData &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.admArea == this.admArea &&
+          other.latitude == this.latitude &&
+          other.longitude == this.longitude &&
+          other.timezone == this.timezone &&
+          other.remoteId == this.remoteId &&
+          other.createdAt == this.createdAt);
+}
+
+class CitiesCompanion extends UpdateCompanion<CitiesData> {
+  final Value<int> id;
+  final Value<String> name;
+  final Value<String?> admArea;
+  final Value<double> latitude;
+  final Value<double> longitude;
+  final Value<String> timezone;
+  final Value<String?> remoteId;
+  final Value<int> createdAt;
+  const CitiesCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.admArea = const Value.absent(),
+    this.latitude = const Value.absent(),
+    this.longitude = const Value.absent(),
+    this.timezone = const Value.absent(),
+    this.remoteId = const Value.absent(),
+    this.createdAt = const Value.absent(),
+  });
+  CitiesCompanion.insert({
+    this.id = const Value.absent(),
+    required String name,
+    this.admArea = const Value.absent(),
+    required double latitude,
+    required double longitude,
+    this.timezone = const Value.absent(),
+    this.remoteId = const Value.absent(),
+    required int createdAt,
+  }) : name = Value(name),
+       latitude = Value(latitude),
+       longitude = Value(longitude),
+       createdAt = Value(createdAt);
+  static Insertable<CitiesData> custom({
+    Expression<int>? id,
+    Expression<String>? name,
+    Expression<String>? admArea,
+    Expression<double>? latitude,
+    Expression<double>? longitude,
+    Expression<String>? timezone,
+    Expression<String>? remoteId,
+    Expression<int>? createdAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (admArea != null) 'adm_area': admArea,
+      if (latitude != null) 'latitude': latitude,
+      if (longitude != null) 'longitude': longitude,
+      if (timezone != null) 'timezone': timezone,
+      if (remoteId != null) 'remote_id': remoteId,
+      if (createdAt != null) 'created_at': createdAt,
+    });
+  }
+
+  CitiesCompanion copyWith({
+    Value<int>? id,
+    Value<String>? name,
+    Value<String?>? admArea,
+    Value<double>? latitude,
+    Value<double>? longitude,
+    Value<String>? timezone,
+    Value<String?>? remoteId,
+    Value<int>? createdAt,
+  }) {
+    return CitiesCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      admArea: admArea ?? this.admArea,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+      timezone: timezone ?? this.timezone,
+      remoteId: remoteId ?? this.remoteId,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (admArea.present) {
+      map['adm_area'] = Variable<String>(admArea.value);
+    }
+    if (latitude.present) {
+      map['latitude'] = Variable<double>(latitude.value);
+    }
+    if (longitude.present) {
+      map['longitude'] = Variable<double>(longitude.value);
+    }
+    if (timezone.present) {
+      map['timezone'] = Variable<String>(timezone.value);
+    }
+    if (remoteId.present) {
+      map['remote_id'] = Variable<String>(remoteId.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CitiesCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('admArea: $admArea, ')
+          ..write('latitude: $latitude, ')
+          ..write('longitude: $longitude, ')
+          ..write('timezone: $timezone, ')
+          ..write('remoteId: $remoteId, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class WeatherSnapshots extends Table
+    with TableInfo<WeatherSnapshots, WeatherSnapshotsData> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
@@ -545,7 +2055,7 @@ class WeatherSnapshots extends Table with TableInfo {
     false,
     type: DriftSqlType.int,
     requiredDuringInsert: true,
-    $customConstraints: 'NOT NULL REFERENCES cities(id)ON DELETE CASCADE',
+    $customConstraints: 'NOT NULL REFERENCES cities(id) ON DELETE CASCADE',
   );
   late final GeneratedColumn<int> observedFor = GeneratedColumn<int>(
     'observed_for',
@@ -755,8 +2265,102 @@ class WeatherSnapshots extends Table with TableInfo {
     {cityId, observedFor, source},
   ];
   @override
-  Never map(Map<String, dynamic> data, {String? tablePrefix}) {
-    throw UnsupportedError('TableInfo.map in schema verification code');
+  WeatherSnapshotsData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return WeatherSnapshotsData(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      cityId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}city_id'],
+      )!,
+      observedFor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}observed_for'],
+      )!,
+      fetchedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}fetched_at'],
+      )!,
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+      confidence: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}confidence'],
+      )!,
+      tempMin: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}temp_min'],
+      ),
+      tempMax: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}temp_max'],
+      ),
+      feelsRef: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}feels_ref'],
+      ),
+      feelsQw: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}feels_qw'],
+      ),
+      feelsUsed: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}feels_used'],
+      ),
+      sourceDelta: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}source_delta'],
+      ),
+      humidity: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}humidity'],
+      ),
+      windSpeed: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}wind_speed'],
+      ),
+      windScale: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}wind_scale'],
+      ),
+      precipProb: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}precip_prob'],
+      ),
+      precipMm: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}precip_mm'],
+      ),
+      uvIndex: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}uv_index'],
+      ),
+      condCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cond_code'],
+      ),
+      condText: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cond_text'],
+      ),
+      hourlyJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}hourly_json'],
+      ),
+      rawJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}raw_json'],
+      ),
+      isStale: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}is_stale'],
+      )!,
+    );
   }
 
   @override
@@ -766,13 +2370,704 @@ class WeatherSnapshots extends Table with TableInfo {
 
   @override
   List<String> get customConstraints => const [
-    'UNIQUE(city_id, observed_for, source)',
+    'UNIQUE (city_id, observed_for, source)',
   ];
   @override
   bool get dontWriteConstraints => true;
 }
 
-class Outfits extends Table with TableInfo {
+class WeatherSnapshotsData extends DataClass
+    implements Insertable<WeatherSnapshotsData> {
+  final int id;
+  final int cityId;
+  final int observedFor;
+  final int fetchedAt;
+  final String source;
+  final String confidence;
+  final double? tempMin;
+  final double? tempMax;
+  final double? feelsRef;
+  final double? feelsQw;
+  final double? feelsUsed;
+  final double? sourceDelta;
+  final double? humidity;
+  final double? windSpeed;
+  final int? windScale;
+  final double? precipProb;
+  final double? precipMm;
+  final double? uvIndex;
+  final String? condCode;
+  final String? condText;
+  final String? hourlyJson;
+  final String? rawJson;
+  final int isStale;
+  const WeatherSnapshotsData({
+    required this.id,
+    required this.cityId,
+    required this.observedFor,
+    required this.fetchedAt,
+    required this.source,
+    required this.confidence,
+    this.tempMin,
+    this.tempMax,
+    this.feelsRef,
+    this.feelsQw,
+    this.feelsUsed,
+    this.sourceDelta,
+    this.humidity,
+    this.windSpeed,
+    this.windScale,
+    this.precipProb,
+    this.precipMm,
+    this.uvIndex,
+    this.condCode,
+    this.condText,
+    this.hourlyJson,
+    this.rawJson,
+    required this.isStale,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['city_id'] = Variable<int>(cityId);
+    map['observed_for'] = Variable<int>(observedFor);
+    map['fetched_at'] = Variable<int>(fetchedAt);
+    map['source'] = Variable<String>(source);
+    map['confidence'] = Variable<String>(confidence);
+    if (!nullToAbsent || tempMin != null) {
+      map['temp_min'] = Variable<double>(tempMin);
+    }
+    if (!nullToAbsent || tempMax != null) {
+      map['temp_max'] = Variable<double>(tempMax);
+    }
+    if (!nullToAbsent || feelsRef != null) {
+      map['feels_ref'] = Variable<double>(feelsRef);
+    }
+    if (!nullToAbsent || feelsQw != null) {
+      map['feels_qw'] = Variable<double>(feelsQw);
+    }
+    if (!nullToAbsent || feelsUsed != null) {
+      map['feels_used'] = Variable<double>(feelsUsed);
+    }
+    if (!nullToAbsent || sourceDelta != null) {
+      map['source_delta'] = Variable<double>(sourceDelta);
+    }
+    if (!nullToAbsent || humidity != null) {
+      map['humidity'] = Variable<double>(humidity);
+    }
+    if (!nullToAbsent || windSpeed != null) {
+      map['wind_speed'] = Variable<double>(windSpeed);
+    }
+    if (!nullToAbsent || windScale != null) {
+      map['wind_scale'] = Variable<int>(windScale);
+    }
+    if (!nullToAbsent || precipProb != null) {
+      map['precip_prob'] = Variable<double>(precipProb);
+    }
+    if (!nullToAbsent || precipMm != null) {
+      map['precip_mm'] = Variable<double>(precipMm);
+    }
+    if (!nullToAbsent || uvIndex != null) {
+      map['uv_index'] = Variable<double>(uvIndex);
+    }
+    if (!nullToAbsent || condCode != null) {
+      map['cond_code'] = Variable<String>(condCode);
+    }
+    if (!nullToAbsent || condText != null) {
+      map['cond_text'] = Variable<String>(condText);
+    }
+    if (!nullToAbsent || hourlyJson != null) {
+      map['hourly_json'] = Variable<String>(hourlyJson);
+    }
+    if (!nullToAbsent || rawJson != null) {
+      map['raw_json'] = Variable<String>(rawJson);
+    }
+    map['is_stale'] = Variable<int>(isStale);
+    return map;
+  }
+
+  WeatherSnapshotsCompanion toCompanion(bool nullToAbsent) {
+    return WeatherSnapshotsCompanion(
+      id: Value(id),
+      cityId: Value(cityId),
+      observedFor: Value(observedFor),
+      fetchedAt: Value(fetchedAt),
+      source: Value(source),
+      confidence: Value(confidence),
+      tempMin: tempMin == null && nullToAbsent
+          ? const Value.absent()
+          : Value(tempMin),
+      tempMax: tempMax == null && nullToAbsent
+          ? const Value.absent()
+          : Value(tempMax),
+      feelsRef: feelsRef == null && nullToAbsent
+          ? const Value.absent()
+          : Value(feelsRef),
+      feelsQw: feelsQw == null && nullToAbsent
+          ? const Value.absent()
+          : Value(feelsQw),
+      feelsUsed: feelsUsed == null && nullToAbsent
+          ? const Value.absent()
+          : Value(feelsUsed),
+      sourceDelta: sourceDelta == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sourceDelta),
+      humidity: humidity == null && nullToAbsent
+          ? const Value.absent()
+          : Value(humidity),
+      windSpeed: windSpeed == null && nullToAbsent
+          ? const Value.absent()
+          : Value(windSpeed),
+      windScale: windScale == null && nullToAbsent
+          ? const Value.absent()
+          : Value(windScale),
+      precipProb: precipProb == null && nullToAbsent
+          ? const Value.absent()
+          : Value(precipProb),
+      precipMm: precipMm == null && nullToAbsent
+          ? const Value.absent()
+          : Value(precipMm),
+      uvIndex: uvIndex == null && nullToAbsent
+          ? const Value.absent()
+          : Value(uvIndex),
+      condCode: condCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(condCode),
+      condText: condText == null && nullToAbsent
+          ? const Value.absent()
+          : Value(condText),
+      hourlyJson: hourlyJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(hourlyJson),
+      rawJson: rawJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rawJson),
+      isStale: Value(isStale),
+    );
+  }
+
+  factory WeatherSnapshotsData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return WeatherSnapshotsData(
+      id: serializer.fromJson<int>(json['id']),
+      cityId: serializer.fromJson<int>(json['cityId']),
+      observedFor: serializer.fromJson<int>(json['observedFor']),
+      fetchedAt: serializer.fromJson<int>(json['fetchedAt']),
+      source: serializer.fromJson<String>(json['source']),
+      confidence: serializer.fromJson<String>(json['confidence']),
+      tempMin: serializer.fromJson<double?>(json['tempMin']),
+      tempMax: serializer.fromJson<double?>(json['tempMax']),
+      feelsRef: serializer.fromJson<double?>(json['feelsRef']),
+      feelsQw: serializer.fromJson<double?>(json['feelsQw']),
+      feelsUsed: serializer.fromJson<double?>(json['feelsUsed']),
+      sourceDelta: serializer.fromJson<double?>(json['sourceDelta']),
+      humidity: serializer.fromJson<double?>(json['humidity']),
+      windSpeed: serializer.fromJson<double?>(json['windSpeed']),
+      windScale: serializer.fromJson<int?>(json['windScale']),
+      precipProb: serializer.fromJson<double?>(json['precipProb']),
+      precipMm: serializer.fromJson<double?>(json['precipMm']),
+      uvIndex: serializer.fromJson<double?>(json['uvIndex']),
+      condCode: serializer.fromJson<String?>(json['condCode']),
+      condText: serializer.fromJson<String?>(json['condText']),
+      hourlyJson: serializer.fromJson<String?>(json['hourlyJson']),
+      rawJson: serializer.fromJson<String?>(json['rawJson']),
+      isStale: serializer.fromJson<int>(json['isStale']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'cityId': serializer.toJson<int>(cityId),
+      'observedFor': serializer.toJson<int>(observedFor),
+      'fetchedAt': serializer.toJson<int>(fetchedAt),
+      'source': serializer.toJson<String>(source),
+      'confidence': serializer.toJson<String>(confidence),
+      'tempMin': serializer.toJson<double?>(tempMin),
+      'tempMax': serializer.toJson<double?>(tempMax),
+      'feelsRef': serializer.toJson<double?>(feelsRef),
+      'feelsQw': serializer.toJson<double?>(feelsQw),
+      'feelsUsed': serializer.toJson<double?>(feelsUsed),
+      'sourceDelta': serializer.toJson<double?>(sourceDelta),
+      'humidity': serializer.toJson<double?>(humidity),
+      'windSpeed': serializer.toJson<double?>(windSpeed),
+      'windScale': serializer.toJson<int?>(windScale),
+      'precipProb': serializer.toJson<double?>(precipProb),
+      'precipMm': serializer.toJson<double?>(precipMm),
+      'uvIndex': serializer.toJson<double?>(uvIndex),
+      'condCode': serializer.toJson<String?>(condCode),
+      'condText': serializer.toJson<String?>(condText),
+      'hourlyJson': serializer.toJson<String?>(hourlyJson),
+      'rawJson': serializer.toJson<String?>(rawJson),
+      'isStale': serializer.toJson<int>(isStale),
+    };
+  }
+
+  WeatherSnapshotsData copyWith({
+    int? id,
+    int? cityId,
+    int? observedFor,
+    int? fetchedAt,
+    String? source,
+    String? confidence,
+    Value<double?> tempMin = const Value.absent(),
+    Value<double?> tempMax = const Value.absent(),
+    Value<double?> feelsRef = const Value.absent(),
+    Value<double?> feelsQw = const Value.absent(),
+    Value<double?> feelsUsed = const Value.absent(),
+    Value<double?> sourceDelta = const Value.absent(),
+    Value<double?> humidity = const Value.absent(),
+    Value<double?> windSpeed = const Value.absent(),
+    Value<int?> windScale = const Value.absent(),
+    Value<double?> precipProb = const Value.absent(),
+    Value<double?> precipMm = const Value.absent(),
+    Value<double?> uvIndex = const Value.absent(),
+    Value<String?> condCode = const Value.absent(),
+    Value<String?> condText = const Value.absent(),
+    Value<String?> hourlyJson = const Value.absent(),
+    Value<String?> rawJson = const Value.absent(),
+    int? isStale,
+  }) => WeatherSnapshotsData(
+    id: id ?? this.id,
+    cityId: cityId ?? this.cityId,
+    observedFor: observedFor ?? this.observedFor,
+    fetchedAt: fetchedAt ?? this.fetchedAt,
+    source: source ?? this.source,
+    confidence: confidence ?? this.confidence,
+    tempMin: tempMin.present ? tempMin.value : this.tempMin,
+    tempMax: tempMax.present ? tempMax.value : this.tempMax,
+    feelsRef: feelsRef.present ? feelsRef.value : this.feelsRef,
+    feelsQw: feelsQw.present ? feelsQw.value : this.feelsQw,
+    feelsUsed: feelsUsed.present ? feelsUsed.value : this.feelsUsed,
+    sourceDelta: sourceDelta.present ? sourceDelta.value : this.sourceDelta,
+    humidity: humidity.present ? humidity.value : this.humidity,
+    windSpeed: windSpeed.present ? windSpeed.value : this.windSpeed,
+    windScale: windScale.present ? windScale.value : this.windScale,
+    precipProb: precipProb.present ? precipProb.value : this.precipProb,
+    precipMm: precipMm.present ? precipMm.value : this.precipMm,
+    uvIndex: uvIndex.present ? uvIndex.value : this.uvIndex,
+    condCode: condCode.present ? condCode.value : this.condCode,
+    condText: condText.present ? condText.value : this.condText,
+    hourlyJson: hourlyJson.present ? hourlyJson.value : this.hourlyJson,
+    rawJson: rawJson.present ? rawJson.value : this.rawJson,
+    isStale: isStale ?? this.isStale,
+  );
+  WeatherSnapshotsData copyWithCompanion(WeatherSnapshotsCompanion data) {
+    return WeatherSnapshotsData(
+      id: data.id.present ? data.id.value : this.id,
+      cityId: data.cityId.present ? data.cityId.value : this.cityId,
+      observedFor: data.observedFor.present
+          ? data.observedFor.value
+          : this.observedFor,
+      fetchedAt: data.fetchedAt.present ? data.fetchedAt.value : this.fetchedAt,
+      source: data.source.present ? data.source.value : this.source,
+      confidence: data.confidence.present
+          ? data.confidence.value
+          : this.confidence,
+      tempMin: data.tempMin.present ? data.tempMin.value : this.tempMin,
+      tempMax: data.tempMax.present ? data.tempMax.value : this.tempMax,
+      feelsRef: data.feelsRef.present ? data.feelsRef.value : this.feelsRef,
+      feelsQw: data.feelsQw.present ? data.feelsQw.value : this.feelsQw,
+      feelsUsed: data.feelsUsed.present ? data.feelsUsed.value : this.feelsUsed,
+      sourceDelta: data.sourceDelta.present
+          ? data.sourceDelta.value
+          : this.sourceDelta,
+      humidity: data.humidity.present ? data.humidity.value : this.humidity,
+      windSpeed: data.windSpeed.present ? data.windSpeed.value : this.windSpeed,
+      windScale: data.windScale.present ? data.windScale.value : this.windScale,
+      precipProb: data.precipProb.present
+          ? data.precipProb.value
+          : this.precipProb,
+      precipMm: data.precipMm.present ? data.precipMm.value : this.precipMm,
+      uvIndex: data.uvIndex.present ? data.uvIndex.value : this.uvIndex,
+      condCode: data.condCode.present ? data.condCode.value : this.condCode,
+      condText: data.condText.present ? data.condText.value : this.condText,
+      hourlyJson: data.hourlyJson.present
+          ? data.hourlyJson.value
+          : this.hourlyJson,
+      rawJson: data.rawJson.present ? data.rawJson.value : this.rawJson,
+      isStale: data.isStale.present ? data.isStale.value : this.isStale,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WeatherSnapshotsData(')
+          ..write('id: $id, ')
+          ..write('cityId: $cityId, ')
+          ..write('observedFor: $observedFor, ')
+          ..write('fetchedAt: $fetchedAt, ')
+          ..write('source: $source, ')
+          ..write('confidence: $confidence, ')
+          ..write('tempMin: $tempMin, ')
+          ..write('tempMax: $tempMax, ')
+          ..write('feelsRef: $feelsRef, ')
+          ..write('feelsQw: $feelsQw, ')
+          ..write('feelsUsed: $feelsUsed, ')
+          ..write('sourceDelta: $sourceDelta, ')
+          ..write('humidity: $humidity, ')
+          ..write('windSpeed: $windSpeed, ')
+          ..write('windScale: $windScale, ')
+          ..write('precipProb: $precipProb, ')
+          ..write('precipMm: $precipMm, ')
+          ..write('uvIndex: $uvIndex, ')
+          ..write('condCode: $condCode, ')
+          ..write('condText: $condText, ')
+          ..write('hourlyJson: $hourlyJson, ')
+          ..write('rawJson: $rawJson, ')
+          ..write('isStale: $isStale')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    id,
+    cityId,
+    observedFor,
+    fetchedAt,
+    source,
+    confidence,
+    tempMin,
+    tempMax,
+    feelsRef,
+    feelsQw,
+    feelsUsed,
+    sourceDelta,
+    humidity,
+    windSpeed,
+    windScale,
+    precipProb,
+    precipMm,
+    uvIndex,
+    condCode,
+    condText,
+    hourlyJson,
+    rawJson,
+    isStale,
+  ]);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is WeatherSnapshotsData &&
+          other.id == this.id &&
+          other.cityId == this.cityId &&
+          other.observedFor == this.observedFor &&
+          other.fetchedAt == this.fetchedAt &&
+          other.source == this.source &&
+          other.confidence == this.confidence &&
+          other.tempMin == this.tempMin &&
+          other.tempMax == this.tempMax &&
+          other.feelsRef == this.feelsRef &&
+          other.feelsQw == this.feelsQw &&
+          other.feelsUsed == this.feelsUsed &&
+          other.sourceDelta == this.sourceDelta &&
+          other.humidity == this.humidity &&
+          other.windSpeed == this.windSpeed &&
+          other.windScale == this.windScale &&
+          other.precipProb == this.precipProb &&
+          other.precipMm == this.precipMm &&
+          other.uvIndex == this.uvIndex &&
+          other.condCode == this.condCode &&
+          other.condText == this.condText &&
+          other.hourlyJson == this.hourlyJson &&
+          other.rawJson == this.rawJson &&
+          other.isStale == this.isStale);
+}
+
+class WeatherSnapshotsCompanion extends UpdateCompanion<WeatherSnapshotsData> {
+  final Value<int> id;
+  final Value<int> cityId;
+  final Value<int> observedFor;
+  final Value<int> fetchedAt;
+  final Value<String> source;
+  final Value<String> confidence;
+  final Value<double?> tempMin;
+  final Value<double?> tempMax;
+  final Value<double?> feelsRef;
+  final Value<double?> feelsQw;
+  final Value<double?> feelsUsed;
+  final Value<double?> sourceDelta;
+  final Value<double?> humidity;
+  final Value<double?> windSpeed;
+  final Value<int?> windScale;
+  final Value<double?> precipProb;
+  final Value<double?> precipMm;
+  final Value<double?> uvIndex;
+  final Value<String?> condCode;
+  final Value<String?> condText;
+  final Value<String?> hourlyJson;
+  final Value<String?> rawJson;
+  final Value<int> isStale;
+  const WeatherSnapshotsCompanion({
+    this.id = const Value.absent(),
+    this.cityId = const Value.absent(),
+    this.observedFor = const Value.absent(),
+    this.fetchedAt = const Value.absent(),
+    this.source = const Value.absent(),
+    this.confidence = const Value.absent(),
+    this.tempMin = const Value.absent(),
+    this.tempMax = const Value.absent(),
+    this.feelsRef = const Value.absent(),
+    this.feelsQw = const Value.absent(),
+    this.feelsUsed = const Value.absent(),
+    this.sourceDelta = const Value.absent(),
+    this.humidity = const Value.absent(),
+    this.windSpeed = const Value.absent(),
+    this.windScale = const Value.absent(),
+    this.precipProb = const Value.absent(),
+    this.precipMm = const Value.absent(),
+    this.uvIndex = const Value.absent(),
+    this.condCode = const Value.absent(),
+    this.condText = const Value.absent(),
+    this.hourlyJson = const Value.absent(),
+    this.rawJson = const Value.absent(),
+    this.isStale = const Value.absent(),
+  });
+  WeatherSnapshotsCompanion.insert({
+    this.id = const Value.absent(),
+    required int cityId,
+    required int observedFor,
+    required int fetchedAt,
+    required String source,
+    this.confidence = const Value.absent(),
+    this.tempMin = const Value.absent(),
+    this.tempMax = const Value.absent(),
+    this.feelsRef = const Value.absent(),
+    this.feelsQw = const Value.absent(),
+    this.feelsUsed = const Value.absent(),
+    this.sourceDelta = const Value.absent(),
+    this.humidity = const Value.absent(),
+    this.windSpeed = const Value.absent(),
+    this.windScale = const Value.absent(),
+    this.precipProb = const Value.absent(),
+    this.precipMm = const Value.absent(),
+    this.uvIndex = const Value.absent(),
+    this.condCode = const Value.absent(),
+    this.condText = const Value.absent(),
+    this.hourlyJson = const Value.absent(),
+    this.rawJson = const Value.absent(),
+    this.isStale = const Value.absent(),
+  }) : cityId = Value(cityId),
+       observedFor = Value(observedFor),
+       fetchedAt = Value(fetchedAt),
+       source = Value(source);
+  static Insertable<WeatherSnapshotsData> custom({
+    Expression<int>? id,
+    Expression<int>? cityId,
+    Expression<int>? observedFor,
+    Expression<int>? fetchedAt,
+    Expression<String>? source,
+    Expression<String>? confidence,
+    Expression<double>? tempMin,
+    Expression<double>? tempMax,
+    Expression<double>? feelsRef,
+    Expression<double>? feelsQw,
+    Expression<double>? feelsUsed,
+    Expression<double>? sourceDelta,
+    Expression<double>? humidity,
+    Expression<double>? windSpeed,
+    Expression<int>? windScale,
+    Expression<double>? precipProb,
+    Expression<double>? precipMm,
+    Expression<double>? uvIndex,
+    Expression<String>? condCode,
+    Expression<String>? condText,
+    Expression<String>? hourlyJson,
+    Expression<String>? rawJson,
+    Expression<int>? isStale,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (cityId != null) 'city_id': cityId,
+      if (observedFor != null) 'observed_for': observedFor,
+      if (fetchedAt != null) 'fetched_at': fetchedAt,
+      if (source != null) 'source': source,
+      if (confidence != null) 'confidence': confidence,
+      if (tempMin != null) 'temp_min': tempMin,
+      if (tempMax != null) 'temp_max': tempMax,
+      if (feelsRef != null) 'feels_ref': feelsRef,
+      if (feelsQw != null) 'feels_qw': feelsQw,
+      if (feelsUsed != null) 'feels_used': feelsUsed,
+      if (sourceDelta != null) 'source_delta': sourceDelta,
+      if (humidity != null) 'humidity': humidity,
+      if (windSpeed != null) 'wind_speed': windSpeed,
+      if (windScale != null) 'wind_scale': windScale,
+      if (precipProb != null) 'precip_prob': precipProb,
+      if (precipMm != null) 'precip_mm': precipMm,
+      if (uvIndex != null) 'uv_index': uvIndex,
+      if (condCode != null) 'cond_code': condCode,
+      if (condText != null) 'cond_text': condText,
+      if (hourlyJson != null) 'hourly_json': hourlyJson,
+      if (rawJson != null) 'raw_json': rawJson,
+      if (isStale != null) 'is_stale': isStale,
+    });
+  }
+
+  WeatherSnapshotsCompanion copyWith({
+    Value<int>? id,
+    Value<int>? cityId,
+    Value<int>? observedFor,
+    Value<int>? fetchedAt,
+    Value<String>? source,
+    Value<String>? confidence,
+    Value<double?>? tempMin,
+    Value<double?>? tempMax,
+    Value<double?>? feelsRef,
+    Value<double?>? feelsQw,
+    Value<double?>? feelsUsed,
+    Value<double?>? sourceDelta,
+    Value<double?>? humidity,
+    Value<double?>? windSpeed,
+    Value<int?>? windScale,
+    Value<double?>? precipProb,
+    Value<double?>? precipMm,
+    Value<double?>? uvIndex,
+    Value<String?>? condCode,
+    Value<String?>? condText,
+    Value<String?>? hourlyJson,
+    Value<String?>? rawJson,
+    Value<int>? isStale,
+  }) {
+    return WeatherSnapshotsCompanion(
+      id: id ?? this.id,
+      cityId: cityId ?? this.cityId,
+      observedFor: observedFor ?? this.observedFor,
+      fetchedAt: fetchedAt ?? this.fetchedAt,
+      source: source ?? this.source,
+      confidence: confidence ?? this.confidence,
+      tempMin: tempMin ?? this.tempMin,
+      tempMax: tempMax ?? this.tempMax,
+      feelsRef: feelsRef ?? this.feelsRef,
+      feelsQw: feelsQw ?? this.feelsQw,
+      feelsUsed: feelsUsed ?? this.feelsUsed,
+      sourceDelta: sourceDelta ?? this.sourceDelta,
+      humidity: humidity ?? this.humidity,
+      windSpeed: windSpeed ?? this.windSpeed,
+      windScale: windScale ?? this.windScale,
+      precipProb: precipProb ?? this.precipProb,
+      precipMm: precipMm ?? this.precipMm,
+      uvIndex: uvIndex ?? this.uvIndex,
+      condCode: condCode ?? this.condCode,
+      condText: condText ?? this.condText,
+      hourlyJson: hourlyJson ?? this.hourlyJson,
+      rawJson: rawJson ?? this.rawJson,
+      isStale: isStale ?? this.isStale,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (cityId.present) {
+      map['city_id'] = Variable<int>(cityId.value);
+    }
+    if (observedFor.present) {
+      map['observed_for'] = Variable<int>(observedFor.value);
+    }
+    if (fetchedAt.present) {
+      map['fetched_at'] = Variable<int>(fetchedAt.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (confidence.present) {
+      map['confidence'] = Variable<String>(confidence.value);
+    }
+    if (tempMin.present) {
+      map['temp_min'] = Variable<double>(tempMin.value);
+    }
+    if (tempMax.present) {
+      map['temp_max'] = Variable<double>(tempMax.value);
+    }
+    if (feelsRef.present) {
+      map['feels_ref'] = Variable<double>(feelsRef.value);
+    }
+    if (feelsQw.present) {
+      map['feels_qw'] = Variable<double>(feelsQw.value);
+    }
+    if (feelsUsed.present) {
+      map['feels_used'] = Variable<double>(feelsUsed.value);
+    }
+    if (sourceDelta.present) {
+      map['source_delta'] = Variable<double>(sourceDelta.value);
+    }
+    if (humidity.present) {
+      map['humidity'] = Variable<double>(humidity.value);
+    }
+    if (windSpeed.present) {
+      map['wind_speed'] = Variable<double>(windSpeed.value);
+    }
+    if (windScale.present) {
+      map['wind_scale'] = Variable<int>(windScale.value);
+    }
+    if (precipProb.present) {
+      map['precip_prob'] = Variable<double>(precipProb.value);
+    }
+    if (precipMm.present) {
+      map['precip_mm'] = Variable<double>(precipMm.value);
+    }
+    if (uvIndex.present) {
+      map['uv_index'] = Variable<double>(uvIndex.value);
+    }
+    if (condCode.present) {
+      map['cond_code'] = Variable<String>(condCode.value);
+    }
+    if (condText.present) {
+      map['cond_text'] = Variable<String>(condText.value);
+    }
+    if (hourlyJson.present) {
+      map['hourly_json'] = Variable<String>(hourlyJson.value);
+    }
+    if (rawJson.present) {
+      map['raw_json'] = Variable<String>(rawJson.value);
+    }
+    if (isStale.present) {
+      map['is_stale'] = Variable<int>(isStale.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WeatherSnapshotsCompanion(')
+          ..write('id: $id, ')
+          ..write('cityId: $cityId, ')
+          ..write('observedFor: $observedFor, ')
+          ..write('fetchedAt: $fetchedAt, ')
+          ..write('source: $source, ')
+          ..write('confidence: $confidence, ')
+          ..write('tempMin: $tempMin, ')
+          ..write('tempMax: $tempMax, ')
+          ..write('feelsRef: $feelsRef, ')
+          ..write('feelsQw: $feelsQw, ')
+          ..write('feelsUsed: $feelsUsed, ')
+          ..write('sourceDelta: $sourceDelta, ')
+          ..write('humidity: $humidity, ')
+          ..write('windSpeed: $windSpeed, ')
+          ..write('windScale: $windScale, ')
+          ..write('precipProb: $precipProb, ')
+          ..write('precipMm: $precipMm, ')
+          ..write('uvIndex: $uvIndex, ')
+          ..write('condCode: $condCode, ')
+          ..write('condText: $condText, ')
+          ..write('hourlyJson: $hourlyJson, ')
+          ..write('rawJson: $rawJson, ')
+          ..write('isStale: $isStale')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class Outfits extends Table with TableInfo<Outfits, OutfitsData> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
@@ -800,7 +3095,7 @@ class Outfits extends Table with TableInfo {
     true,
     type: DriftSqlType.int,
     requiredDuringInsert: false,
-    $customConstraints: 'NULL REFERENCES cities(id)ON DELETE SET NULL',
+    $customConstraints: 'NULL REFERENCES cities(id) ON DELETE SET NULL',
   );
   late final GeneratedColumn<String> cityName = GeneratedColumn<String>(
     'city_name',
@@ -817,7 +3112,7 @@ class Outfits extends Table with TableInfo {
     type: DriftSqlType.int,
     requiredDuringInsert: false,
     $customConstraints:
-        'NULL REFERENCES weather_snapshots(id)ON DELETE SET NULL',
+        'NULL REFERENCES weather_snapshots(id) ON DELETE SET NULL',
   );
   late final GeneratedColumn<double> rNeed = GeneratedColumn<double>(
     'r_need',
@@ -951,8 +3246,78 @@ class Outfits extends Table with TableInfo {
     {briefDate},
   ];
   @override
-  Never map(Map<String, dynamic> data, {String? tablePrefix}) {
-    throw UnsupportedError('TableInfo.map in schema verification code');
+  OutfitsData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return OutfitsData(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      briefDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}brief_date'],
+      )!,
+      cityId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}city_id'],
+      ),
+      cityName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}city_name'],
+      )!,
+      weatherId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}weather_id'],
+      ),
+      rNeed: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}r_need'],
+      )!,
+      rWear: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}r_wear'],
+      )!,
+      misfit: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}misfit'],
+      )!,
+      score: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}score'],
+      )!,
+      reasonJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reason_json'],
+      ),
+      feedback: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feedback'],
+      ),
+      feedbackSeverity: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}feedback_severity'],
+      )!,
+      feedbackAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}feedback_at'],
+      ),
+      isManual: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}is_manual'],
+      )!,
+      confirmed: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}confirmed'],
+      )!,
+      algoVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}algo_version'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
   }
 
   @override
@@ -961,12 +3326,521 @@ class Outfits extends Table with TableInfo {
   }
 
   @override
-  List<String> get customConstraints => const ['UNIQUE(brief_date)'];
+  List<String> get customConstraints => const ['UNIQUE (brief_date)'];
   @override
   bool get dontWriteConstraints => true;
 }
 
-class OutfitItems extends Table with TableInfo {
+class OutfitsData extends DataClass implements Insertable<OutfitsData> {
+  final int id;
+  final String briefDate;
+  final int? cityId;
+  final String cityName;
+  final int? weatherId;
+  final double rNeed;
+  final double rWear;
+  final double misfit;
+  final double score;
+  final String? reasonJson;
+  final String? feedback;
+  final int feedbackSeverity;
+  final int? feedbackAt;
+  final int isManual;
+  final int confirmed;
+  final String algoVersion;
+  final int createdAt;
+  const OutfitsData({
+    required this.id,
+    required this.briefDate,
+    this.cityId,
+    required this.cityName,
+    this.weatherId,
+    required this.rNeed,
+    required this.rWear,
+    required this.misfit,
+    required this.score,
+    this.reasonJson,
+    this.feedback,
+    required this.feedbackSeverity,
+    this.feedbackAt,
+    required this.isManual,
+    required this.confirmed,
+    required this.algoVersion,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['brief_date'] = Variable<String>(briefDate);
+    if (!nullToAbsent || cityId != null) {
+      map['city_id'] = Variable<int>(cityId);
+    }
+    map['city_name'] = Variable<String>(cityName);
+    if (!nullToAbsent || weatherId != null) {
+      map['weather_id'] = Variable<int>(weatherId);
+    }
+    map['r_need'] = Variable<double>(rNeed);
+    map['r_wear'] = Variable<double>(rWear);
+    map['misfit'] = Variable<double>(misfit);
+    map['score'] = Variable<double>(score);
+    if (!nullToAbsent || reasonJson != null) {
+      map['reason_json'] = Variable<String>(reasonJson);
+    }
+    if (!nullToAbsent || feedback != null) {
+      map['feedback'] = Variable<String>(feedback);
+    }
+    map['feedback_severity'] = Variable<int>(feedbackSeverity);
+    if (!nullToAbsent || feedbackAt != null) {
+      map['feedback_at'] = Variable<int>(feedbackAt);
+    }
+    map['is_manual'] = Variable<int>(isManual);
+    map['confirmed'] = Variable<int>(confirmed);
+    map['algo_version'] = Variable<String>(algoVersion);
+    map['created_at'] = Variable<int>(createdAt);
+    return map;
+  }
+
+  OutfitsCompanion toCompanion(bool nullToAbsent) {
+    return OutfitsCompanion(
+      id: Value(id),
+      briefDate: Value(briefDate),
+      cityId: cityId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cityId),
+      cityName: Value(cityName),
+      weatherId: weatherId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(weatherId),
+      rNeed: Value(rNeed),
+      rWear: Value(rWear),
+      misfit: Value(misfit),
+      score: Value(score),
+      reasonJson: reasonJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reasonJson),
+      feedback: feedback == null && nullToAbsent
+          ? const Value.absent()
+          : Value(feedback),
+      feedbackSeverity: Value(feedbackSeverity),
+      feedbackAt: feedbackAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(feedbackAt),
+      isManual: Value(isManual),
+      confirmed: Value(confirmed),
+      algoVersion: Value(algoVersion),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory OutfitsData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return OutfitsData(
+      id: serializer.fromJson<int>(json['id']),
+      briefDate: serializer.fromJson<String>(json['briefDate']),
+      cityId: serializer.fromJson<int?>(json['cityId']),
+      cityName: serializer.fromJson<String>(json['cityName']),
+      weatherId: serializer.fromJson<int?>(json['weatherId']),
+      rNeed: serializer.fromJson<double>(json['rNeed']),
+      rWear: serializer.fromJson<double>(json['rWear']),
+      misfit: serializer.fromJson<double>(json['misfit']),
+      score: serializer.fromJson<double>(json['score']),
+      reasonJson: serializer.fromJson<String?>(json['reasonJson']),
+      feedback: serializer.fromJson<String?>(json['feedback']),
+      feedbackSeverity: serializer.fromJson<int>(json['feedbackSeverity']),
+      feedbackAt: serializer.fromJson<int?>(json['feedbackAt']),
+      isManual: serializer.fromJson<int>(json['isManual']),
+      confirmed: serializer.fromJson<int>(json['confirmed']),
+      algoVersion: serializer.fromJson<String>(json['algoVersion']),
+      createdAt: serializer.fromJson<int>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'briefDate': serializer.toJson<String>(briefDate),
+      'cityId': serializer.toJson<int?>(cityId),
+      'cityName': serializer.toJson<String>(cityName),
+      'weatherId': serializer.toJson<int?>(weatherId),
+      'rNeed': serializer.toJson<double>(rNeed),
+      'rWear': serializer.toJson<double>(rWear),
+      'misfit': serializer.toJson<double>(misfit),
+      'score': serializer.toJson<double>(score),
+      'reasonJson': serializer.toJson<String?>(reasonJson),
+      'feedback': serializer.toJson<String?>(feedback),
+      'feedbackSeverity': serializer.toJson<int>(feedbackSeverity),
+      'feedbackAt': serializer.toJson<int?>(feedbackAt),
+      'isManual': serializer.toJson<int>(isManual),
+      'confirmed': serializer.toJson<int>(confirmed),
+      'algoVersion': serializer.toJson<String>(algoVersion),
+      'createdAt': serializer.toJson<int>(createdAt),
+    };
+  }
+
+  OutfitsData copyWith({
+    int? id,
+    String? briefDate,
+    Value<int?> cityId = const Value.absent(),
+    String? cityName,
+    Value<int?> weatherId = const Value.absent(),
+    double? rNeed,
+    double? rWear,
+    double? misfit,
+    double? score,
+    Value<String?> reasonJson = const Value.absent(),
+    Value<String?> feedback = const Value.absent(),
+    int? feedbackSeverity,
+    Value<int?> feedbackAt = const Value.absent(),
+    int? isManual,
+    int? confirmed,
+    String? algoVersion,
+    int? createdAt,
+  }) => OutfitsData(
+    id: id ?? this.id,
+    briefDate: briefDate ?? this.briefDate,
+    cityId: cityId.present ? cityId.value : this.cityId,
+    cityName: cityName ?? this.cityName,
+    weatherId: weatherId.present ? weatherId.value : this.weatherId,
+    rNeed: rNeed ?? this.rNeed,
+    rWear: rWear ?? this.rWear,
+    misfit: misfit ?? this.misfit,
+    score: score ?? this.score,
+    reasonJson: reasonJson.present ? reasonJson.value : this.reasonJson,
+    feedback: feedback.present ? feedback.value : this.feedback,
+    feedbackSeverity: feedbackSeverity ?? this.feedbackSeverity,
+    feedbackAt: feedbackAt.present ? feedbackAt.value : this.feedbackAt,
+    isManual: isManual ?? this.isManual,
+    confirmed: confirmed ?? this.confirmed,
+    algoVersion: algoVersion ?? this.algoVersion,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  OutfitsData copyWithCompanion(OutfitsCompanion data) {
+    return OutfitsData(
+      id: data.id.present ? data.id.value : this.id,
+      briefDate: data.briefDate.present ? data.briefDate.value : this.briefDate,
+      cityId: data.cityId.present ? data.cityId.value : this.cityId,
+      cityName: data.cityName.present ? data.cityName.value : this.cityName,
+      weatherId: data.weatherId.present ? data.weatherId.value : this.weatherId,
+      rNeed: data.rNeed.present ? data.rNeed.value : this.rNeed,
+      rWear: data.rWear.present ? data.rWear.value : this.rWear,
+      misfit: data.misfit.present ? data.misfit.value : this.misfit,
+      score: data.score.present ? data.score.value : this.score,
+      reasonJson: data.reasonJson.present
+          ? data.reasonJson.value
+          : this.reasonJson,
+      feedback: data.feedback.present ? data.feedback.value : this.feedback,
+      feedbackSeverity: data.feedbackSeverity.present
+          ? data.feedbackSeverity.value
+          : this.feedbackSeverity,
+      feedbackAt: data.feedbackAt.present
+          ? data.feedbackAt.value
+          : this.feedbackAt,
+      isManual: data.isManual.present ? data.isManual.value : this.isManual,
+      confirmed: data.confirmed.present ? data.confirmed.value : this.confirmed,
+      algoVersion: data.algoVersion.present
+          ? data.algoVersion.value
+          : this.algoVersion,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OutfitsData(')
+          ..write('id: $id, ')
+          ..write('briefDate: $briefDate, ')
+          ..write('cityId: $cityId, ')
+          ..write('cityName: $cityName, ')
+          ..write('weatherId: $weatherId, ')
+          ..write('rNeed: $rNeed, ')
+          ..write('rWear: $rWear, ')
+          ..write('misfit: $misfit, ')
+          ..write('score: $score, ')
+          ..write('reasonJson: $reasonJson, ')
+          ..write('feedback: $feedback, ')
+          ..write('feedbackSeverity: $feedbackSeverity, ')
+          ..write('feedbackAt: $feedbackAt, ')
+          ..write('isManual: $isManual, ')
+          ..write('confirmed: $confirmed, ')
+          ..write('algoVersion: $algoVersion, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    briefDate,
+    cityId,
+    cityName,
+    weatherId,
+    rNeed,
+    rWear,
+    misfit,
+    score,
+    reasonJson,
+    feedback,
+    feedbackSeverity,
+    feedbackAt,
+    isManual,
+    confirmed,
+    algoVersion,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is OutfitsData &&
+          other.id == this.id &&
+          other.briefDate == this.briefDate &&
+          other.cityId == this.cityId &&
+          other.cityName == this.cityName &&
+          other.weatherId == this.weatherId &&
+          other.rNeed == this.rNeed &&
+          other.rWear == this.rWear &&
+          other.misfit == this.misfit &&
+          other.score == this.score &&
+          other.reasonJson == this.reasonJson &&
+          other.feedback == this.feedback &&
+          other.feedbackSeverity == this.feedbackSeverity &&
+          other.feedbackAt == this.feedbackAt &&
+          other.isManual == this.isManual &&
+          other.confirmed == this.confirmed &&
+          other.algoVersion == this.algoVersion &&
+          other.createdAt == this.createdAt);
+}
+
+class OutfitsCompanion extends UpdateCompanion<OutfitsData> {
+  final Value<int> id;
+  final Value<String> briefDate;
+  final Value<int?> cityId;
+  final Value<String> cityName;
+  final Value<int?> weatherId;
+  final Value<double> rNeed;
+  final Value<double> rWear;
+  final Value<double> misfit;
+  final Value<double> score;
+  final Value<String?> reasonJson;
+  final Value<String?> feedback;
+  final Value<int> feedbackSeverity;
+  final Value<int?> feedbackAt;
+  final Value<int> isManual;
+  final Value<int> confirmed;
+  final Value<String> algoVersion;
+  final Value<int> createdAt;
+  const OutfitsCompanion({
+    this.id = const Value.absent(),
+    this.briefDate = const Value.absent(),
+    this.cityId = const Value.absent(),
+    this.cityName = const Value.absent(),
+    this.weatherId = const Value.absent(),
+    this.rNeed = const Value.absent(),
+    this.rWear = const Value.absent(),
+    this.misfit = const Value.absent(),
+    this.score = const Value.absent(),
+    this.reasonJson = const Value.absent(),
+    this.feedback = const Value.absent(),
+    this.feedbackSeverity = const Value.absent(),
+    this.feedbackAt = const Value.absent(),
+    this.isManual = const Value.absent(),
+    this.confirmed = const Value.absent(),
+    this.algoVersion = const Value.absent(),
+    this.createdAt = const Value.absent(),
+  });
+  OutfitsCompanion.insert({
+    this.id = const Value.absent(),
+    required String briefDate,
+    this.cityId = const Value.absent(),
+    required String cityName,
+    this.weatherId = const Value.absent(),
+    required double rNeed,
+    required double rWear,
+    required double misfit,
+    required double score,
+    this.reasonJson = const Value.absent(),
+    this.feedback = const Value.absent(),
+    this.feedbackSeverity = const Value.absent(),
+    this.feedbackAt = const Value.absent(),
+    this.isManual = const Value.absent(),
+    this.confirmed = const Value.absent(),
+    this.algoVersion = const Value.absent(),
+    required int createdAt,
+  }) : briefDate = Value(briefDate),
+       cityName = Value(cityName),
+       rNeed = Value(rNeed),
+       rWear = Value(rWear),
+       misfit = Value(misfit),
+       score = Value(score),
+       createdAt = Value(createdAt);
+  static Insertable<OutfitsData> custom({
+    Expression<int>? id,
+    Expression<String>? briefDate,
+    Expression<int>? cityId,
+    Expression<String>? cityName,
+    Expression<int>? weatherId,
+    Expression<double>? rNeed,
+    Expression<double>? rWear,
+    Expression<double>? misfit,
+    Expression<double>? score,
+    Expression<String>? reasonJson,
+    Expression<String>? feedback,
+    Expression<int>? feedbackSeverity,
+    Expression<int>? feedbackAt,
+    Expression<int>? isManual,
+    Expression<int>? confirmed,
+    Expression<String>? algoVersion,
+    Expression<int>? createdAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (briefDate != null) 'brief_date': briefDate,
+      if (cityId != null) 'city_id': cityId,
+      if (cityName != null) 'city_name': cityName,
+      if (weatherId != null) 'weather_id': weatherId,
+      if (rNeed != null) 'r_need': rNeed,
+      if (rWear != null) 'r_wear': rWear,
+      if (misfit != null) 'misfit': misfit,
+      if (score != null) 'score': score,
+      if (reasonJson != null) 'reason_json': reasonJson,
+      if (feedback != null) 'feedback': feedback,
+      if (feedbackSeverity != null) 'feedback_severity': feedbackSeverity,
+      if (feedbackAt != null) 'feedback_at': feedbackAt,
+      if (isManual != null) 'is_manual': isManual,
+      if (confirmed != null) 'confirmed': confirmed,
+      if (algoVersion != null) 'algo_version': algoVersion,
+      if (createdAt != null) 'created_at': createdAt,
+    });
+  }
+
+  OutfitsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? briefDate,
+    Value<int?>? cityId,
+    Value<String>? cityName,
+    Value<int?>? weatherId,
+    Value<double>? rNeed,
+    Value<double>? rWear,
+    Value<double>? misfit,
+    Value<double>? score,
+    Value<String?>? reasonJson,
+    Value<String?>? feedback,
+    Value<int>? feedbackSeverity,
+    Value<int?>? feedbackAt,
+    Value<int>? isManual,
+    Value<int>? confirmed,
+    Value<String>? algoVersion,
+    Value<int>? createdAt,
+  }) {
+    return OutfitsCompanion(
+      id: id ?? this.id,
+      briefDate: briefDate ?? this.briefDate,
+      cityId: cityId ?? this.cityId,
+      cityName: cityName ?? this.cityName,
+      weatherId: weatherId ?? this.weatherId,
+      rNeed: rNeed ?? this.rNeed,
+      rWear: rWear ?? this.rWear,
+      misfit: misfit ?? this.misfit,
+      score: score ?? this.score,
+      reasonJson: reasonJson ?? this.reasonJson,
+      feedback: feedback ?? this.feedback,
+      feedbackSeverity: feedbackSeverity ?? this.feedbackSeverity,
+      feedbackAt: feedbackAt ?? this.feedbackAt,
+      isManual: isManual ?? this.isManual,
+      confirmed: confirmed ?? this.confirmed,
+      algoVersion: algoVersion ?? this.algoVersion,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (briefDate.present) {
+      map['brief_date'] = Variable<String>(briefDate.value);
+    }
+    if (cityId.present) {
+      map['city_id'] = Variable<int>(cityId.value);
+    }
+    if (cityName.present) {
+      map['city_name'] = Variable<String>(cityName.value);
+    }
+    if (weatherId.present) {
+      map['weather_id'] = Variable<int>(weatherId.value);
+    }
+    if (rNeed.present) {
+      map['r_need'] = Variable<double>(rNeed.value);
+    }
+    if (rWear.present) {
+      map['r_wear'] = Variable<double>(rWear.value);
+    }
+    if (misfit.present) {
+      map['misfit'] = Variable<double>(misfit.value);
+    }
+    if (score.present) {
+      map['score'] = Variable<double>(score.value);
+    }
+    if (reasonJson.present) {
+      map['reason_json'] = Variable<String>(reasonJson.value);
+    }
+    if (feedback.present) {
+      map['feedback'] = Variable<String>(feedback.value);
+    }
+    if (feedbackSeverity.present) {
+      map['feedback_severity'] = Variable<int>(feedbackSeverity.value);
+    }
+    if (feedbackAt.present) {
+      map['feedback_at'] = Variable<int>(feedbackAt.value);
+    }
+    if (isManual.present) {
+      map['is_manual'] = Variable<int>(isManual.value);
+    }
+    if (confirmed.present) {
+      map['confirmed'] = Variable<int>(confirmed.value);
+    }
+    if (algoVersion.present) {
+      map['algo_version'] = Variable<String>(algoVersion.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OutfitsCompanion(')
+          ..write('id: $id, ')
+          ..write('briefDate: $briefDate, ')
+          ..write('cityId: $cityId, ')
+          ..write('cityName: $cityName, ')
+          ..write('weatherId: $weatherId, ')
+          ..write('rNeed: $rNeed, ')
+          ..write('rWear: $rWear, ')
+          ..write('misfit: $misfit, ')
+          ..write('score: $score, ')
+          ..write('reasonJson: $reasonJson, ')
+          ..write('feedback: $feedback, ')
+          ..write('feedbackSeverity: $feedbackSeverity, ')
+          ..write('feedbackAt: $feedbackAt, ')
+          ..write('isManual: $isManual, ')
+          ..write('confirmed: $confirmed, ')
+          ..write('algoVersion: $algoVersion, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class OutfitItems extends Table with TableInfo<OutfitItems, OutfitItemsData> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
@@ -977,7 +3851,7 @@ class OutfitItems extends Table with TableInfo {
     false,
     type: DriftSqlType.int,
     requiredDuringInsert: true,
-    $customConstraints: 'NOT NULL REFERENCES outfits(id)ON DELETE CASCADE',
+    $customConstraints: 'NOT NULL REFERENCES outfits(id) ON DELETE CASCADE',
   );
   late final GeneratedColumn<String> slot = GeneratedColumn<String>(
     'slot',
@@ -1002,7 +3876,7 @@ class OutfitItems extends Table with TableInfo {
     true,
     type: DriftSqlType.int,
     requiredDuringInsert: false,
-    $customConstraints: 'NULL REFERENCES clothings(id)ON DELETE SET NULL',
+    $customConstraints: 'NULL REFERENCES clothings(id) ON DELETE SET NULL',
   );
   late final GeneratedColumn<String> nameSnapshot = GeneratedColumn<String>(
     'name_snapshot',
@@ -1064,8 +3938,46 @@ class OutfitItems extends Table with TableInfo {
   @override
   Set<GeneratedColumn> get $primaryKey => {outfitId, slot, layer};
   @override
-  Never map(Map<String, dynamic> data, {String? tablePrefix}) {
-    throw UnsupportedError('TableInfo.map in schema verification code');
+  OutfitItemsData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return OutfitItemsData(
+      outfitId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}outfit_id'],
+      )!,
+      slot: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}slot'],
+      )!,
+      layer: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}layer'],
+      )!,
+      clothingId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}clothing_id'],
+      ),
+      nameSnapshot: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name_snapshot'],
+      )!,
+      warmthSnapshot: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}warmth_snapshot'],
+      )!,
+      rSnapshot: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}r_snapshot'],
+      ),
+      imageSnapshot: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}image_snapshot'],
+      ),
+      reasonJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reason_json'],
+      ),
+    );
   }
 
   @override
@@ -1075,13 +3987,346 @@ class OutfitItems extends Table with TableInfo {
 
   @override
   List<String> get customConstraints => const [
-    'PRIMARY KEY(outfit_id, slot, layer)',
+    'PRIMARY KEY (outfit_id, slot, layer)',
   ];
   @override
   bool get dontWriteConstraints => true;
 }
 
-class OutfitShoes extends Table with TableInfo {
+class OutfitItemsData extends DataClass implements Insertable<OutfitItemsData> {
+  final int outfitId;
+  final String slot;
+  final int layer;
+  final int? clothingId;
+  final String nameSnapshot;
+  final int warmthSnapshot;
+  final double? rSnapshot;
+  final String? imageSnapshot;
+  final String? reasonJson;
+  const OutfitItemsData({
+    required this.outfitId,
+    required this.slot,
+    required this.layer,
+    this.clothingId,
+    required this.nameSnapshot,
+    required this.warmthSnapshot,
+    this.rSnapshot,
+    this.imageSnapshot,
+    this.reasonJson,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['outfit_id'] = Variable<int>(outfitId);
+    map['slot'] = Variable<String>(slot);
+    map['layer'] = Variable<int>(layer);
+    if (!nullToAbsent || clothingId != null) {
+      map['clothing_id'] = Variable<int>(clothingId);
+    }
+    map['name_snapshot'] = Variable<String>(nameSnapshot);
+    map['warmth_snapshot'] = Variable<int>(warmthSnapshot);
+    if (!nullToAbsent || rSnapshot != null) {
+      map['r_snapshot'] = Variable<double>(rSnapshot);
+    }
+    if (!nullToAbsent || imageSnapshot != null) {
+      map['image_snapshot'] = Variable<String>(imageSnapshot);
+    }
+    if (!nullToAbsent || reasonJson != null) {
+      map['reason_json'] = Variable<String>(reasonJson);
+    }
+    return map;
+  }
+
+  OutfitItemsCompanion toCompanion(bool nullToAbsent) {
+    return OutfitItemsCompanion(
+      outfitId: Value(outfitId),
+      slot: Value(slot),
+      layer: Value(layer),
+      clothingId: clothingId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(clothingId),
+      nameSnapshot: Value(nameSnapshot),
+      warmthSnapshot: Value(warmthSnapshot),
+      rSnapshot: rSnapshot == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rSnapshot),
+      imageSnapshot: imageSnapshot == null && nullToAbsent
+          ? const Value.absent()
+          : Value(imageSnapshot),
+      reasonJson: reasonJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reasonJson),
+    );
+  }
+
+  factory OutfitItemsData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return OutfitItemsData(
+      outfitId: serializer.fromJson<int>(json['outfitId']),
+      slot: serializer.fromJson<String>(json['slot']),
+      layer: serializer.fromJson<int>(json['layer']),
+      clothingId: serializer.fromJson<int?>(json['clothingId']),
+      nameSnapshot: serializer.fromJson<String>(json['nameSnapshot']),
+      warmthSnapshot: serializer.fromJson<int>(json['warmthSnapshot']),
+      rSnapshot: serializer.fromJson<double?>(json['rSnapshot']),
+      imageSnapshot: serializer.fromJson<String?>(json['imageSnapshot']),
+      reasonJson: serializer.fromJson<String?>(json['reasonJson']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'outfitId': serializer.toJson<int>(outfitId),
+      'slot': serializer.toJson<String>(slot),
+      'layer': serializer.toJson<int>(layer),
+      'clothingId': serializer.toJson<int?>(clothingId),
+      'nameSnapshot': serializer.toJson<String>(nameSnapshot),
+      'warmthSnapshot': serializer.toJson<int>(warmthSnapshot),
+      'rSnapshot': serializer.toJson<double?>(rSnapshot),
+      'imageSnapshot': serializer.toJson<String?>(imageSnapshot),
+      'reasonJson': serializer.toJson<String?>(reasonJson),
+    };
+  }
+
+  OutfitItemsData copyWith({
+    int? outfitId,
+    String? slot,
+    int? layer,
+    Value<int?> clothingId = const Value.absent(),
+    String? nameSnapshot,
+    int? warmthSnapshot,
+    Value<double?> rSnapshot = const Value.absent(),
+    Value<String?> imageSnapshot = const Value.absent(),
+    Value<String?> reasonJson = const Value.absent(),
+  }) => OutfitItemsData(
+    outfitId: outfitId ?? this.outfitId,
+    slot: slot ?? this.slot,
+    layer: layer ?? this.layer,
+    clothingId: clothingId.present ? clothingId.value : this.clothingId,
+    nameSnapshot: nameSnapshot ?? this.nameSnapshot,
+    warmthSnapshot: warmthSnapshot ?? this.warmthSnapshot,
+    rSnapshot: rSnapshot.present ? rSnapshot.value : this.rSnapshot,
+    imageSnapshot: imageSnapshot.present
+        ? imageSnapshot.value
+        : this.imageSnapshot,
+    reasonJson: reasonJson.present ? reasonJson.value : this.reasonJson,
+  );
+  OutfitItemsData copyWithCompanion(OutfitItemsCompanion data) {
+    return OutfitItemsData(
+      outfitId: data.outfitId.present ? data.outfitId.value : this.outfitId,
+      slot: data.slot.present ? data.slot.value : this.slot,
+      layer: data.layer.present ? data.layer.value : this.layer,
+      clothingId: data.clothingId.present
+          ? data.clothingId.value
+          : this.clothingId,
+      nameSnapshot: data.nameSnapshot.present
+          ? data.nameSnapshot.value
+          : this.nameSnapshot,
+      warmthSnapshot: data.warmthSnapshot.present
+          ? data.warmthSnapshot.value
+          : this.warmthSnapshot,
+      rSnapshot: data.rSnapshot.present ? data.rSnapshot.value : this.rSnapshot,
+      imageSnapshot: data.imageSnapshot.present
+          ? data.imageSnapshot.value
+          : this.imageSnapshot,
+      reasonJson: data.reasonJson.present
+          ? data.reasonJson.value
+          : this.reasonJson,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OutfitItemsData(')
+          ..write('outfitId: $outfitId, ')
+          ..write('slot: $slot, ')
+          ..write('layer: $layer, ')
+          ..write('clothingId: $clothingId, ')
+          ..write('nameSnapshot: $nameSnapshot, ')
+          ..write('warmthSnapshot: $warmthSnapshot, ')
+          ..write('rSnapshot: $rSnapshot, ')
+          ..write('imageSnapshot: $imageSnapshot, ')
+          ..write('reasonJson: $reasonJson')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    outfitId,
+    slot,
+    layer,
+    clothingId,
+    nameSnapshot,
+    warmthSnapshot,
+    rSnapshot,
+    imageSnapshot,
+    reasonJson,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is OutfitItemsData &&
+          other.outfitId == this.outfitId &&
+          other.slot == this.slot &&
+          other.layer == this.layer &&
+          other.clothingId == this.clothingId &&
+          other.nameSnapshot == this.nameSnapshot &&
+          other.warmthSnapshot == this.warmthSnapshot &&
+          other.rSnapshot == this.rSnapshot &&
+          other.imageSnapshot == this.imageSnapshot &&
+          other.reasonJson == this.reasonJson);
+}
+
+class OutfitItemsCompanion extends UpdateCompanion<OutfitItemsData> {
+  final Value<int> outfitId;
+  final Value<String> slot;
+  final Value<int> layer;
+  final Value<int?> clothingId;
+  final Value<String> nameSnapshot;
+  final Value<int> warmthSnapshot;
+  final Value<double?> rSnapshot;
+  final Value<String?> imageSnapshot;
+  final Value<String?> reasonJson;
+  final Value<int> rowid;
+  const OutfitItemsCompanion({
+    this.outfitId = const Value.absent(),
+    this.slot = const Value.absent(),
+    this.layer = const Value.absent(),
+    this.clothingId = const Value.absent(),
+    this.nameSnapshot = const Value.absent(),
+    this.warmthSnapshot = const Value.absent(),
+    this.rSnapshot = const Value.absent(),
+    this.imageSnapshot = const Value.absent(),
+    this.reasonJson = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  OutfitItemsCompanion.insert({
+    required int outfitId,
+    required String slot,
+    this.layer = const Value.absent(),
+    this.clothingId = const Value.absent(),
+    required String nameSnapshot,
+    required int warmthSnapshot,
+    this.rSnapshot = const Value.absent(),
+    this.imageSnapshot = const Value.absent(),
+    this.reasonJson = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : outfitId = Value(outfitId),
+       slot = Value(slot),
+       nameSnapshot = Value(nameSnapshot),
+       warmthSnapshot = Value(warmthSnapshot);
+  static Insertable<OutfitItemsData> custom({
+    Expression<int>? outfitId,
+    Expression<String>? slot,
+    Expression<int>? layer,
+    Expression<int>? clothingId,
+    Expression<String>? nameSnapshot,
+    Expression<int>? warmthSnapshot,
+    Expression<double>? rSnapshot,
+    Expression<String>? imageSnapshot,
+    Expression<String>? reasonJson,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (outfitId != null) 'outfit_id': outfitId,
+      if (slot != null) 'slot': slot,
+      if (layer != null) 'layer': layer,
+      if (clothingId != null) 'clothing_id': clothingId,
+      if (nameSnapshot != null) 'name_snapshot': nameSnapshot,
+      if (warmthSnapshot != null) 'warmth_snapshot': warmthSnapshot,
+      if (rSnapshot != null) 'r_snapshot': rSnapshot,
+      if (imageSnapshot != null) 'image_snapshot': imageSnapshot,
+      if (reasonJson != null) 'reason_json': reasonJson,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  OutfitItemsCompanion copyWith({
+    Value<int>? outfitId,
+    Value<String>? slot,
+    Value<int>? layer,
+    Value<int?>? clothingId,
+    Value<String>? nameSnapshot,
+    Value<int>? warmthSnapshot,
+    Value<double?>? rSnapshot,
+    Value<String?>? imageSnapshot,
+    Value<String?>? reasonJson,
+    Value<int>? rowid,
+  }) {
+    return OutfitItemsCompanion(
+      outfitId: outfitId ?? this.outfitId,
+      slot: slot ?? this.slot,
+      layer: layer ?? this.layer,
+      clothingId: clothingId ?? this.clothingId,
+      nameSnapshot: nameSnapshot ?? this.nameSnapshot,
+      warmthSnapshot: warmthSnapshot ?? this.warmthSnapshot,
+      rSnapshot: rSnapshot ?? this.rSnapshot,
+      imageSnapshot: imageSnapshot ?? this.imageSnapshot,
+      reasonJson: reasonJson ?? this.reasonJson,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (outfitId.present) {
+      map['outfit_id'] = Variable<int>(outfitId.value);
+    }
+    if (slot.present) {
+      map['slot'] = Variable<String>(slot.value);
+    }
+    if (layer.present) {
+      map['layer'] = Variable<int>(layer.value);
+    }
+    if (clothingId.present) {
+      map['clothing_id'] = Variable<int>(clothingId.value);
+    }
+    if (nameSnapshot.present) {
+      map['name_snapshot'] = Variable<String>(nameSnapshot.value);
+    }
+    if (warmthSnapshot.present) {
+      map['warmth_snapshot'] = Variable<int>(warmthSnapshot.value);
+    }
+    if (rSnapshot.present) {
+      map['r_snapshot'] = Variable<double>(rSnapshot.value);
+    }
+    if (imageSnapshot.present) {
+      map['image_snapshot'] = Variable<String>(imageSnapshot.value);
+    }
+    if (reasonJson.present) {
+      map['reason_json'] = Variable<String>(reasonJson.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OutfitItemsCompanion(')
+          ..write('outfitId: $outfitId, ')
+          ..write('slot: $slot, ')
+          ..write('layer: $layer, ')
+          ..write('clothingId: $clothingId, ')
+          ..write('nameSnapshot: $nameSnapshot, ')
+          ..write('warmthSnapshot: $warmthSnapshot, ')
+          ..write('rSnapshot: $rSnapshot, ')
+          ..write('imageSnapshot: $imageSnapshot, ')
+          ..write('reasonJson: $reasonJson, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class OutfitShoes extends Table with TableInfo<OutfitShoes, OutfitShoesData> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
@@ -1092,7 +4337,7 @@ class OutfitShoes extends Table with TableInfo {
     false,
     type: DriftSqlType.int,
     requiredDuringInsert: false,
-    $customConstraints: 'NOT NULL REFERENCES outfits(id)ON DELETE CASCADE',
+    $customConstraints: 'NOT NULL REFERENCES outfits(id) ON DELETE CASCADE',
   );
   late final GeneratedColumn<int> shoeId = GeneratedColumn<int>(
     'shoe_id',
@@ -1100,7 +4345,7 @@ class OutfitShoes extends Table with TableInfo {
     true,
     type: DriftSqlType.int,
     requiredDuringInsert: false,
-    $customConstraints: 'NULL REFERENCES shoes(id)ON DELETE SET NULL',
+    $customConstraints: 'NULL REFERENCES shoes(id) ON DELETE SET NULL',
   );
   late final GeneratedColumn<String> nameSnapshot = GeneratedColumn<String>(
     'name_snapshot',
@@ -1151,8 +4396,34 @@ class OutfitShoes extends Table with TableInfo {
   @override
   Set<GeneratedColumn> get $primaryKey => {outfitId};
   @override
-  Never map(Map<String, dynamic> data, {String? tablePrefix}) {
-    throw UnsupportedError('TableInfo.map in schema verification code');
+  OutfitShoesData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return OutfitShoesData(
+      outfitId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}outfit_id'],
+      )!,
+      shoeId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}shoe_id'],
+      ),
+      nameSnapshot: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name_snapshot'],
+      )!,
+      categorySnapshot: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}category_snapshot'],
+      )!,
+      imageSnapshot: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}image_snapshot'],
+      ),
+      reasonJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reason_json'],
+      ),
+    );
   }
 
   @override
@@ -1161,12 +4432,258 @@ class OutfitShoes extends Table with TableInfo {
   }
 
   @override
-  List<String> get customConstraints => const ['PRIMARY KEY(outfit_id)'];
+  List<String> get customConstraints => const ['PRIMARY KEY (outfit_id)'];
   @override
   bool get dontWriteConstraints => true;
 }
 
-class MicroclimateZones extends Table with TableInfo {
+class OutfitShoesData extends DataClass implements Insertable<OutfitShoesData> {
+  final int outfitId;
+  final int? shoeId;
+  final String nameSnapshot;
+  final String categorySnapshot;
+  final String? imageSnapshot;
+  final String? reasonJson;
+  const OutfitShoesData({
+    required this.outfitId,
+    this.shoeId,
+    required this.nameSnapshot,
+    required this.categorySnapshot,
+    this.imageSnapshot,
+    this.reasonJson,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['outfit_id'] = Variable<int>(outfitId);
+    if (!nullToAbsent || shoeId != null) {
+      map['shoe_id'] = Variable<int>(shoeId);
+    }
+    map['name_snapshot'] = Variable<String>(nameSnapshot);
+    map['category_snapshot'] = Variable<String>(categorySnapshot);
+    if (!nullToAbsent || imageSnapshot != null) {
+      map['image_snapshot'] = Variable<String>(imageSnapshot);
+    }
+    if (!nullToAbsent || reasonJson != null) {
+      map['reason_json'] = Variable<String>(reasonJson);
+    }
+    return map;
+  }
+
+  OutfitShoesCompanion toCompanion(bool nullToAbsent) {
+    return OutfitShoesCompanion(
+      outfitId: Value(outfitId),
+      shoeId: shoeId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(shoeId),
+      nameSnapshot: Value(nameSnapshot),
+      categorySnapshot: Value(categorySnapshot),
+      imageSnapshot: imageSnapshot == null && nullToAbsent
+          ? const Value.absent()
+          : Value(imageSnapshot),
+      reasonJson: reasonJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reasonJson),
+    );
+  }
+
+  factory OutfitShoesData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return OutfitShoesData(
+      outfitId: serializer.fromJson<int>(json['outfitId']),
+      shoeId: serializer.fromJson<int?>(json['shoeId']),
+      nameSnapshot: serializer.fromJson<String>(json['nameSnapshot']),
+      categorySnapshot: serializer.fromJson<String>(json['categorySnapshot']),
+      imageSnapshot: serializer.fromJson<String?>(json['imageSnapshot']),
+      reasonJson: serializer.fromJson<String?>(json['reasonJson']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'outfitId': serializer.toJson<int>(outfitId),
+      'shoeId': serializer.toJson<int?>(shoeId),
+      'nameSnapshot': serializer.toJson<String>(nameSnapshot),
+      'categorySnapshot': serializer.toJson<String>(categorySnapshot),
+      'imageSnapshot': serializer.toJson<String?>(imageSnapshot),
+      'reasonJson': serializer.toJson<String?>(reasonJson),
+    };
+  }
+
+  OutfitShoesData copyWith({
+    int? outfitId,
+    Value<int?> shoeId = const Value.absent(),
+    String? nameSnapshot,
+    String? categorySnapshot,
+    Value<String?> imageSnapshot = const Value.absent(),
+    Value<String?> reasonJson = const Value.absent(),
+  }) => OutfitShoesData(
+    outfitId: outfitId ?? this.outfitId,
+    shoeId: shoeId.present ? shoeId.value : this.shoeId,
+    nameSnapshot: nameSnapshot ?? this.nameSnapshot,
+    categorySnapshot: categorySnapshot ?? this.categorySnapshot,
+    imageSnapshot: imageSnapshot.present
+        ? imageSnapshot.value
+        : this.imageSnapshot,
+    reasonJson: reasonJson.present ? reasonJson.value : this.reasonJson,
+  );
+  OutfitShoesData copyWithCompanion(OutfitShoesCompanion data) {
+    return OutfitShoesData(
+      outfitId: data.outfitId.present ? data.outfitId.value : this.outfitId,
+      shoeId: data.shoeId.present ? data.shoeId.value : this.shoeId,
+      nameSnapshot: data.nameSnapshot.present
+          ? data.nameSnapshot.value
+          : this.nameSnapshot,
+      categorySnapshot: data.categorySnapshot.present
+          ? data.categorySnapshot.value
+          : this.categorySnapshot,
+      imageSnapshot: data.imageSnapshot.present
+          ? data.imageSnapshot.value
+          : this.imageSnapshot,
+      reasonJson: data.reasonJson.present
+          ? data.reasonJson.value
+          : this.reasonJson,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OutfitShoesData(')
+          ..write('outfitId: $outfitId, ')
+          ..write('shoeId: $shoeId, ')
+          ..write('nameSnapshot: $nameSnapshot, ')
+          ..write('categorySnapshot: $categorySnapshot, ')
+          ..write('imageSnapshot: $imageSnapshot, ')
+          ..write('reasonJson: $reasonJson')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    outfitId,
+    shoeId,
+    nameSnapshot,
+    categorySnapshot,
+    imageSnapshot,
+    reasonJson,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is OutfitShoesData &&
+          other.outfitId == this.outfitId &&
+          other.shoeId == this.shoeId &&
+          other.nameSnapshot == this.nameSnapshot &&
+          other.categorySnapshot == this.categorySnapshot &&
+          other.imageSnapshot == this.imageSnapshot &&
+          other.reasonJson == this.reasonJson);
+}
+
+class OutfitShoesCompanion extends UpdateCompanion<OutfitShoesData> {
+  final Value<int> outfitId;
+  final Value<int?> shoeId;
+  final Value<String> nameSnapshot;
+  final Value<String> categorySnapshot;
+  final Value<String?> imageSnapshot;
+  final Value<String?> reasonJson;
+  const OutfitShoesCompanion({
+    this.outfitId = const Value.absent(),
+    this.shoeId = const Value.absent(),
+    this.nameSnapshot = const Value.absent(),
+    this.categorySnapshot = const Value.absent(),
+    this.imageSnapshot = const Value.absent(),
+    this.reasonJson = const Value.absent(),
+  });
+  OutfitShoesCompanion.insert({
+    this.outfitId = const Value.absent(),
+    this.shoeId = const Value.absent(),
+    required String nameSnapshot,
+    required String categorySnapshot,
+    this.imageSnapshot = const Value.absent(),
+    this.reasonJson = const Value.absent(),
+  }) : nameSnapshot = Value(nameSnapshot),
+       categorySnapshot = Value(categorySnapshot);
+  static Insertable<OutfitShoesData> custom({
+    Expression<int>? outfitId,
+    Expression<int>? shoeId,
+    Expression<String>? nameSnapshot,
+    Expression<String>? categorySnapshot,
+    Expression<String>? imageSnapshot,
+    Expression<String>? reasonJson,
+  }) {
+    return RawValuesInsertable({
+      if (outfitId != null) 'outfit_id': outfitId,
+      if (shoeId != null) 'shoe_id': shoeId,
+      if (nameSnapshot != null) 'name_snapshot': nameSnapshot,
+      if (categorySnapshot != null) 'category_snapshot': categorySnapshot,
+      if (imageSnapshot != null) 'image_snapshot': imageSnapshot,
+      if (reasonJson != null) 'reason_json': reasonJson,
+    });
+  }
+
+  OutfitShoesCompanion copyWith({
+    Value<int>? outfitId,
+    Value<int?>? shoeId,
+    Value<String>? nameSnapshot,
+    Value<String>? categorySnapshot,
+    Value<String?>? imageSnapshot,
+    Value<String?>? reasonJson,
+  }) {
+    return OutfitShoesCompanion(
+      outfitId: outfitId ?? this.outfitId,
+      shoeId: shoeId ?? this.shoeId,
+      nameSnapshot: nameSnapshot ?? this.nameSnapshot,
+      categorySnapshot: categorySnapshot ?? this.categorySnapshot,
+      imageSnapshot: imageSnapshot ?? this.imageSnapshot,
+      reasonJson: reasonJson ?? this.reasonJson,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (outfitId.present) {
+      map['outfit_id'] = Variable<int>(outfitId.value);
+    }
+    if (shoeId.present) {
+      map['shoe_id'] = Variable<int>(shoeId.value);
+    }
+    if (nameSnapshot.present) {
+      map['name_snapshot'] = Variable<String>(nameSnapshot.value);
+    }
+    if (categorySnapshot.present) {
+      map['category_snapshot'] = Variable<String>(categorySnapshot.value);
+    }
+    if (imageSnapshot.present) {
+      map['image_snapshot'] = Variable<String>(imageSnapshot.value);
+    }
+    if (reasonJson.present) {
+      map['reason_json'] = Variable<String>(reasonJson.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OutfitShoesCompanion(')
+          ..write('outfitId: $outfitId, ')
+          ..write('shoeId: $shoeId, ')
+          ..write('nameSnapshot: $nameSnapshot, ')
+          ..write('categorySnapshot: $categorySnapshot, ')
+          ..write('imageSnapshot: $imageSnapshot, ')
+          ..write('reasonJson: $reasonJson')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class MicroclimateZones extends Table
+    with TableInfo<MicroclimateZones, MicroclimateZonesData> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
@@ -1254,8 +4771,38 @@ class MicroclimateZones extends Table with TableInfo {
     {name},
   ];
   @override
-  Never map(Map<String, dynamic> data, {String? tablePrefix}) {
-    throw UnsupportedError('TableInfo.map in schema verification code');
+  MicroclimateZonesData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return MicroclimateZonesData(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      matchKeywords: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}match_keywords'],
+      )!,
+      feelsDelta: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}feels_delta'],
+      )!,
+      windScaleDelta: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}wind_scale_delta'],
+      )!,
+      forceOuterCategory: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}force_outer_category'],
+      ),
+      colorHex: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}color_hex'],
+      ),
+    );
   }
 
   @override
@@ -1264,12 +4811,281 @@ class MicroclimateZones extends Table with TableInfo {
   }
 
   @override
-  List<String> get customConstraints => const ['UNIQUE(name)'];
+  List<String> get customConstraints => const ['UNIQUE (name)'];
   @override
   bool get dontWriteConstraints => true;
 }
 
-class ScheduleSlots extends Table with TableInfo {
+class MicroclimateZonesData extends DataClass
+    implements Insertable<MicroclimateZonesData> {
+  final int id;
+  final String name;
+  final String matchKeywords;
+  final double feelsDelta;
+  final int windScaleDelta;
+  final String? forceOuterCategory;
+  final String? colorHex;
+  const MicroclimateZonesData({
+    required this.id,
+    required this.name,
+    required this.matchKeywords,
+    required this.feelsDelta,
+    required this.windScaleDelta,
+    this.forceOuterCategory,
+    this.colorHex,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['name'] = Variable<String>(name);
+    map['match_keywords'] = Variable<String>(matchKeywords);
+    map['feels_delta'] = Variable<double>(feelsDelta);
+    map['wind_scale_delta'] = Variable<int>(windScaleDelta);
+    if (!nullToAbsent || forceOuterCategory != null) {
+      map['force_outer_category'] = Variable<String>(forceOuterCategory);
+    }
+    if (!nullToAbsent || colorHex != null) {
+      map['color_hex'] = Variable<String>(colorHex);
+    }
+    return map;
+  }
+
+  MicroclimateZonesCompanion toCompanion(bool nullToAbsent) {
+    return MicroclimateZonesCompanion(
+      id: Value(id),
+      name: Value(name),
+      matchKeywords: Value(matchKeywords),
+      feelsDelta: Value(feelsDelta),
+      windScaleDelta: Value(windScaleDelta),
+      forceOuterCategory: forceOuterCategory == null && nullToAbsent
+          ? const Value.absent()
+          : Value(forceOuterCategory),
+      colorHex: colorHex == null && nullToAbsent
+          ? const Value.absent()
+          : Value(colorHex),
+    );
+  }
+
+  factory MicroclimateZonesData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return MicroclimateZonesData(
+      id: serializer.fromJson<int>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      matchKeywords: serializer.fromJson<String>(json['matchKeywords']),
+      feelsDelta: serializer.fromJson<double>(json['feelsDelta']),
+      windScaleDelta: serializer.fromJson<int>(json['windScaleDelta']),
+      forceOuterCategory: serializer.fromJson<String?>(
+        json['forceOuterCategory'],
+      ),
+      colorHex: serializer.fromJson<String?>(json['colorHex']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'name': serializer.toJson<String>(name),
+      'matchKeywords': serializer.toJson<String>(matchKeywords),
+      'feelsDelta': serializer.toJson<double>(feelsDelta),
+      'windScaleDelta': serializer.toJson<int>(windScaleDelta),
+      'forceOuterCategory': serializer.toJson<String?>(forceOuterCategory),
+      'colorHex': serializer.toJson<String?>(colorHex),
+    };
+  }
+
+  MicroclimateZonesData copyWith({
+    int? id,
+    String? name,
+    String? matchKeywords,
+    double? feelsDelta,
+    int? windScaleDelta,
+    Value<String?> forceOuterCategory = const Value.absent(),
+    Value<String?> colorHex = const Value.absent(),
+  }) => MicroclimateZonesData(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    matchKeywords: matchKeywords ?? this.matchKeywords,
+    feelsDelta: feelsDelta ?? this.feelsDelta,
+    windScaleDelta: windScaleDelta ?? this.windScaleDelta,
+    forceOuterCategory: forceOuterCategory.present
+        ? forceOuterCategory.value
+        : this.forceOuterCategory,
+    colorHex: colorHex.present ? colorHex.value : this.colorHex,
+  );
+  MicroclimateZonesData copyWithCompanion(MicroclimateZonesCompanion data) {
+    return MicroclimateZonesData(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      matchKeywords: data.matchKeywords.present
+          ? data.matchKeywords.value
+          : this.matchKeywords,
+      feelsDelta: data.feelsDelta.present
+          ? data.feelsDelta.value
+          : this.feelsDelta,
+      windScaleDelta: data.windScaleDelta.present
+          ? data.windScaleDelta.value
+          : this.windScaleDelta,
+      forceOuterCategory: data.forceOuterCategory.present
+          ? data.forceOuterCategory.value
+          : this.forceOuterCategory,
+      colorHex: data.colorHex.present ? data.colorHex.value : this.colorHex,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MicroclimateZonesData(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('matchKeywords: $matchKeywords, ')
+          ..write('feelsDelta: $feelsDelta, ')
+          ..write('windScaleDelta: $windScaleDelta, ')
+          ..write('forceOuterCategory: $forceOuterCategory, ')
+          ..write('colorHex: $colorHex')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    name,
+    matchKeywords,
+    feelsDelta,
+    windScaleDelta,
+    forceOuterCategory,
+    colorHex,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is MicroclimateZonesData &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.matchKeywords == this.matchKeywords &&
+          other.feelsDelta == this.feelsDelta &&
+          other.windScaleDelta == this.windScaleDelta &&
+          other.forceOuterCategory == this.forceOuterCategory &&
+          other.colorHex == this.colorHex);
+}
+
+class MicroclimateZonesCompanion
+    extends UpdateCompanion<MicroclimateZonesData> {
+  final Value<int> id;
+  final Value<String> name;
+  final Value<String> matchKeywords;
+  final Value<double> feelsDelta;
+  final Value<int> windScaleDelta;
+  final Value<String?> forceOuterCategory;
+  final Value<String?> colorHex;
+  const MicroclimateZonesCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.matchKeywords = const Value.absent(),
+    this.feelsDelta = const Value.absent(),
+    this.windScaleDelta = const Value.absent(),
+    this.forceOuterCategory = const Value.absent(),
+    this.colorHex = const Value.absent(),
+  });
+  MicroclimateZonesCompanion.insert({
+    this.id = const Value.absent(),
+    required String name,
+    this.matchKeywords = const Value.absent(),
+    this.feelsDelta = const Value.absent(),
+    this.windScaleDelta = const Value.absent(),
+    this.forceOuterCategory = const Value.absent(),
+    this.colorHex = const Value.absent(),
+  }) : name = Value(name);
+  static Insertable<MicroclimateZonesData> custom({
+    Expression<int>? id,
+    Expression<String>? name,
+    Expression<String>? matchKeywords,
+    Expression<double>? feelsDelta,
+    Expression<int>? windScaleDelta,
+    Expression<String>? forceOuterCategory,
+    Expression<String>? colorHex,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (matchKeywords != null) 'match_keywords': matchKeywords,
+      if (feelsDelta != null) 'feels_delta': feelsDelta,
+      if (windScaleDelta != null) 'wind_scale_delta': windScaleDelta,
+      if (forceOuterCategory != null)
+        'force_outer_category': forceOuterCategory,
+      if (colorHex != null) 'color_hex': colorHex,
+    });
+  }
+
+  MicroclimateZonesCompanion copyWith({
+    Value<int>? id,
+    Value<String>? name,
+    Value<String>? matchKeywords,
+    Value<double>? feelsDelta,
+    Value<int>? windScaleDelta,
+    Value<String?>? forceOuterCategory,
+    Value<String?>? colorHex,
+  }) {
+    return MicroclimateZonesCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      matchKeywords: matchKeywords ?? this.matchKeywords,
+      feelsDelta: feelsDelta ?? this.feelsDelta,
+      windScaleDelta: windScaleDelta ?? this.windScaleDelta,
+      forceOuterCategory: forceOuterCategory ?? this.forceOuterCategory,
+      colorHex: colorHex ?? this.colorHex,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (matchKeywords.present) {
+      map['match_keywords'] = Variable<String>(matchKeywords.value);
+    }
+    if (feelsDelta.present) {
+      map['feels_delta'] = Variable<double>(feelsDelta.value);
+    }
+    if (windScaleDelta.present) {
+      map['wind_scale_delta'] = Variable<int>(windScaleDelta.value);
+    }
+    if (forceOuterCategory.present) {
+      map['force_outer_category'] = Variable<String>(forceOuterCategory.value);
+    }
+    if (colorHex.present) {
+      map['color_hex'] = Variable<String>(colorHex.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MicroclimateZonesCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('matchKeywords: $matchKeywords, ')
+          ..write('feelsDelta: $feelsDelta, ')
+          ..write('windScaleDelta: $windScaleDelta, ')
+          ..write('forceOuterCategory: $forceOuterCategory, ')
+          ..write('colorHex: $colorHex')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class ScheduleSlots extends Table
+    with TableInfo<ScheduleSlots, ScheduleSlotsData> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
@@ -1331,7 +5147,7 @@ class ScheduleSlots extends Table with TableInfo {
     type: DriftSqlType.int,
     requiredDuringInsert: false,
     $customConstraints:
-        'NULL REFERENCES microclimate_zones(id)ON DELETE SET NULL',
+        'NULL REFERENCES microclimate_zones(id) ON DELETE SET NULL',
   );
   late final GeneratedColumn<String> locationText = GeneratedColumn<String>(
     'location_text',
@@ -1394,8 +5210,54 @@ class ScheduleSlots extends Table with TableInfo {
     {weekday, startMin, title, weekFrom},
   ];
   @override
-  Never map(Map<String, dynamic> data, {String? tablePrefix}) {
-    throw UnsupportedError('TableInfo.map in schema verification code');
+  ScheduleSlotsData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ScheduleSlotsData(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      weekday: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}weekday'],
+      )!,
+      startMin: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}start_min'],
+      )!,
+      endMin: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}end_min'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      activity: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}activity'],
+      )!,
+      zoneId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}zone_id'],
+      ),
+      locationText: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}location_text'],
+      ),
+      weekFrom: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}week_from'],
+      )!,
+      weekTo: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}week_to'],
+      )!,
+      enabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}enabled'],
+      )!,
+    );
   }
 
   @override
@@ -1405,17 +5267,369 @@ class ScheduleSlots extends Table with TableInfo {
 
   @override
   List<String> get customConstraints => const [
-    'UNIQUE(weekday, start_min, title, week_from)',
-    'CHECK(weekday BETWEEN 1 AND 7)',
-    'CHECK(start_min BETWEEN 0 AND 1439)',
-    'CHECK(end_min BETWEEN 0 AND 1439)',
-    'CHECK(end_min > start_min)',
+    'UNIQUE (weekday, start_min, title, week_from)',
+    'CHECK (weekday BETWEEN 1 AND 7)',
+    'CHECK (start_min BETWEEN 0 AND 1439)',
+    'CHECK (end_min BETWEEN 0 AND 1439)',
+    'CHECK (end_min > start_min)',
   ];
   @override
   bool get dontWriteConstraints => true;
 }
 
-class UserProfiles extends Table with TableInfo {
+class ScheduleSlotsData extends DataClass
+    implements Insertable<ScheduleSlotsData> {
+  final int id;
+  final int weekday;
+  final int startMin;
+  final int endMin;
+  final String title;
+  final String activity;
+  final int? zoneId;
+  final String? locationText;
+  final int weekFrom;
+  final int weekTo;
+  final int enabled;
+  const ScheduleSlotsData({
+    required this.id,
+    required this.weekday,
+    required this.startMin,
+    required this.endMin,
+    required this.title,
+    required this.activity,
+    this.zoneId,
+    this.locationText,
+    required this.weekFrom,
+    required this.weekTo,
+    required this.enabled,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['weekday'] = Variable<int>(weekday);
+    map['start_min'] = Variable<int>(startMin);
+    map['end_min'] = Variable<int>(endMin);
+    map['title'] = Variable<String>(title);
+    map['activity'] = Variable<String>(activity);
+    if (!nullToAbsent || zoneId != null) {
+      map['zone_id'] = Variable<int>(zoneId);
+    }
+    if (!nullToAbsent || locationText != null) {
+      map['location_text'] = Variable<String>(locationText);
+    }
+    map['week_from'] = Variable<int>(weekFrom);
+    map['week_to'] = Variable<int>(weekTo);
+    map['enabled'] = Variable<int>(enabled);
+    return map;
+  }
+
+  ScheduleSlotsCompanion toCompanion(bool nullToAbsent) {
+    return ScheduleSlotsCompanion(
+      id: Value(id),
+      weekday: Value(weekday),
+      startMin: Value(startMin),
+      endMin: Value(endMin),
+      title: Value(title),
+      activity: Value(activity),
+      zoneId: zoneId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(zoneId),
+      locationText: locationText == null && nullToAbsent
+          ? const Value.absent()
+          : Value(locationText),
+      weekFrom: Value(weekFrom),
+      weekTo: Value(weekTo),
+      enabled: Value(enabled),
+    );
+  }
+
+  factory ScheduleSlotsData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ScheduleSlotsData(
+      id: serializer.fromJson<int>(json['id']),
+      weekday: serializer.fromJson<int>(json['weekday']),
+      startMin: serializer.fromJson<int>(json['startMin']),
+      endMin: serializer.fromJson<int>(json['endMin']),
+      title: serializer.fromJson<String>(json['title']),
+      activity: serializer.fromJson<String>(json['activity']),
+      zoneId: serializer.fromJson<int?>(json['zoneId']),
+      locationText: serializer.fromJson<String?>(json['locationText']),
+      weekFrom: serializer.fromJson<int>(json['weekFrom']),
+      weekTo: serializer.fromJson<int>(json['weekTo']),
+      enabled: serializer.fromJson<int>(json['enabled']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'weekday': serializer.toJson<int>(weekday),
+      'startMin': serializer.toJson<int>(startMin),
+      'endMin': serializer.toJson<int>(endMin),
+      'title': serializer.toJson<String>(title),
+      'activity': serializer.toJson<String>(activity),
+      'zoneId': serializer.toJson<int?>(zoneId),
+      'locationText': serializer.toJson<String?>(locationText),
+      'weekFrom': serializer.toJson<int>(weekFrom),
+      'weekTo': serializer.toJson<int>(weekTo),
+      'enabled': serializer.toJson<int>(enabled),
+    };
+  }
+
+  ScheduleSlotsData copyWith({
+    int? id,
+    int? weekday,
+    int? startMin,
+    int? endMin,
+    String? title,
+    String? activity,
+    Value<int?> zoneId = const Value.absent(),
+    Value<String?> locationText = const Value.absent(),
+    int? weekFrom,
+    int? weekTo,
+    int? enabled,
+  }) => ScheduleSlotsData(
+    id: id ?? this.id,
+    weekday: weekday ?? this.weekday,
+    startMin: startMin ?? this.startMin,
+    endMin: endMin ?? this.endMin,
+    title: title ?? this.title,
+    activity: activity ?? this.activity,
+    zoneId: zoneId.present ? zoneId.value : this.zoneId,
+    locationText: locationText.present ? locationText.value : this.locationText,
+    weekFrom: weekFrom ?? this.weekFrom,
+    weekTo: weekTo ?? this.weekTo,
+    enabled: enabled ?? this.enabled,
+  );
+  ScheduleSlotsData copyWithCompanion(ScheduleSlotsCompanion data) {
+    return ScheduleSlotsData(
+      id: data.id.present ? data.id.value : this.id,
+      weekday: data.weekday.present ? data.weekday.value : this.weekday,
+      startMin: data.startMin.present ? data.startMin.value : this.startMin,
+      endMin: data.endMin.present ? data.endMin.value : this.endMin,
+      title: data.title.present ? data.title.value : this.title,
+      activity: data.activity.present ? data.activity.value : this.activity,
+      zoneId: data.zoneId.present ? data.zoneId.value : this.zoneId,
+      locationText: data.locationText.present
+          ? data.locationText.value
+          : this.locationText,
+      weekFrom: data.weekFrom.present ? data.weekFrom.value : this.weekFrom,
+      weekTo: data.weekTo.present ? data.weekTo.value : this.weekTo,
+      enabled: data.enabled.present ? data.enabled.value : this.enabled,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ScheduleSlotsData(')
+          ..write('id: $id, ')
+          ..write('weekday: $weekday, ')
+          ..write('startMin: $startMin, ')
+          ..write('endMin: $endMin, ')
+          ..write('title: $title, ')
+          ..write('activity: $activity, ')
+          ..write('zoneId: $zoneId, ')
+          ..write('locationText: $locationText, ')
+          ..write('weekFrom: $weekFrom, ')
+          ..write('weekTo: $weekTo, ')
+          ..write('enabled: $enabled')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    weekday,
+    startMin,
+    endMin,
+    title,
+    activity,
+    zoneId,
+    locationText,
+    weekFrom,
+    weekTo,
+    enabled,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ScheduleSlotsData &&
+          other.id == this.id &&
+          other.weekday == this.weekday &&
+          other.startMin == this.startMin &&
+          other.endMin == this.endMin &&
+          other.title == this.title &&
+          other.activity == this.activity &&
+          other.zoneId == this.zoneId &&
+          other.locationText == this.locationText &&
+          other.weekFrom == this.weekFrom &&
+          other.weekTo == this.weekTo &&
+          other.enabled == this.enabled);
+}
+
+class ScheduleSlotsCompanion extends UpdateCompanion<ScheduleSlotsData> {
+  final Value<int> id;
+  final Value<int> weekday;
+  final Value<int> startMin;
+  final Value<int> endMin;
+  final Value<String> title;
+  final Value<String> activity;
+  final Value<int?> zoneId;
+  final Value<String?> locationText;
+  final Value<int> weekFrom;
+  final Value<int> weekTo;
+  final Value<int> enabled;
+  const ScheduleSlotsCompanion({
+    this.id = const Value.absent(),
+    this.weekday = const Value.absent(),
+    this.startMin = const Value.absent(),
+    this.endMin = const Value.absent(),
+    this.title = const Value.absent(),
+    this.activity = const Value.absent(),
+    this.zoneId = const Value.absent(),
+    this.locationText = const Value.absent(),
+    this.weekFrom = const Value.absent(),
+    this.weekTo = const Value.absent(),
+    this.enabled = const Value.absent(),
+  });
+  ScheduleSlotsCompanion.insert({
+    this.id = const Value.absent(),
+    required int weekday,
+    required int startMin,
+    required int endMin,
+    required String title,
+    this.activity = const Value.absent(),
+    this.zoneId = const Value.absent(),
+    this.locationText = const Value.absent(),
+    this.weekFrom = const Value.absent(),
+    this.weekTo = const Value.absent(),
+    this.enabled = const Value.absent(),
+  }) : weekday = Value(weekday),
+       startMin = Value(startMin),
+       endMin = Value(endMin),
+       title = Value(title);
+  static Insertable<ScheduleSlotsData> custom({
+    Expression<int>? id,
+    Expression<int>? weekday,
+    Expression<int>? startMin,
+    Expression<int>? endMin,
+    Expression<String>? title,
+    Expression<String>? activity,
+    Expression<int>? zoneId,
+    Expression<String>? locationText,
+    Expression<int>? weekFrom,
+    Expression<int>? weekTo,
+    Expression<int>? enabled,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (weekday != null) 'weekday': weekday,
+      if (startMin != null) 'start_min': startMin,
+      if (endMin != null) 'end_min': endMin,
+      if (title != null) 'title': title,
+      if (activity != null) 'activity': activity,
+      if (zoneId != null) 'zone_id': zoneId,
+      if (locationText != null) 'location_text': locationText,
+      if (weekFrom != null) 'week_from': weekFrom,
+      if (weekTo != null) 'week_to': weekTo,
+      if (enabled != null) 'enabled': enabled,
+    });
+  }
+
+  ScheduleSlotsCompanion copyWith({
+    Value<int>? id,
+    Value<int>? weekday,
+    Value<int>? startMin,
+    Value<int>? endMin,
+    Value<String>? title,
+    Value<String>? activity,
+    Value<int?>? zoneId,
+    Value<String?>? locationText,
+    Value<int>? weekFrom,
+    Value<int>? weekTo,
+    Value<int>? enabled,
+  }) {
+    return ScheduleSlotsCompanion(
+      id: id ?? this.id,
+      weekday: weekday ?? this.weekday,
+      startMin: startMin ?? this.startMin,
+      endMin: endMin ?? this.endMin,
+      title: title ?? this.title,
+      activity: activity ?? this.activity,
+      zoneId: zoneId ?? this.zoneId,
+      locationText: locationText ?? this.locationText,
+      weekFrom: weekFrom ?? this.weekFrom,
+      weekTo: weekTo ?? this.weekTo,
+      enabled: enabled ?? this.enabled,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (weekday.present) {
+      map['weekday'] = Variable<int>(weekday.value);
+    }
+    if (startMin.present) {
+      map['start_min'] = Variable<int>(startMin.value);
+    }
+    if (endMin.present) {
+      map['end_min'] = Variable<int>(endMin.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (activity.present) {
+      map['activity'] = Variable<String>(activity.value);
+    }
+    if (zoneId.present) {
+      map['zone_id'] = Variable<int>(zoneId.value);
+    }
+    if (locationText.present) {
+      map['location_text'] = Variable<String>(locationText.value);
+    }
+    if (weekFrom.present) {
+      map['week_from'] = Variable<int>(weekFrom.value);
+    }
+    if (weekTo.present) {
+      map['week_to'] = Variable<int>(weekTo.value);
+    }
+    if (enabled.present) {
+      map['enabled'] = Variable<int>(enabled.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ScheduleSlotsCompanion(')
+          ..write('id: $id, ')
+          ..write('weekday: $weekday, ')
+          ..write('startMin: $startMin, ')
+          ..write('endMin: $endMin, ')
+          ..write('title: $title, ')
+          ..write('activity: $activity, ')
+          ..write('zoneId: $zoneId, ')
+          ..write('locationText: $locationText, ')
+          ..write('weekFrom: $weekFrom, ')
+          ..write('weekTo: $weekTo, ')
+          ..write('enabled: $enabled')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class UserProfiles extends Table
+    with TableInfo<UserProfiles, UserProfilesData> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
@@ -1452,7 +5666,7 @@ class UserProfiles extends Table with TableInfo {
     true,
     type: DriftSqlType.int,
     requiredDuringInsert: false,
-    $customConstraints: 'NULL REFERENCES cities(id)ON DELETE SET NULL',
+    $customConstraints: 'NULL REFERENCES cities(id) ON DELETE SET NULL',
   );
   late final GeneratedColumn<int> notifyEnabled = GeneratedColumn<int>(
     'notify_enabled',
@@ -1527,8 +5741,50 @@ class UserProfiles extends Table with TableInfo {
   @override
   Set<GeneratedColumn> get $primaryKey => {id};
   @override
-  Never map(Map<String, dynamic> data, {String? tablePrefix}) {
-    throw UnsupportedError('TableInfo.map in schema verification code');
+  UserProfilesData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return UserProfilesData(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      tempUnit: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}temp_unit'],
+      )!,
+      tempBiasC: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}temp_bias_c'],
+      )!,
+      defaultCityId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}default_city_id'],
+      ),
+      notifyEnabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}notify_enabled'],
+      )!,
+      notifyHour: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}notify_hour'],
+      )!,
+      notifyMinute: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}notify_minute'],
+      )!,
+      algoVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}algo_version'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
   }
 
   @override
@@ -1538,14 +5794,347 @@ class UserProfiles extends Table with TableInfo {
 
   @override
   List<String> get customConstraints => const [
-    'PRIMARY KEY(id)',
-    'CHECK(id = 1)',
+    'PRIMARY KEY (id)',
+    'CHECK (id = 1)',
   ];
   @override
   bool get dontWriteConstraints => true;
 }
 
-class AlgorithmConfigs extends Table with TableInfo {
+class UserProfilesData extends DataClass
+    implements Insertable<UserProfilesData> {
+  final int id;
+  final String tempUnit;
+  final double tempBiasC;
+  final int? defaultCityId;
+  final int notifyEnabled;
+  final int notifyHour;
+  final int notifyMinute;
+  final String algoVersion;
+  final int createdAt;
+  final int updatedAt;
+  const UserProfilesData({
+    required this.id,
+    required this.tempUnit,
+    required this.tempBiasC,
+    this.defaultCityId,
+    required this.notifyEnabled,
+    required this.notifyHour,
+    required this.notifyMinute,
+    required this.algoVersion,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['temp_unit'] = Variable<String>(tempUnit);
+    map['temp_bias_c'] = Variable<double>(tempBiasC);
+    if (!nullToAbsent || defaultCityId != null) {
+      map['default_city_id'] = Variable<int>(defaultCityId);
+    }
+    map['notify_enabled'] = Variable<int>(notifyEnabled);
+    map['notify_hour'] = Variable<int>(notifyHour);
+    map['notify_minute'] = Variable<int>(notifyMinute);
+    map['algo_version'] = Variable<String>(algoVersion);
+    map['created_at'] = Variable<int>(createdAt);
+    map['updated_at'] = Variable<int>(updatedAt);
+    return map;
+  }
+
+  UserProfilesCompanion toCompanion(bool nullToAbsent) {
+    return UserProfilesCompanion(
+      id: Value(id),
+      tempUnit: Value(tempUnit),
+      tempBiasC: Value(tempBiasC),
+      defaultCityId: defaultCityId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(defaultCityId),
+      notifyEnabled: Value(notifyEnabled),
+      notifyHour: Value(notifyHour),
+      notifyMinute: Value(notifyMinute),
+      algoVersion: Value(algoVersion),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory UserProfilesData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return UserProfilesData(
+      id: serializer.fromJson<int>(json['id']),
+      tempUnit: serializer.fromJson<String>(json['tempUnit']),
+      tempBiasC: serializer.fromJson<double>(json['tempBiasC']),
+      defaultCityId: serializer.fromJson<int?>(json['defaultCityId']),
+      notifyEnabled: serializer.fromJson<int>(json['notifyEnabled']),
+      notifyHour: serializer.fromJson<int>(json['notifyHour']),
+      notifyMinute: serializer.fromJson<int>(json['notifyMinute']),
+      algoVersion: serializer.fromJson<String>(json['algoVersion']),
+      createdAt: serializer.fromJson<int>(json['createdAt']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'tempUnit': serializer.toJson<String>(tempUnit),
+      'tempBiasC': serializer.toJson<double>(tempBiasC),
+      'defaultCityId': serializer.toJson<int?>(defaultCityId),
+      'notifyEnabled': serializer.toJson<int>(notifyEnabled),
+      'notifyHour': serializer.toJson<int>(notifyHour),
+      'notifyMinute': serializer.toJson<int>(notifyMinute),
+      'algoVersion': serializer.toJson<String>(algoVersion),
+      'createdAt': serializer.toJson<int>(createdAt),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+    };
+  }
+
+  UserProfilesData copyWith({
+    int? id,
+    String? tempUnit,
+    double? tempBiasC,
+    Value<int?> defaultCityId = const Value.absent(),
+    int? notifyEnabled,
+    int? notifyHour,
+    int? notifyMinute,
+    String? algoVersion,
+    int? createdAt,
+    int? updatedAt,
+  }) => UserProfilesData(
+    id: id ?? this.id,
+    tempUnit: tempUnit ?? this.tempUnit,
+    tempBiasC: tempBiasC ?? this.tempBiasC,
+    defaultCityId: defaultCityId.present
+        ? defaultCityId.value
+        : this.defaultCityId,
+    notifyEnabled: notifyEnabled ?? this.notifyEnabled,
+    notifyHour: notifyHour ?? this.notifyHour,
+    notifyMinute: notifyMinute ?? this.notifyMinute,
+    algoVersion: algoVersion ?? this.algoVersion,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  UserProfilesData copyWithCompanion(UserProfilesCompanion data) {
+    return UserProfilesData(
+      id: data.id.present ? data.id.value : this.id,
+      tempUnit: data.tempUnit.present ? data.tempUnit.value : this.tempUnit,
+      tempBiasC: data.tempBiasC.present ? data.tempBiasC.value : this.tempBiasC,
+      defaultCityId: data.defaultCityId.present
+          ? data.defaultCityId.value
+          : this.defaultCityId,
+      notifyEnabled: data.notifyEnabled.present
+          ? data.notifyEnabled.value
+          : this.notifyEnabled,
+      notifyHour: data.notifyHour.present
+          ? data.notifyHour.value
+          : this.notifyHour,
+      notifyMinute: data.notifyMinute.present
+          ? data.notifyMinute.value
+          : this.notifyMinute,
+      algoVersion: data.algoVersion.present
+          ? data.algoVersion.value
+          : this.algoVersion,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UserProfilesData(')
+          ..write('id: $id, ')
+          ..write('tempUnit: $tempUnit, ')
+          ..write('tempBiasC: $tempBiasC, ')
+          ..write('defaultCityId: $defaultCityId, ')
+          ..write('notifyEnabled: $notifyEnabled, ')
+          ..write('notifyHour: $notifyHour, ')
+          ..write('notifyMinute: $notifyMinute, ')
+          ..write('algoVersion: $algoVersion, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    tempUnit,
+    tempBiasC,
+    defaultCityId,
+    notifyEnabled,
+    notifyHour,
+    notifyMinute,
+    algoVersion,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is UserProfilesData &&
+          other.id == this.id &&
+          other.tempUnit == this.tempUnit &&
+          other.tempBiasC == this.tempBiasC &&
+          other.defaultCityId == this.defaultCityId &&
+          other.notifyEnabled == this.notifyEnabled &&
+          other.notifyHour == this.notifyHour &&
+          other.notifyMinute == this.notifyMinute &&
+          other.algoVersion == this.algoVersion &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class UserProfilesCompanion extends UpdateCompanion<UserProfilesData> {
+  final Value<int> id;
+  final Value<String> tempUnit;
+  final Value<double> tempBiasC;
+  final Value<int?> defaultCityId;
+  final Value<int> notifyEnabled;
+  final Value<int> notifyHour;
+  final Value<int> notifyMinute;
+  final Value<String> algoVersion;
+  final Value<int> createdAt;
+  final Value<int> updatedAt;
+  const UserProfilesCompanion({
+    this.id = const Value.absent(),
+    this.tempUnit = const Value.absent(),
+    this.tempBiasC = const Value.absent(),
+    this.defaultCityId = const Value.absent(),
+    this.notifyEnabled = const Value.absent(),
+    this.notifyHour = const Value.absent(),
+    this.notifyMinute = const Value.absent(),
+    this.algoVersion = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  });
+  UserProfilesCompanion.insert({
+    this.id = const Value.absent(),
+    this.tempUnit = const Value.absent(),
+    this.tempBiasC = const Value.absent(),
+    this.defaultCityId = const Value.absent(),
+    this.notifyEnabled = const Value.absent(),
+    this.notifyHour = const Value.absent(),
+    this.notifyMinute = const Value.absent(),
+    this.algoVersion = const Value.absent(),
+    required int createdAt,
+    required int updatedAt,
+  }) : createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<UserProfilesData> custom({
+    Expression<int>? id,
+    Expression<String>? tempUnit,
+    Expression<double>? tempBiasC,
+    Expression<int>? defaultCityId,
+    Expression<int>? notifyEnabled,
+    Expression<int>? notifyHour,
+    Expression<int>? notifyMinute,
+    Expression<String>? algoVersion,
+    Expression<int>? createdAt,
+    Expression<int>? updatedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (tempUnit != null) 'temp_unit': tempUnit,
+      if (tempBiasC != null) 'temp_bias_c': tempBiasC,
+      if (defaultCityId != null) 'default_city_id': defaultCityId,
+      if (notifyEnabled != null) 'notify_enabled': notifyEnabled,
+      if (notifyHour != null) 'notify_hour': notifyHour,
+      if (notifyMinute != null) 'notify_minute': notifyMinute,
+      if (algoVersion != null) 'algo_version': algoVersion,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+    });
+  }
+
+  UserProfilesCompanion copyWith({
+    Value<int>? id,
+    Value<String>? tempUnit,
+    Value<double>? tempBiasC,
+    Value<int?>? defaultCityId,
+    Value<int>? notifyEnabled,
+    Value<int>? notifyHour,
+    Value<int>? notifyMinute,
+    Value<String>? algoVersion,
+    Value<int>? createdAt,
+    Value<int>? updatedAt,
+  }) {
+    return UserProfilesCompanion(
+      id: id ?? this.id,
+      tempUnit: tempUnit ?? this.tempUnit,
+      tempBiasC: tempBiasC ?? this.tempBiasC,
+      defaultCityId: defaultCityId ?? this.defaultCityId,
+      notifyEnabled: notifyEnabled ?? this.notifyEnabled,
+      notifyHour: notifyHour ?? this.notifyHour,
+      notifyMinute: notifyMinute ?? this.notifyMinute,
+      algoVersion: algoVersion ?? this.algoVersion,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (tempUnit.present) {
+      map['temp_unit'] = Variable<String>(tempUnit.value);
+    }
+    if (tempBiasC.present) {
+      map['temp_bias_c'] = Variable<double>(tempBiasC.value);
+    }
+    if (defaultCityId.present) {
+      map['default_city_id'] = Variable<int>(defaultCityId.value);
+    }
+    if (notifyEnabled.present) {
+      map['notify_enabled'] = Variable<int>(notifyEnabled.value);
+    }
+    if (notifyHour.present) {
+      map['notify_hour'] = Variable<int>(notifyHour.value);
+    }
+    if (notifyMinute.present) {
+      map['notify_minute'] = Variable<int>(notifyMinute.value);
+    }
+    if (algoVersion.present) {
+      map['algo_version'] = Variable<String>(algoVersion.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UserProfilesCompanion(')
+          ..write('id: $id, ')
+          ..write('tempUnit: $tempUnit, ')
+          ..write('tempBiasC: $tempBiasC, ')
+          ..write('defaultCityId: $defaultCityId, ')
+          ..write('notifyEnabled: $notifyEnabled, ')
+          ..write('notifyHour: $notifyHour, ')
+          ..write('notifyMinute: $notifyMinute, ')
+          ..write('algoVersion: $algoVersion, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class AlgorithmConfigs extends Table
+    with TableInfo<AlgorithmConfigs, AlgorithmConfigsData> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
@@ -1584,8 +6173,22 @@ class AlgorithmConfigs extends Table with TableInfo {
   @override
   Set<GeneratedColumn> get $primaryKey => {id};
   @override
-  Never map(Map<String, dynamic> data, {String? tablePrefix}) {
-    throw UnsupportedError('TableInfo.map in schema verification code');
+  AlgorithmConfigsData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AlgorithmConfigsData(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      paramsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}params_json'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
   }
 
   @override
@@ -1595,14 +6198,168 @@ class AlgorithmConfigs extends Table with TableInfo {
 
   @override
   List<String> get customConstraints => const [
-    'PRIMARY KEY(id)',
-    'CHECK(id = 1)',
+    'PRIMARY KEY (id)',
+    'CHECK (id = 1)',
   ];
   @override
   bool get dontWriteConstraints => true;
 }
 
-class CalibrationBins extends Table with TableInfo {
+class AlgorithmConfigsData extends DataClass
+    implements Insertable<AlgorithmConfigsData> {
+  final int id;
+  final String paramsJson;
+  final int updatedAt;
+  const AlgorithmConfigsData({
+    required this.id,
+    required this.paramsJson,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['params_json'] = Variable<String>(paramsJson);
+    map['updated_at'] = Variable<int>(updatedAt);
+    return map;
+  }
+
+  AlgorithmConfigsCompanion toCompanion(bool nullToAbsent) {
+    return AlgorithmConfigsCompanion(
+      id: Value(id),
+      paramsJson: Value(paramsJson),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory AlgorithmConfigsData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AlgorithmConfigsData(
+      id: serializer.fromJson<int>(json['id']),
+      paramsJson: serializer.fromJson<String>(json['paramsJson']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'paramsJson': serializer.toJson<String>(paramsJson),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+    };
+  }
+
+  AlgorithmConfigsData copyWith({
+    int? id,
+    String? paramsJson,
+    int? updatedAt,
+  }) => AlgorithmConfigsData(
+    id: id ?? this.id,
+    paramsJson: paramsJson ?? this.paramsJson,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  AlgorithmConfigsData copyWithCompanion(AlgorithmConfigsCompanion data) {
+    return AlgorithmConfigsData(
+      id: data.id.present ? data.id.value : this.id,
+      paramsJson: data.paramsJson.present
+          ? data.paramsJson.value
+          : this.paramsJson,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AlgorithmConfigsData(')
+          ..write('id: $id, ')
+          ..write('paramsJson: $paramsJson, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, paramsJson, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AlgorithmConfigsData &&
+          other.id == this.id &&
+          other.paramsJson == this.paramsJson &&
+          other.updatedAt == this.updatedAt);
+}
+
+class AlgorithmConfigsCompanion extends UpdateCompanion<AlgorithmConfigsData> {
+  final Value<int> id;
+  final Value<String> paramsJson;
+  final Value<int> updatedAt;
+  const AlgorithmConfigsCompanion({
+    this.id = const Value.absent(),
+    this.paramsJson = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  });
+  AlgorithmConfigsCompanion.insert({
+    this.id = const Value.absent(),
+    required String paramsJson,
+    required int updatedAt,
+  }) : paramsJson = Value(paramsJson),
+       updatedAt = Value(updatedAt);
+  static Insertable<AlgorithmConfigsData> custom({
+    Expression<int>? id,
+    Expression<String>? paramsJson,
+    Expression<int>? updatedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (paramsJson != null) 'params_json': paramsJson,
+      if (updatedAt != null) 'updated_at': updatedAt,
+    });
+  }
+
+  AlgorithmConfigsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? paramsJson,
+    Value<int>? updatedAt,
+  }) {
+    return AlgorithmConfigsCompanion(
+      id: id ?? this.id,
+      paramsJson: paramsJson ?? this.paramsJson,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (paramsJson.present) {
+      map['params_json'] = Variable<String>(paramsJson.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AlgorithmConfigsCompanion(')
+          ..write('id: $id, ')
+          ..write('paramsJson: $paramsJson, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class CalibrationBins extends Table
+    with TableInfo<CalibrationBins, CalibrationBinsData> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
@@ -1699,8 +6456,42 @@ class CalibrationBins extends Table with TableInfo {
     {level, tempLo, tempHi},
   ];
   @override
-  Never map(Map<String, dynamic> data, {String? tablePrefix}) {
-    throw UnsupportedError('TableInfo.map in schema verification code');
+  CalibrationBinsData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CalibrationBinsData(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      level: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}level'],
+      )!,
+      tempLo: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}temp_lo'],
+      )!,
+      tempHi: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}temp_hi'],
+      )!,
+      rBias: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}r_bias'],
+      )!,
+      tempBiasC: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}temp_bias_c'],
+      )!,
+      samples: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}samples'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
   }
 
   @override
@@ -1710,11 +6501,282 @@ class CalibrationBins extends Table with TableInfo {
 
   @override
   List<String> get customConstraints => const [
-    'UNIQUE(level, temp_lo, temp_hi)',
-    'CHECK(r_bias BETWEEN -2.5 AND 2.5)',
+    'UNIQUE (level, temp_lo, temp_hi)',
+    'CHECK (r_bias BETWEEN -2.5 AND 2.5)',
   ];
   @override
   bool get dontWriteConstraints => true;
+}
+
+class CalibrationBinsData extends DataClass
+    implements Insertable<CalibrationBinsData> {
+  final int id;
+  final String level;
+  final double tempLo;
+  final double tempHi;
+  final double rBias;
+  final double tempBiasC;
+  final int samples;
+  final int updatedAt;
+  const CalibrationBinsData({
+    required this.id,
+    required this.level,
+    required this.tempLo,
+    required this.tempHi,
+    required this.rBias,
+    required this.tempBiasC,
+    required this.samples,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['level'] = Variable<String>(level);
+    map['temp_lo'] = Variable<double>(tempLo);
+    map['temp_hi'] = Variable<double>(tempHi);
+    map['r_bias'] = Variable<double>(rBias);
+    map['temp_bias_c'] = Variable<double>(tempBiasC);
+    map['samples'] = Variable<int>(samples);
+    map['updated_at'] = Variable<int>(updatedAt);
+    return map;
+  }
+
+  CalibrationBinsCompanion toCompanion(bool nullToAbsent) {
+    return CalibrationBinsCompanion(
+      id: Value(id),
+      level: Value(level),
+      tempLo: Value(tempLo),
+      tempHi: Value(tempHi),
+      rBias: Value(rBias),
+      tempBiasC: Value(tempBiasC),
+      samples: Value(samples),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory CalibrationBinsData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CalibrationBinsData(
+      id: serializer.fromJson<int>(json['id']),
+      level: serializer.fromJson<String>(json['level']),
+      tempLo: serializer.fromJson<double>(json['tempLo']),
+      tempHi: serializer.fromJson<double>(json['tempHi']),
+      rBias: serializer.fromJson<double>(json['rBias']),
+      tempBiasC: serializer.fromJson<double>(json['tempBiasC']),
+      samples: serializer.fromJson<int>(json['samples']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'level': serializer.toJson<String>(level),
+      'tempLo': serializer.toJson<double>(tempLo),
+      'tempHi': serializer.toJson<double>(tempHi),
+      'rBias': serializer.toJson<double>(rBias),
+      'tempBiasC': serializer.toJson<double>(tempBiasC),
+      'samples': serializer.toJson<int>(samples),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+    };
+  }
+
+  CalibrationBinsData copyWith({
+    int? id,
+    String? level,
+    double? tempLo,
+    double? tempHi,
+    double? rBias,
+    double? tempBiasC,
+    int? samples,
+    int? updatedAt,
+  }) => CalibrationBinsData(
+    id: id ?? this.id,
+    level: level ?? this.level,
+    tempLo: tempLo ?? this.tempLo,
+    tempHi: tempHi ?? this.tempHi,
+    rBias: rBias ?? this.rBias,
+    tempBiasC: tempBiasC ?? this.tempBiasC,
+    samples: samples ?? this.samples,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  CalibrationBinsData copyWithCompanion(CalibrationBinsCompanion data) {
+    return CalibrationBinsData(
+      id: data.id.present ? data.id.value : this.id,
+      level: data.level.present ? data.level.value : this.level,
+      tempLo: data.tempLo.present ? data.tempLo.value : this.tempLo,
+      tempHi: data.tempHi.present ? data.tempHi.value : this.tempHi,
+      rBias: data.rBias.present ? data.rBias.value : this.rBias,
+      tempBiasC: data.tempBiasC.present ? data.tempBiasC.value : this.tempBiasC,
+      samples: data.samples.present ? data.samples.value : this.samples,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CalibrationBinsData(')
+          ..write('id: $id, ')
+          ..write('level: $level, ')
+          ..write('tempLo: $tempLo, ')
+          ..write('tempHi: $tempHi, ')
+          ..write('rBias: $rBias, ')
+          ..write('tempBiasC: $tempBiasC, ')
+          ..write('samples: $samples, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    level,
+    tempLo,
+    tempHi,
+    rBias,
+    tempBiasC,
+    samples,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CalibrationBinsData &&
+          other.id == this.id &&
+          other.level == this.level &&
+          other.tempLo == this.tempLo &&
+          other.tempHi == this.tempHi &&
+          other.rBias == this.rBias &&
+          other.tempBiasC == this.tempBiasC &&
+          other.samples == this.samples &&
+          other.updatedAt == this.updatedAt);
+}
+
+class CalibrationBinsCompanion extends UpdateCompanion<CalibrationBinsData> {
+  final Value<int> id;
+  final Value<String> level;
+  final Value<double> tempLo;
+  final Value<double> tempHi;
+  final Value<double> rBias;
+  final Value<double> tempBiasC;
+  final Value<int> samples;
+  final Value<int> updatedAt;
+  const CalibrationBinsCompanion({
+    this.id = const Value.absent(),
+    this.level = const Value.absent(),
+    this.tempLo = const Value.absent(),
+    this.tempHi = const Value.absent(),
+    this.rBias = const Value.absent(),
+    this.tempBiasC = const Value.absent(),
+    this.samples = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  });
+  CalibrationBinsCompanion.insert({
+    this.id = const Value.absent(),
+    this.level = const Value.absent(),
+    required double tempLo,
+    required double tempHi,
+    this.rBias = const Value.absent(),
+    this.tempBiasC = const Value.absent(),
+    this.samples = const Value.absent(),
+    required int updatedAt,
+  }) : tempLo = Value(tempLo),
+       tempHi = Value(tempHi),
+       updatedAt = Value(updatedAt);
+  static Insertable<CalibrationBinsData> custom({
+    Expression<int>? id,
+    Expression<String>? level,
+    Expression<double>? tempLo,
+    Expression<double>? tempHi,
+    Expression<double>? rBias,
+    Expression<double>? tempBiasC,
+    Expression<int>? samples,
+    Expression<int>? updatedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (level != null) 'level': level,
+      if (tempLo != null) 'temp_lo': tempLo,
+      if (tempHi != null) 'temp_hi': tempHi,
+      if (rBias != null) 'r_bias': rBias,
+      if (tempBiasC != null) 'temp_bias_c': tempBiasC,
+      if (samples != null) 'samples': samples,
+      if (updatedAt != null) 'updated_at': updatedAt,
+    });
+  }
+
+  CalibrationBinsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? level,
+    Value<double>? tempLo,
+    Value<double>? tempHi,
+    Value<double>? rBias,
+    Value<double>? tempBiasC,
+    Value<int>? samples,
+    Value<int>? updatedAt,
+  }) {
+    return CalibrationBinsCompanion(
+      id: id ?? this.id,
+      level: level ?? this.level,
+      tempLo: tempLo ?? this.tempLo,
+      tempHi: tempHi ?? this.tempHi,
+      rBias: rBias ?? this.rBias,
+      tempBiasC: tempBiasC ?? this.tempBiasC,
+      samples: samples ?? this.samples,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (level.present) {
+      map['level'] = Variable<String>(level.value);
+    }
+    if (tempLo.present) {
+      map['temp_lo'] = Variable<double>(tempLo.value);
+    }
+    if (tempHi.present) {
+      map['temp_hi'] = Variable<double>(tempHi.value);
+    }
+    if (rBias.present) {
+      map['r_bias'] = Variable<double>(rBias.value);
+    }
+    if (tempBiasC.present) {
+      map['temp_bias_c'] = Variable<double>(tempBiasC.value);
+    }
+    if (samples.present) {
+      map['samples'] = Variable<int>(samples.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CalibrationBinsCompanion(')
+          ..write('id: $id, ')
+          ..write('level: $level, ')
+          ..write('tempLo: $tempLo, ')
+          ..write('tempHi: $tempHi, ')
+          ..write('rBias: $rBias, ')
+          ..write('tempBiasC: $tempBiasC, ')
+          ..write('samples: $samples, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
 }
 
 class DatabaseAtV1 extends GeneratedDatabase {
