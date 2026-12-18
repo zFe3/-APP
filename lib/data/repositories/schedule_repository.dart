@@ -160,16 +160,25 @@ class ScheduleRepository {
         );
   }
 
-  Future<void> add(ParsedCourse c, {int? fromPeriod, int? toPeriod}) =>
-      _insert(c, fromPeriod: fromPeriod, toPeriod: toPeriod);
+  Future<void> add(
+    ParsedCourse c, {
+    int? fromPeriod,
+    int? toPeriod,
+    int? weeksMask,
+  }) =>
+      _insert(c, fromPeriod: fromPeriod, toPeriod: toPeriod, weeksMask: weeksMask);
 
-  /// 改一门课的周几/节次/课名/地点。体育课的身份由课名重新判定，
-  /// 所以改名成「体育…」会自动变成体育课，改掉也会退回普通课。
+  /// 改一门课的周几/节次/课名/地点，以及周次。
+  ///
+  /// 体育课的身份由课名重新判定，所以改名成「体育…」会自动变成体育课，
+  /// 改掉也会退回普通课。[weeksMask] 传 null 表示**不动原来的周次**
+  /// （改 PDF 课的节次/课名时不能被默认值 0 覆盖）。
   Future<void> update(
     int id,
     ParsedCourse c, {
     int? fromPeriod,
     int? toPeriod,
+    int? weeksMask,
   }) =>
       (_db.update(_db.scheduleSlots)..where((t) => t.id.equals(id))).write(
         ScheduleSlotsCompanion(
@@ -184,6 +193,8 @@ class ScheduleRepository {
               : Value(fromPeriod),
           toPeriod:
               toPeriod == null ? const Value.absent() : Value(toPeriod),
+          weeksMask:
+              weeksMask == null ? const Value.absent() : Value(weeksMask),
         ),
       );
 
@@ -201,6 +212,7 @@ class ScheduleRepository {
     ParsedCourse c, {
     int? fromPeriod,
     int? toPeriod,
+    int? weeksMask,
   }) =>
       _db.into(_db.scheduleSlots).insert(
             ScheduleSlotsCompanion.insert(
@@ -210,6 +222,7 @@ class ScheduleRepository {
               title: c.title,
               activity: Value(c.isPe ? Activity.pe : Activity.lesson),
               locationText: Value(c.location.isEmpty ? null : c.location),
+              weeksMask: Value(weeksMask ?? 0),
               fromPeriod: Value(fromPeriod),
               toPeriod: Value(toPeriod),
             ),

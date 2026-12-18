@@ -85,6 +85,10 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   List<PeriodTime> get _periods =>
       ref.read(schedulePeriodsProvider).value ?? kDefaultPeriodTimes;
 
+  /// 学期最大周数（没设过就按 18 周兜底，与周次切换一致）。
+  int get _maxWeek => ((ref.read(scheduleSemesterProvider).value?.maxWeek) ?? 18)
+      .clamp(1, 53);
+
   @override
   Widget build(BuildContext context) {
     final slots = ref.watch(scheduleSlotsProvider);
@@ -616,7 +620,11 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => _SlotEditor(existing: slot, periods: _periods),
+      builder: (_) => _SlotEditor(
+        existing: slot,
+        periods: _periods,
+        maxWeek: _maxWeek,
+      ),
     );
     if (result == null || !mounted) return;
 
@@ -630,6 +638,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           result.course,
           fromPeriod: result.fromPeriod,
           toPeriod: result.toPeriod,
+          weeksMask: result.weeksMask,
         );
       }
     } catch (_) {
@@ -649,12 +658,19 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) =>
-          _SlotEditor(weekday: weekday, period: period, periods: _periods),
+      builder: (_) => _SlotEditor(
+        weekday: weekday,
+        period: period,
+        periods: _periods,
+        maxWeek: _maxWeek,
+      ),
     );
     if (result is! _SlotEdit || !mounted) return;
     try {
-      await ref.read(scheduleRepositoryProvider).add(result.course);
+      await ref.read(scheduleRepositoryProvider).add(
+            result.course,
+            weeksMask: result.weeksMask,
+          );
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1101,13 +1117,14 @@ class _CourseBlock extends StatelessWidget {
   }
 }
 
-/// 点块出来的编辑面板：改周几/节次/课名/地点，或者删掉这门课。
+/// 点块出来的编辑面板：改周几/节次/课名/地点/周次，或者删掉这门课。
 class _SlotEditor extends StatefulWidget {
   const _SlotEditor({
     this.existing,
     this.weekday,
     this.period,
     required this.periods,
+    required this.maxWeek,
   });
 
   final ScheduleSlot? existing;
@@ -1115,28 +1132,49 @@ class _SlotEditor extends StatefulWidget {
   final int? period;
   final List<PeriodTime> periods;
 
+  /// 这学期的最大周数：单/双周按它算，自选周也提示到这个范围。
+  final int maxWeek;
+
   static const deleted = 'deleted';
 
   @override
   State<_SlotEditor> createState() => _SlotEditorState();
 }
 
+/// 周次选择的四种说法：全部（不按周次过滤）/ 单周 / 双周 / 自选周。
+enum _WeekMode { all, odd, even, custom }
+
 /// 编辑面板的结果：改好的课，以及需要同步回去的节次（只有原本就是
-/// PDF 导入、带 from/to 的课才带这里；截图导入的老数据继续用分钟算）。
+/// PDF 导入、带 from/to 的课才带这里；截图导入的老数据继续用分钟算）；
+/// [weeksMask] 是面板里选好的周次位图（0 = 每周都上）。
 class _SlotEdit {
-  const _SlotEdit({required this.course, this.fromPeriod, this.toPeriod});
+  const _SlotEdit({
+    required this.course,
+    this.fromPeriod,
+    this.toPeriod,
+    this.weeksMask = 0,
+  });
 
   final ParsedCourse course;
   final int? fromPeriod;
   final int? toPeriod;
+  final int weeksMask;
 }
 
 class _SlotEditorState extends State<_SlotEditor> {
   late final TextEditingController _title;
   late final TextEditingController _location;
+  late final TextEditingController _weeks;
   late int _day;
   late int _from;
   late int _to;
+  late _WeekMode _weekMode;
+  String? _weekError;
+
+  int get _maxWeek => widget.maxWeek.clamp(1, 53);
+
+  List<int> get _oddWeeks => [for (var w = 1; w <= _maxWeek; w += 2) w];
+  List<int> get _evenWeeks => [for (var w = 2; w <= _maxWeek; w += 2) w];
 
   @override
   void initState() {
@@ -1161,13 +1199,59 @@ class _SlotEditorState extends State<_SlotEditor> {
       _to = span.to;
     }
     if (_to < _from) _to = _from;
+
+    // 周次：0 = 每周；只有跟「1..最大周」的奇数/偶数集合完全一致才认成
+    // 单周/双周，其余一律进自选周文本——改 PDF 课的节次/课名时，位图
+    // 要原样进、原样出，不能被默认值覆盖。
+    final mask = e?.weeksMask ?? 0;
+    final oddMask = weeksToMask(_oddWeeks);
+    final evenMask = weeksToMask(_evenWeeks);
+    if (mask == 0) {
+      _weekMode = _WeekMode.all;
+    } else if (mask == oddMask) {
+      _weekMode = _WeekMode.odd;
+    } else if (mask == evenMask) {
+      _weekMode = _WeekMode.even;
+    } else {
+      _weekMode = _WeekMode.custom;
+    }
+    _weeks = TextEditingController(
+      text: _weekMode == _WeekMode.custom ? formatWeeks(maskToWeeks(mask)) : '',
+    );
   }
 
   @override
   void dispose() {
     _title.dispose();
     _location.dispose();
+    _weeks.dispose();
     super.dispose();
+  }
+
+  void _selectWeekMode(_WeekMode mode) {
+    setState(() {
+      // 从单/双周切到自选周时带上当前那组周次，方便在它上面改。
+      if (mode == _WeekMode.custom && _weeks.text.trim().isEmpty) {
+        if (_weekMode == _WeekMode.odd) _weeks.text = formatWeeks(_oddWeeks);
+        if (_weekMode == _WeekMode.even) _weeks.text = formatWeeks(_evenWeeks);
+      }
+      _weekMode = mode;
+      _weekError = null;
+    });
+  }
+
+  String get _weekSummary {
+    switch (_weekMode) {
+      case _WeekMode.all:
+        return '每周都上（不按周次过滤）';
+      case _WeekMode.odd:
+        return '已选：${formatWeeks(_oddWeeks)}';
+      case _WeekMode.even:
+        return '已选：${formatWeeks(_evenWeeks)}';
+      case _WeekMode.custom:
+        final weeks = parseWeeksText(_weeks.text);
+        return weeks == null ? '' : '已选：${formatWeeks(weeks)}';
+    }
   }
 
   @override
@@ -1234,6 +1318,47 @@ class _SlotEditorState extends State<_SlotEditor> {
                 Text('节', style: theme.textTheme.bodySmall),
               ],
             ),
+            const SizedBox(height: 10),
+            Text('周次', style: theme.textTheme.labelLarge),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                _weekModeChip(theme, _WeekMode.all, '全部', 'week-mode-all'),
+                _weekModeChip(theme, _WeekMode.odd, '单周', 'week-mode-odd'),
+                _weekModeChip(theme, _WeekMode.even, '双周', 'week-mode-even'),
+                _weekModeChip(
+                  theme,
+                  _WeekMode.custom,
+                  '自选周',
+                  'week-mode-custom',
+                ),
+              ],
+            ),
+            if (_weekMode == _WeekMode.custom) ...[
+              const SizedBox(height: 8),
+              TextField(
+                key: const ValueKey('week-custom-field'),
+                controller: _weeks,
+                onChanged: (_) => setState(() => _weekError = null),
+                decoration: InputDecoration(
+                  labelText: '自选周次',
+                  helperText: '如 4-15、3,5,7-16，或 3-17 单周；最大第 $_maxWeek 周',
+                  errorText: _weekError,
+                  isDense: true,
+                  counterText: '',
+                ),
+              ),
+            ],
+            const SizedBox(height: 4),
+            Text(
+              _weekSummary,
+              key: const ValueKey('week-summary'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
             const SizedBox(height: 16),
             FilledButton(
               onPressed: _save,
@@ -1275,6 +1400,50 @@ class _SlotEditorState extends State<_SlotEditor> {
         }),
       );
 
+  Widget _weekModeChip(
+    ThemeData theme,
+    _WeekMode mode,
+    String label,
+    String keyName,
+  ) =>
+      ChoiceChip(
+        key: ValueKey(keyName),
+        label: Text(label),
+        selected: _weekMode == mode,
+        visualDensity: VisualDensity.compact,
+        onSelected: (_) => _selectWeekMode(mode),
+      );
+
+  /// 面板的周次选择换算成位图；自选周文本看不懂时返回 null 并标红提示。
+  int? _maskForSave() {
+    switch (_weekMode) {
+      case _WeekMode.all:
+        return 0;
+      case _WeekMode.odd:
+        if (_oddWeeks.isEmpty) return _weekRangeError();
+        return weeksToMask(_oddWeeks);
+      case _WeekMode.even:
+        if (_evenWeeks.isEmpty) return _weekRangeError();
+        return weeksToMask(_evenWeeks);
+      case _WeekMode.custom:
+        final weeks = parseWeeksText(_weeks.text);
+        if (weeks == null) {
+          setState(() {
+            _weekError = '周次没看懂，写成 4-15 或 3,5,7-16 这样';
+          });
+          return null;
+        }
+        return weeksToMask(weeks);
+    }
+  }
+
+  int? _weekRangeError() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('这学期只有 $_maxWeek 周，选不了这个周次')),
+    );
+    return null;
+  }
+
   void _save() {
     final title = _title.text.trim();
     if (title.isEmpty) {
@@ -1283,6 +1452,8 @@ class _SlotEditorState extends State<_SlotEditor> {
       );
       return;
     }
+    final weeksMask = _maskForSave();
+    if (weeksMask == null) return;
     final from = widget.periods.firstWhere((p) => p.index == _from);
     final to = widget.periods.firstWhere((p) => p.index == _to);
     final e = widget.existing;
@@ -1299,6 +1470,7 @@ class _SlotEditorState extends State<_SlotEditor> {
         ),
         fromPeriod: pinned ? _from : null,
         toPeriod: pinned ? _to : null,
+        weeksMask: weeksMask,
       ),
     );
   }

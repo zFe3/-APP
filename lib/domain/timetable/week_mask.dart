@@ -65,6 +65,48 @@ String formatWeeks(Iterable<int> weeks) {
 
 String _rangeText(int a, int b) => a == b ? '$a' : '$a–$b';
 
+/// 把用户写的周次文本解析成周次集合：`4-15`、`4–15`、`3,5,7-16`、
+/// `3-17 单周`、`2-18 双周`、`4, 7–16 周`（也就是 [formatWeeks] 的输出）。
+///
+/// 写法不认识、周次超出 1..53、或者解析出来是空集合时返回 null。
+Set<int>? parseWeeksText(String text) {
+  final raw = text.trim();
+  if (raw.isEmpty) return null;
+  final out = <int>{};
+  for (final piece in raw.split(RegExp(r'[,，、;；]'))) {
+    var token = piece.replaceAll(RegExp(r'\s+'), '');
+    if (token.isEmpty) continue;
+    var oddOnly = false;
+    var evenOnly = false;
+    if (token.endsWith('单周')) {
+      oddOnly = true;
+      token = token.substring(0, token.length - 2);
+    } else if (token.endsWith('双周')) {
+      evenOnly = true;
+      token = token.substring(0, token.length - 2);
+    }
+    // 允许尾缀「周」（formatWeeks 会输出「4, 7–16 周」）。
+    if (token.endsWith('周')) token = token.substring(0, token.length - 1);
+    if (token.isEmpty) return null;
+    final m = RegExp(r'^(\d{1,2})(?:[-–—~〜至](\d{1,2}))?$').firstMatch(token);
+    if (m == null) return null;
+    var a = int.parse(m.group(1)!);
+    var b = m.group(2) == null ? a : int.parse(m.group(2)!);
+    if (a > b) {
+      final t = a;
+      a = b;
+      b = t;
+    }
+    if (a < 1 || b > 53) return null;
+    for (var w = a; w <= b; w++) {
+      if (oddOnly && w.isEven) continue;
+      if (evenOnly && w.isOdd) continue;
+      out.add(w);
+    }
+  }
+  return out.isEmpty ? null : out;
+}
+
 /// 把日期归一化到「当天 0 点」，避免时分秒影响周计算。
 DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
