@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/providers.dart';
 import '../../data/db/app_database.dart';
+import '../../data/pdf_import_service.dart';
 import '../../domain/timetable/course_parser.dart';
 import '../../domain/timetable/excel_timetable_parser.dart';
 import '../../domain/timetable/ics_timetable_parser.dart';
@@ -56,7 +57,7 @@ String friendlyPdfError(Object error) {
     return '这台手机还不支持 PDF 导入，请更新到最新版本后再试。';
   }
   if (lower.contains('pick') || lower.contains('读取 pdf')) {
-    return '没能打开文件选择器。重新点一次「从教务 PDF 导入」。';
+    return '没能打开文件选择器。重新点一次「导入课表」→「从文件导入」再试。';
   }
   return '这份 PDF 打不开或不是教务课表。换一份教务导出的 PDF 再试。';
 }
@@ -80,7 +81,7 @@ String friendlyOtherImportError(Object error) {
     return '这台手机还不支持这个导入方式，请更新到最新版本后再试。';
   }
   if (lower.contains('pick') || lower.contains('读取文件')) {
-    return '没能打开文件选择器。重新点一次「导入 Excel / ICS」再试。';
+    return '没能打开文件选择器。重新点一次「导入课表」→「从文件导入」再试。';
   }
   return '这个文件打不开或不是课表文件。换一个文件再试。';
 }
@@ -93,21 +94,8 @@ String fileExtensionOf(String path) {
   return name.substring(dot + 1).toLowerCase();
 }
 
-/// 课表页「导入 Excel / ICS」菜单项：两个入口都打开同一个通用选文件器，
-/// 真正按扩展名分派（.xlsx/.csv → Excel/CSV 解析；.ics → ICS 解析）。
-List<PopupMenuEntry<String>> _otherImportMenuItems(BuildContext context) =>
-    const [
-      PopupMenuItem<String>(
-        key: ValueKey('import-excel-item'),
-        value: 'excel',
-        child: Text('导入 Excel / CSV'),
-      ),
-      PopupMenuItem<String>(
-        key: ValueKey('import-ics-item'),
-        value: 'ics',
-        child: Text('导入 ICS'),
-      ),
-    ];
+/// 唯一的「导入课表」入口点开后的两项：截图（OCR）/ 文件（按扩展名分派）。
+enum _ImportKind { screenshot, file }
 
 /// 我的课表：一周一张格子，每门课是一个块。
 ///
@@ -153,22 +141,11 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       appBar: AppBar(
         title: const Text('我的课表'),
         actions: [
-          Tooltip(
-            message: '从教务 PDF 导入',
-            child: TextButton.icon(
-              key: const ValueKey('import-pdf-action'),
-              onPressed: _busy ? null : _importPdf,
-              icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
-              label: const Text('PDF 导入'),
-            ),
-          ),
-          PopupMenuButton<String>(
-            key: const ValueKey('import-other-action'),
-            tooltip: '导入 Excel / ICS',
-            enabled: !_busy,
-            onSelected: (_) => _importOther(),
+          IconButton(
+            key: const ValueKey('import-action'),
+            tooltip: '导入课表',
+            onPressed: _busy ? null : _showImportMenu,
             icon: const Icon(Icons.upload_file_outlined),
-            itemBuilder: _otherImportMenuItems,
           ),
           IconButton(
             tooltip: '清空课表',
@@ -178,17 +155,6 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
         ],
       ),
       body: _body(context, slots, semester, unscheduled, periods),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _busy ? null : _import,
-        icon: _busy
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Icon(Icons.add_photo_alternate_outlined),
-        label: Text(_busy ? '识别中…' : '导入课表截图'),
-      ),
       bottomNavigationBar: _bottomBar(context),
     );
   }
@@ -620,47 +586,25 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
             Text('还没有课表', style: theme.textTheme.titleMedium),
             const SizedBox(height: 8),
             Text(
-              '从教务 App 截一张课程表，这里识别出上课时间和地点，'
+              '从教务 App 截一张课表，或导入教务 PDF / Excel / CSV / ICS，'
+              '这里识别出上课时间和地点，'
               '之后就能自动判断今天有没有体育课。',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: 20),
             FilledButton.icon(
+              key: const ValueKey('import-screenshot-empty'),
               onPressed: _busy ? null : _import,
               icon: const Icon(Icons.photo_library_outlined),
-              label: const Text('选一张课表截图'),
+              label: const Text('从截图导入（OCR）'),
             ),
             const SizedBox(height: 10),
             OutlinedButton.icon(
-              key: const ValueKey('import-pdf-empty'),
-              onPressed: _busy ? null : _importPdf,
-              icon: const Icon(Icons.picture_as_pdf_outlined),
-              label: const Text('从教务 PDF 导入'),
-            ),
-            const SizedBox(height: 10),
-            PopupMenuButton<String>(
-              key: const ValueKey('import-other-empty'),
-              tooltip: '从 Excel / ICS 导入',
-              enabled: !_busy,
-              onSelected: (_) => _importOther(),
-              itemBuilder: _otherImportMenuItems,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                decoration: BoxDecoration(
-                  border: Border.all(color: theme.colorScheme.outline),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.upload_file_outlined, size: 18),
-                    SizedBox(width: 8),
-                    Text('从 Excel / ICS 导入'),
-                  ],
-                ),
-              ),
+              key: const ValueKey('import-file-empty'),
+              onPressed: _busy ? null : _importFile,
+              icon: const Icon(Icons.upload_file_outlined),
+              label: const Text('从文件导入（PDF / Excel / ICS）'),
             ),
             const SizedBox(height: 10),
             TextButton.icon(
@@ -883,7 +827,49 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     }
   }
 
-  Future<void> _importPdf() async {
+  /// 唯一的导入入口：点开底部菜单两项——从截图导入（OCR）/ 从文件导入。
+  Future<void> _showImportMenu() async {
+    final kind = await showModalBottomSheet<_ImportKind>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const ValueKey('import-screenshot-item'),
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('从截图导入（OCR）'),
+              subtitle: const Text('从相册选一张课表截图，识别后逐条校对'),
+              onTap: () => Navigator.of(sheetContext).pop(_ImportKind.screenshot),
+            ),
+            ListTile(
+              key: const ValueKey('import-file-item'),
+              leading: const Icon(Icons.upload_file_outlined),
+              title: const Text('从文件导入（PDF / Excel / ICS）'),
+              subtitle: const Text('支持 .pdf / .xlsx / .csv / .ics，按扩展名自动识别'),
+              onTap: () => Navigator.of(sheetContext).pop(_ImportKind.file),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || kind == null) return;
+    if (kind == _ImportKind.screenshot) {
+      await _import();
+    } else {
+      await _importFile();
+    }
+  }
+
+  /// 从文件导入：统一一个 `*/*` 选文件器，回 Dart 按扩展名分派。
+  ///
+  /// - `.pdf` → 教务 PDF（仍先弹开学日、用 PDF 日期预填）；
+  /// - `.xlsx` / `.csv` / `.ics` → 其他学校课表；
+  /// - `.xls` → 提示另存为 `.xlsx`；
+  /// - 其他扩展名 / 取不到扩展名（厂商文件管理器可能不给）→ 中文提示，不崩。
+  Future<void> _importFile() async {
     setState(() {
       _busy = true;
       _error = null;
@@ -891,60 +877,42 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       _stageDone = 0;
       _stageTotal = 0;
     });
+    var ext = '';
     try {
       final service = ref.read(pdfImportServiceProvider);
-      final path = await service.pickPdf();
+      final path = await service.pickFile();
       if (path == null || path.isEmpty) return;
       if (!mounted) return;
-      setState(() => _stage = '正在解析 PDF');
-      final table = await service.parsePdf(path);
-      if (!mounted) return;
-
-      final start = await showSemesterStartDialog(
-        context,
-        initial: table.semesterStart,
-      );
-      if (start == null || !mounted) return;
-
-      final confirmed = await Navigator.of(context).push<bool>(
-        MaterialPageRoute(
-          builder: (_) => PdfReviewPage(table: table, semesterStart: start),
-        ),
-      );
-      if (confirmed != true || !mounted) return;
-
-      final plan = planPdfImport(
-        table,
-        periods: kDefaultPeriodTimes,
-        semesterStart: start,
-      );
-      if (plan.slots.isEmpty && plan.unscheduled.isEmpty) {
-        setState(() => _error = '这份 PDF 里没找到课程。换一份教务导出的学生大课表 PDF 再试。');
-        return;
+      ext = fileExtensionOf(path);
+      if (ext == 'pdf') {
+        await _importPdfFromPath(service, path);
+      } else if (ext == 'xlsx' || ext == 'csv' || ext == 'ics') {
+        await _importOtherFromPath(service, path, ext);
+      } else if (ext == 'xls') {
+        setState(
+          () => _error = '不支持旧版 .xls 文件：请在 Excel 里另存为 .xlsx 后再导入。',
+        );
+      } else if (ext.isEmpty || ext == 'bin') {
+        // 取不到扩展名：原生侧按 MIME 兜底失败时会落成 .bin，这里给中文提示。
+        setState(
+          () => _error = '认不出这个文件的类型（取不到扩展名）：'
+              '请选择 .pdf / .xlsx / .csv / .ics 文件（旧版 .xls 请先另存为 .xlsx）。',
+        );
+      } else {
+        setState(
+          () => _error = '不支持 .$ext 文件：'
+              '请选择 .pdf / .xlsx / .csv / .ics 文件（旧版 .xls 请先另存为 .xlsx）。',
+        );
       }
-      setState(() => _stage = '正在保存课表');
-      await ref.read(scheduleRepositoryProvider).replaceAllDetailed(
-            slots: plan.slots,
-            unscheduled: plan.unscheduled,
-            semesterStart: plan.semesterStart,
-            maxWeek: plan.maxWeek,
-          );
-      setState(() {
-        _selectedWeek = null;
-        _showUnscheduled = false;
-      });
-      _reload();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '已导入 ${plan.slots.length} 条排课，${plan.unscheduled.length} 门未排课',
-          ),
-        ),
-      );
     } catch (e, stack) {
-      debugPrint('PDF 导入失败：$e\n$stack');
-      if (mounted) setState(() => _error = friendlyPdfError(e));
+      debugPrint('文件导入失败：$e\n$stack');
+      if (mounted) {
+        setState(
+          () => _error = ext == 'pdf'
+              ? friendlyPdfError(e)
+              : friendlyOtherImportError(e),
+        );
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -957,128 +925,143 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     }
   }
 
-  /// 导入其他学校的课表：.xlsx / .csv / .ics。
+  /// 教务 PDF 的导入流程（文件统一入口的 `.pdf` 分支）。
   ///
-  /// 选文件统一用 `*/*`（厂商文件管理器对 xlsx/csv/ics 的 MIME 判定不准），
-  /// 回到 Dart 按扩展名分派。开学日：库里已有就直接用，没有才弹窗；
-  /// 解析后走与 PDF 相同的校对页与整表替换落库。
-  Future<void> _importOther() async {
-    setState(() {
-      _busy = true;
-      _error = null;
-      _stage = '正在打开文件';
-      _stageDone = 0;
-      _stageTotal = 0;
-    });
-    try {
-      final service = ref.read(pdfImportServiceProvider);
-      final path = await service.pickFile();
-      if (path == null || path.isEmpty) return;
-      if (!mounted) return;
-      final ext = fileExtensionOf(path);
-      if (ext == 'xls') {
-        setState(
-          () => _error = '不支持旧版 .xls 文件：请在 Excel 里另存为 .xlsx 后再导入。',
-        );
-        return;
-      }
-      if (ext == 'pdf') {
-        setState(() => _error = '这是 PDF 文件，请点右上角「PDF 导入」。');
-        return;
-      }
-      if (ext != 'xlsx' && ext != 'csv' && ext != 'ics') {
-        setState(
-          () => _error =
-              '只支持 .xlsx / .csv / .ics 文件（旧版 .xls 请先另存为 .xlsx）。',
-        );
-        return;
-      }
-      if (!mounted) return;
-      setState(() => _stage = '正在解析课表');
+  /// 与原来的 PDF 路径完全一致：先解析，再弹开学日（用 PDF 上的日期预填），
+  /// 然后校对页、整表替换落库。
+  Future<void> _importPdfFromPath(
+    PdfImportService service,
+    String path,
+  ) async {
+    if (mounted) setState(() => _stage = '正在解析 PDF');
+    final table = await service.parsePdf(path);
+    if (!mounted) return;
 
-      // ICS 的发生时刻先解析出来（坏文件在这一步就报错），周次要等开学日定了才算。
-      IcsCalendar? calendar;
-      PdfTimetable? table;
-      if (ext == 'ics') {
-        final text = await service.readImportText(path, label: 'ICS 文件');
-        calendar = parseIcsCalendar(text);
-      } else if (ext == 'csv') {
-        final text = await service.readImportText(path, label: 'CSV 文件');
-        table = parseCsvTimetable(text);
-      } else {
-        final bytes = await service.readImportBytes(path);
-        table = parseXlsxTimetable(bytes);
-      }
-      if (!mounted) return;
+    final start = await showSemesterStartDialog(
+      context,
+      initial: table.semesterStart,
+    );
+    if (start == null || !mounted) return;
 
-      // 开学日：库里已有就直接用，没有就弹窗（与 PDF 流程同一个弹窗）。
-      final repo = ref.read(scheduleRepositoryProvider);
-      var start = (await repo.semesterInfo()).start;
-      if (!mounted) return;
-      if (start == null) {
-        start = await showSemesterStartDialog(context, initial: null);
-        if (start == null || !mounted) return;
-      }
-      final startText = start;
-      if (calendar != null) {
-        table = buildIcsTimetable(calendar, semesterStart: startText);
-      }
-      final parsed = table;
-      if (parsed == null) return;
+    final confirmed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PdfReviewPage(table: table, semesterStart: start),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
 
-      final confirmed = await Navigator.of(context).push<bool>(
-        MaterialPageRoute(
-          builder: (_) => PdfReviewPage(
-            table: parsed,
-            semesterStart: startText,
-            title: '确认导入的课表',
-          ),
-        ),
-      );
-      if (confirmed != true || !mounted) return;
-
-      final plan = planPdfImport(
-        parsed,
-        periods: kDefaultPeriodTimes,
-        semesterStart: startText,
-      );
-      if (plan.slots.isEmpty && plan.unscheduled.isEmpty) {
-        setState(() => _error = '这份文件里没找到课程。检查一下文件内容再试。');
-        return;
-      }
-      setState(() => _stage = '正在保存课表');
-      await repo.replaceAllDetailed(
-        slots: plan.slots,
-        unscheduled: plan.unscheduled,
-        semesterStart: plan.semesterStart,
-        maxWeek: plan.maxWeek,
-      );
-      setState(() {
-        _selectedWeek = null;
-        _showUnscheduled = false;
-      });
-      _reload();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '已导入 ${plan.slots.length} 条排课，${plan.unscheduled.length} 门未排课',
-          ),
-        ),
-      );
-    } catch (e, stack) {
-      debugPrint('Excel/ICS 导入失败：$e\n$stack');
-      if (mounted) setState(() => _error = friendlyOtherImportError(e));
-    } finally {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _stage = null;
-          _stageDone = 0;
-          _stageTotal = 0;
-        });
-      }
+    final plan = planPdfImport(
+      table,
+      periods: kDefaultPeriodTimes,
+      semesterStart: start,
+    );
+    if (plan.slots.isEmpty && plan.unscheduled.isEmpty) {
+      setState(() => _error = '这份 PDF 里没找到课程。换一份教务导出的学生大课表 PDF 再试。');
+      return;
     }
+    setState(() => _stage = '正在保存课表');
+    await ref.read(scheduleRepositoryProvider).replaceAllDetailed(
+          slots: plan.slots,
+          unscheduled: plan.unscheduled,
+          semesterStart: plan.semesterStart,
+          maxWeek: plan.maxWeek,
+        );
+    setState(() {
+      _selectedWeek = null;
+      _showUnscheduled = false;
+    });
+    _reload();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '已导入 ${plan.slots.length} 条排课，${plan.unscheduled.length} 门未排课',
+        ),
+      ),
+    );
+  }
+
+  /// 其他学校课表（.xlsx / .csv / .ics）的解析与落库流程。
+  ///
+  /// 开学日：库里已有就直接用，没有才弹窗；解析后走与 PDF 相同的校对页
+  /// 与整表替换落库。
+  Future<void> _importOtherFromPath(
+    PdfImportService service,
+    String path,
+    String ext,
+  ) async {
+    if (mounted) setState(() => _stage = '正在解析课表');
+
+    // ICS 的发生时刻先解析出来（坏文件在这一步就报错），周次要等开学日定了才算。
+    IcsCalendar? calendar;
+    PdfTimetable? table;
+    if (ext == 'ics') {
+      final text = await service.readImportText(path, label: 'ICS 文件');
+      calendar = parseIcsCalendar(text);
+    } else if (ext == 'csv') {
+      final text = await service.readImportText(path, label: 'CSV 文件');
+      table = parseCsvTimetable(text);
+    } else {
+      final bytes = await service.readImportBytes(path);
+      table = parseXlsxTimetable(bytes);
+    }
+    if (!mounted) return;
+
+    // 开学日：库里已有就直接用，没有就弹窗（与 PDF 流程同一个弹窗）。
+    final repo = ref.read(scheduleRepositoryProvider);
+    var start = (await repo.semesterInfo()).start;
+    if (!mounted) return;
+    if (start == null) {
+      start = await showSemesterStartDialog(context, initial: null);
+      if (start == null || !mounted) return;
+    }
+    final startText = start;
+    if (calendar != null) {
+      table = buildIcsTimetable(calendar, semesterStart: startText);
+    }
+    final parsed = table;
+    if (parsed == null) return;
+
+    final confirmed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PdfReviewPage(
+          table: parsed,
+          semesterStart: startText,
+          title: '确认导入的课表',
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final plan = planPdfImport(
+      parsed,
+      periods: kDefaultPeriodTimes,
+      semesterStart: startText,
+    );
+    if (plan.slots.isEmpty && plan.unscheduled.isEmpty) {
+      setState(() => _error = '这份文件里没找到课程。检查一下文件内容再试。');
+      return;
+    }
+    setState(() => _stage = '正在保存课表');
+    await repo.replaceAllDetailed(
+      slots: plan.slots,
+      unscheduled: plan.unscheduled,
+      semesterStart: plan.semesterStart,
+      maxWeek: plan.maxWeek,
+    );
+    setState(() {
+      _selectedWeek = null;
+      _showUnscheduled = false;
+    });
+    _reload();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '已导入 ${plan.slots.length} 条排课，${plan.unscheduled.length} 门未排课',
+        ),
+      ),
+    );
   }
 
   Future<void> _clear() async {
