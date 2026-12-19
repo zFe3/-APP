@@ -70,15 +70,17 @@ void main() {
     }
   }
 
-  Future<void> pickOther(WidgetTester tester, String itemText) async {
-    if (find.byKey(const ValueKey('import-other-empty')).evaluate().isNotEmpty) {
-      await tester.tap(find.byKey(const ValueKey('import-other-empty')));
+  /// 从「导入课表」入口走「从文件导入」（空课表页是直接的文件按钮）。
+  Future<void> pickFile(WidgetTester tester) async {
+    if (find.byKey(const ValueKey('import-file-empty')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const ValueKey('import-file-empty')));
     } else {
-      await tester.tap(find.byKey(const ValueKey('import-other-action')));
+      await tester.tap(find.byKey(const ValueKey('import-action')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('import-file-item')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('import-file-item')));
     }
-    await tester.pumpAndSettle();
-    expect(find.text(itemText), findsOneWidget);
-    await tester.tap(find.text(itemText));
+    await tester.pump();
   }
 
   Future<void> seedOld({
@@ -124,11 +126,13 @@ void main() {
       (tester) async {
     pickResult = icsFixture;
     await pumpPage(tester);
-    expect(find.byKey(const ValueKey('import-other-empty')), findsOneWidget);
-    expect(find.byKey(const ValueKey('import-pdf-empty')), findsOneWidget);
-    expect(find.text('导入课表截图'), findsOneWidget);
+    expect(find.byKey(const ValueKey('import-file-empty')), findsOneWidget);
+    expect(find.byKey(const ValueKey('import-screenshot-empty')), findsOneWidget);
+    expect(find.text('从截图导入（OCR）'), findsOneWidget);
+    expect(find.text('从文件导入（PDF / Excel / ICS）'), findsOneWidget);
+    expect(find.text('或者手动加一门课'), findsOneWidget);
 
-    await pickOther(tester, '导入 ICS');
+    await pickFile(tester);
     await pumpUntil(tester, find.text('开学日期'));
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -248,7 +252,7 @@ void main() {
     pickResult = xlsxFixture;
     await pumpPage(tester);
     // 旧学期最大周 5，今天不在学期内：AppBar 入口仍然可用。
-    await pickOther(tester, '导入 Excel / CSV');
+    await pickFile(tester);
     await pumpUntil(tester, find.text('确认导入的课表'));
     await tester.pump(const Duration(milliseconds: 400));
 
@@ -332,14 +336,14 @@ void main() {
 
   testWidgets('CSV：空课表页入口；开始节/结束节两列、BOM、引号含逗号；落库与周次切换正确',
       (tester) async {
-    // 库里已有开学日（还没课表）：从空课表页的「从 Excel / ICS 导入」进入，不弹窗。
+    // 库里已有开学日（还没课表）：从空课表页的「从文件导入」进入，不弹窗。
     await ScheduleRepository(db)
         .saveSemester(start: '2026-08-31', maxWeek: 19);
     pickResult = csvFixture;
     await pumpPage(tester);
-    expect(find.byKey(const ValueKey('import-other-empty')), findsOneWidget);
+    expect(find.byKey(const ValueKey('import-file-empty')), findsOneWidget);
 
-    await pickOther(tester, '导入 Excel / CSV');
+    await pickFile(tester);
     await pumpUntil(tester, find.text('确认导入的课表'));
     await tester.pump(const Duration(milliseconds: 400));
 
@@ -409,7 +413,7 @@ void main() {
     await pumpPage(tester);
     expect(find.text('旧的课'), findsOneWidget);
 
-    await pickOther(tester, '导入 ICS');
+    await pickFile(tester);
     await pumpUntil(tester, find.text('开学日期'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('开学日期'), findsOneWidget);
@@ -426,28 +430,32 @@ void main() {
     expect(find.textContaining('这份课表没能导入'), findsNothing);
   });
 
-  testWidgets('.xls / .pdf / 不认识的扩展名：中文提示且不动库', (tester) async {
+  testWidgets('.xls / 不认识的扩展名 / 取不到扩展名：中文提示且不动库', (tester) async {
     await pumpPage(tester);
 
     pickResult = r'C:\Users\demo\Downloads\课表.xls';
-    await pickOther(tester, '导入 Excel / CSV');
+    await pickFile(tester);
     await pumpUntil(tester, find.textContaining('不支持旧版 .xls'));
     expect(find.textContaining('不支持旧版 .xls'), findsOneWidget);
     expect(find.textContaining('Exception'), findsNothing);
 
-    pickResult = r'C:\Users\demo\Downloads\课表.pdf';
-    await pickOther(tester, '导入 Excel / CSV');
-    await pumpUntil(tester, find.textContaining('这是 PDF 文件'));
-    expect(find.textContaining('请点右上角「PDF 导入」'), findsOneWidget);
-
     pickResult = r'C:\Users\demo\Downloads\课表.txt';
-    await pickOther(tester, '导入 ICS');
-    await pumpUntil(tester, find.textContaining('只支持 .xlsx / .csv / .ics'));
-    expect(find.textContaining('只支持 .xlsx / .csv / .ics'), findsOneWidget);
+    await pickFile(tester);
+    await pumpUntil(tester, find.textContaining('不支持 .txt 文件'));
+    expect(find.textContaining('不支持 .txt 文件'), findsOneWidget);
+    expect(find.textContaining('请选择 .pdf / .xlsx / .csv / .ics'), findsOneWidget);
+    expect(find.textContaining('Exception'), findsNothing);
+
+    // 华为文件管理器可能不给扩展名：原生按 MIME 兜底失败时缓存名落成 .bin。
+    pickResult = r'C:\cache\timetable_import.bin';
+    await pickFile(tester);
+    await pumpUntil(tester, find.textContaining('取不到扩展名'));
+    expect(find.textContaining('取不到扩展名'), findsOneWidget);
+    expect(find.textContaining('Exception'), findsNothing);
 
     // 用户取消选文件：不报错、不改库、页面仍是空课表。
     pickResult = null;
-    await pickOther(tester, '导入 ICS');
+    await pickFile(tester);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     expect(find.textContaining('这份课表没能导入'), findsNothing);
@@ -474,19 +482,19 @@ void main() {
     await pumpPage(tester);
 
     pickResult = badXlsx.path;
-    await pickOther(tester, '导入 Excel / CSV');
+    await pickFile(tester);
     await pumpUntil(tester, find.textContaining('打不开'));
     expect(find.textContaining('这个 .xlsx 文件打不开'), findsOneWidget);
     expect(find.textContaining('Exception'), findsNothing);
 
     pickResult = gbkCsv.path;
-    await pickOther(tester, '导入 Excel / CSV');
+    await pickFile(tester);
     await pumpUntil(tester, find.textContaining('不是 UTF-8 编码'));
     expect(find.textContaining('不是 UTF-8 编码'), findsOneWidget);
     expect(find.textContaining('CSV UTF-8'), findsOneWidget);
 
     pickResult = noNameCsv.path;
-    await pickOther(tester, '导入 Excel / CSV');
+    await pickFile(tester);
     await pumpUntil(tester, find.textContaining('缺「课名」列'));
     expect(find.textContaining('缺「课名」列'), findsOneWidget);
     expect(find.textContaining('课程名称 / 课程 / 课名 / 名称'), findsOneWidget);

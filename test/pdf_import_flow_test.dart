@@ -14,7 +14,8 @@ import 'package:student_overview/domain/timetable/period_times.dart';
 import 'package:student_overview/domain/timetable/timetable_entry.dart';
 import 'package:student_overview/features/timetable/timetable_page.dart';
 
-/// PDF 导入的界面链路：选文件 → 抽字 → 开学日弹窗（PDF 预填）→ 校对页 → 落库。
+/// PDF 导入的界面链路：从「导入课表」的文件入口选 PDF → 抽字 →
+/// 开学日弹窗（PDF 预填）→ 校对页 → 落库。
 /// 原生选文件和 PDFBox 用 mock 替代，验证 Dart 侧与界面不倒挂。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -33,7 +34,8 @@ void main() {
     db = AppDatabase.forTesting(NativeDatabase.memory());
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'pickPdf') return '/cache/timetable_import.pdf';
+      if (call.method == 'pickFile') return '/cache/timetable_import.pdf';
+      if (call.method == 'pickPdf') return null;
       if (call.method == 'extractWords') return fixture;
       return null;
     });
@@ -67,9 +69,9 @@ void main() {
   testWidgets('从 PDF 导入：开学日预填可改，保存后 11 门全入库',
       (tester) async {
     await pumpPage(tester);
-    expect(find.byKey(const ValueKey('import-pdf-empty')), findsOneWidget);
+    expect(find.byKey(const ValueKey('import-file-empty')), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('import-pdf-empty')));
+    await tester.tap(find.byKey(const ValueKey('import-file-empty')));
     await pumpUntil(tester, find.text('开学日期'));
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -108,7 +110,7 @@ void main() {
 
   testWidgets('开学日弹窗取消：不落库，旧状态不变', (tester) async {
     await pumpPage(tester);
-    await tester.tap(find.byKey(const ValueKey('import-pdf-empty')));
+    await tester.tap(find.byKey(const ValueKey('import-file-empty')));
     await pumpUntil(tester, find.text('开学日期'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('开学日期'), findsOneWidget);
@@ -150,8 +152,10 @@ void main() {
     );
     await pumpPage(tester);
 
-    // 旧学期只剩 5 周，今天早已不在学期内；AppBar 的 PDF 导入入口仍然可用。
-    await tester.tap(find.byKey(const ValueKey('import-pdf-action')));
+    // 旧学期只剩 5 周，今天早已不在学期内；AppBar 的「导入课表」入口仍然可用。
+    await tester.tap(find.byKey(const ValueKey('import-action')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('import-file-item')));
     await pumpUntil(tester, find.text('开学日期'));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.byKey(const ValueKey('semester-start-confirm')));
