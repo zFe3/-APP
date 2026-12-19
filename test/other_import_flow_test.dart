@@ -25,6 +25,7 @@ void main() {
   const icsFixture = 'test/fixtures/other_school.ics';
   const xlsxFixture = 'test/fixtures/other_school.xlsx';
   const csvFixture = 'test/fixtures/other_school.csv';
+  const matrixFixture = 'test/fixtures/r13_matrix_sanitized.xlsx';
 
   late AppDatabase db;
   String? pickResult;
@@ -332,6 +333,49 @@ void main() {
     expect(find.text('程序设计基础'), findsNWidgets(2));
     expect(find.text('形势与政策'), findsOneWidget);
     expect(find.text('体育（足球，男生）'), findsNothing);
+  });
+
+  testWidgets('矩阵 Excel：11 门有排课 + 3 门未排课；保存后未排课进 UnscheduledCourses',
+      (tester) async {
+    await seedOld(start: '2026-08-31', maxWeek: 5);
+    pickResult = matrixFixture;
+    await pumpPage(tester);
+    await pickFile(tester);
+    await pumpUntil(tester, find.text('确认导入的课表'));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('确认导入的课表'), findsOneWidget);
+    expect(
+      find.text('开学日期：2026-08-31（所在自然周算第 1 周）\n共 11 门有排课，3 门未排课。'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('pdf-review-save')));
+    await tester.pumpAndSettle();
+
+    final repo = ScheduleRepository(db);
+    final slots = await repo.all();
+    final unscheduled = await repo.unscheduledCourses();
+    final sem = await repo.semesterInfo();
+    expect(slots.length, 23);
+    expect(slots.map((s) => s.title), isNot(contains('旧的课')));
+    expect(unscheduled.map((c) => c.title).toList(), [
+      '当代大学生国家安全教育',
+      '军训',
+      '劳动通论与实践创新（一）',
+    ]);
+    expect(unscheduled.every((c) => c.credits.isEmpty), isTrue);
+    expect(sem.start, '2026-08-31');
+    expect(sem.maxWeek, 18);
+
+    // 抽查有排课落库：高数周一 1–2、3–18 周，教室是「校区+教室」，教师未入库。
+    final gaoshu = slots.where((s) => s.title == '高等数学①㈠').toList();
+    expect(gaoshu.length, 3);
+    final monday = gaoshu.singleWhere((s) => s.weekday == 1);
+    expect(monday.fromPeriod, 1);
+    expect(monday.toPeriod, 2);
+    expect(monday.locationText, '浑南校区 1号A103');
+    expect(monday.weeksMask, weeksToMask([for (var w = 3; w <= 18; w++) w]));
   });
 
   testWidgets('CSV：空课表页入口；开始节/结束节两列、BOM、引号含逗号；落库与周次切换正确',

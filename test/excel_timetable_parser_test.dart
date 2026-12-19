@@ -186,7 +186,7 @@ void main() {
         '第 3 行「星期」看不懂：“周八”（写成 周一 / 星期一 / 1 这样）。',
       );
 
-      // 说明表在前、课表缺「课名」：说明哪个工作表缺课名、当前表头是什么。
+      // 说明表在前、课表缺「课名」：报通用错误，不回显工作表名、A1 标题或表头原文。
       final missingName = _buildXlsx([
         (name: '说明', rows: [
           ['2026-2027 学年第一学期课表'],
@@ -199,14 +199,17 @@ void main() {
       ]);
       final missingNameMsg = _errorMessage(() => parseXlsxTimetable(missingName));
       expect(missingNameMsg, contains('没有找到可用的课表工作表'));
-      expect(missingNameMsg, contains('工作表「说明」没认出表头'));
-      expect(missingNameMsg, contains('当前表头：2026-2027 学年第一学期课表'));
+      expect(missingNameMsg, contains('有工作表没认出表头'));
       expect(
         missingNameMsg,
-        contains('工作表「课表」缺「课名」列（表头要有一列叫 课程名称 / 课程 / 课名 / 名称）。'),
+        contains('有工作表缺「课名」列（表头要有一列叫 课程名称 / 课程 / 课名 / 名称）。'),
       );
-      expect(missingNameMsg, contains('当前表头：班级 / 星期 / 节次 / 周次'));
       expect(missingNameMsg, contains('课程名称'));
+      // 隐私：工作表名、A1 标题、当前表头原文都不能出现在错误提示里。
+      expect(missingNameMsg, isNot(contains('工作表「')));
+      expect(missingNameMsg, isNot(contains('2026-2027')));
+      expect(missingNameMsg, isNot(contains('当前表头')));
+      expect(missingNameMsg, isNot(contains('班级 / 星期 / 节次 / 周次')));
 
       // 表头只有「周」且星期、周次都没确定：不猜，提示改成「星期」和「周次」。
       final ambiguous = _errorMessage(() => parseXlsxTimetable(_xlsxOf([

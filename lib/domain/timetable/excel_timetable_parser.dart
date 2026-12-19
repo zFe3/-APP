@@ -1,9 +1,17 @@
 // Excel（.xlsx）与 CSV 课表解析：自动识别表头列名，逐行读成 PdfTimetable。
 //
-// 只认表头别名（归一后精确匹配），认不出的列一律忽略，绝不按位置猜列。
-// 一行一门课/一节课：课名、星期、节次、周次必填；教室可选；教师列识别后丢弃。
+// .xlsx 先判「星期 × 节次」矩阵型（教务打印版，读合并单元格、一格多门课/多段周次），
+// 不满足矩阵条件时再走原来的一行一门课/一节课路径。
+// 一行一门课：只认表头别名（归一后精确匹配），认不出的列一律忽略，绝不按位置猜列。
+// 课名、星期、节次、周次必填；教室可选；教师列识别后丢弃。
 // 同名课合并成同一门 PdfCourse；(星期, 节次起, 节次止, 教室) 相同的行合并周次并集。
+//
+// 隐私：不读 A1 标题（姓名/学号）与打印人行；日志不输出姓名/学号；
+// Excel 的「没认出表头」错误不回显工作表名、A1 标题或任何单元格原文。
 
+import 'dart:convert';
+
+import 'package:archive/archive.dart';
 import 'package:excel/excel.dart';
 
 import 'pdf_timetable_parser.dart';
@@ -16,6 +24,13 @@ const String _kTooManyRowsMessage = '表格行数太多（超过 200 行），�
 const String _kNoCourseRowsMessage = '表格里只有表头，没有课程行。';
 const String _kAmbiguousWeekMessage =
     '表头里的「周」分不清是星期还是周次：请把列名写成「星期」和「周次」（如 星期 / 周几 和 周次 / 上课周次）。';
+
+// Excel 表头识别失败时只给通用说明，不回声工作表名、A1 标题或单元格原文。
+const String _kNoHeaderNote =
+    '有工作表没认出表头（前 10 个非空行里要有 课程名称 / 课程 / 课名 / 名称、星期 / 周几、节次 / 节次范围、周次 / 上课周次 这类列名，缺「课名」列）。';
+const String _kMissingNameNote =
+    '有工作表缺「课名」列（表头要有一列叫 课程名称 / 课程 / 课名 / 名称）。';
+const String _kEmptySheetNote = '有工作表是空的，没有表头也没有课程。';
 
 /// 最多允许的数据行数（不含表头与空行）；超出就提示只保留课表部分。
 const int _kMaxDataRows = 200;
@@ -65,10 +80,10 @@ const Map<String, _Field> _kColumnAliases = <String, _Field>{
 
 const String _kWeekAlias = '周';
 
-/// 解析 .xlsx 课表：读第一个带「课名」列的工作表。
+/// 解析 .xlsx 课表：矩阵型优先，否则读第一个带「课名」列的工作表。
 ///
-/// 按 [Excel.tables] 顺序逐个 sheet 找候选表头（前 10 个非空行里认出至少 2 个字段）：
-/// 有「课名」列的 sheet 就用；没有的记下当前表头继续看下一个；都不行才报错。
+/// 矩阵型：A 列至少 3 个「第N节」且表头行有「星期X」→ 走矩阵解析；
+/// 否则按 [Excel.tables] 顺序逐个 sheet 找候选表头（前 10 个非空行里认出至少 2 个字段）。
 /// 空字节/空表 → 空文件提示；坏字节、非 xlsx、.xls → 打不开提示。
 PdfTimetable parseXlsxTimetable(
   List<int> bytes, {
@@ -76,68 +91,101 @@ PdfTimetable parseXlsxTimetable(
 }) {
   if (bytes.isEmpty) throw const FormatException(_kEmptyFileMessage);
 
-  final Map<String, Sheet> tables;
+  Map<String, Sheet>? tables;
   try {
     tables = Excel.decodeBytes(bytes).tables;
   } catch (_) {
-    // 坏 zip、缺 workbook.xml、.xls 老格式等都在这里统一成中文提示，
-    // 异常类名/英文堆栈不进 message。
-    throw const FormatException(_kBrokenXlsxMessage);
+    // openpyxl 等工具会写出 excel 4.0.6 不认的两种常见小毛病：
+    // 工作表关系用绝对路径 `/xl/...`、空单元格写成没有 <t> 的 inlineStr。
+    // 只在首次解码失败时修一下再重试；其余坏文件统一成中文提示。
+    final repaired = _repairXlsxForDecoder(bytes);
+    if (repaired != null) {
+      try {
+        tables = Excel.decodeBytes(repaired).tables;
+      } catch (_) {
+        tables = null;
+      }
+    }
+    if (tables == null) throw const FormatException(_kBrokenXlsxMessage);
   }
+  final workbookTables = tables;
 
   // 先把每个 sheet 转成「行号 + 文本单元格」，后面与 CSV 共用同一套表头/行解析。
   final sheets = <_Sheet>[];
   var hasAnyCell = false;
-  for (final entry in tables.entries) {
+  for (final entry in workbookTables.entries) {
     final rows = <_Row>[];
+    final mergedRanges = <_CellRange>[];
     try {
       final sheetRows = entry.value.rows;
       for (var r = 0; r < sheetRows.length; r++) {
-        final cells = <String>[
-          for (final data in sheetRows[r]) _xlsxCellText(data?.value),
-        ];
+        final cells = <String>[];
+        final cellLines = <List<String>>[];
+        for (final data in sheetRows[r]) {
+          final raw = _xlsxCellText(data?.value);
+          final cleaned = _cleanCellText(raw);
+          cells.add(cleaned);
+          cellLines.add(
+            cleaned.isEmpty ? const <String>[] : _cleanCellLines(raw),
+          );
+        }
         if (cells.any((cell) => cell.isNotEmpty)) hasAnyCell = true;
         // sheet 行号是 1-based：rows[0] 就是表格第 1 行。
-        rows.add(_Row(r + 1, cells));
+        rows.add(_Row(r + 1, cells, cellLines: cellLines));
+      }
+      for (final ref in entry.value.spannedItems) {
+        final range = _parseCellRange(ref);
+        if (range != null) mergedRanges.add(range);
       }
     } catch (_) {
       throw const FormatException(_kBrokenXlsxMessage);
     }
-    sheets.add(_Sheet(entry.key, rows));
+    sheets.add(_Sheet(entry.key, rows, mergedRanges));
   }
   if (!hasAnyCell) throw const FormatException(_kEmptyFileMessage);
 
-  final notes = <String>[];
+  // 矩阵型优先：先判版式再进原路径，避免把标题行当表头。
+  for (var i = 0; i < sheets.length; i++) {
+    final sheet = sheets[i];
+    final layout = _detectMatrixLayout(sheet);
+    if (layout != null) {
+      log?.call(
+        '使用${_sheetLogLabel(sheet, i)}：识别为矩阵型课表'
+        '（${layout.periodByRow.length} 个节次行、'
+        '${layout.dayByColumn.values.toSet().length} 天）',
+      );
+      return _buildMatrixTimetable(sheet: sheet, layout: layout, log: log);
+    }
+  }
+
+  final notes = <String>{};
   _Sheet? chosenSheet;
   _HeaderMatch? chosenHeader;
-  for (final sheet in sheets) {
+  var chosenIndex = 0;
+  for (var i = 0; i < sheets.length; i++) {
+    final sheet = sheets[i];
     final header = _findHeader(sheet.rows);
     if (header == null) {
       final firstRow = _firstNonEmptyRow(sheet.rows);
-      if (firstRow == null) {
-        notes.add('工作表「${sheet.name}」是空的，没有表头也没有课程。');
-      } else {
-        notes.add('工作表「${sheet.name}」没认出表头（前 10 个非空行里要有 课程名称 / 课程 / 课名 / 名称、'
-            '星期 / 周几、节次 / 节次范围、周次 / 上课周次 这类列名，缺「课名」列）。'
-            '当前表头：${_rowText(firstRow.cells)}。');
-      }
+      notes.add(firstRow == null ? _kEmptySheetNote : _kNoHeaderNote);
       continue;
     }
     if (!header.hasName) {
-      // 缺「课名」那句写成独立整句，后面再给当前表头，方便直接看出这张表认出了什么。
-      notes.add('工作表「${sheet.name}」缺「课名」列（表头要有一列叫 课程名称 / 课程 / 课名 / 名称）。'
-          '当前表头：${header.headerText}。');
+      notes.add(_kMissingNameNote);
       continue;
     }
     chosenSheet = sheet;
     chosenHeader = header;
+    chosenIndex = i;
     break;
   }
   if (chosenSheet == null || chosenHeader == null) {
-    throw FormatException('没有找到可用的课表工作表：${notes.join()}');
+    final detail = notes.isEmpty ? '没有可用的表头。' : notes.join();
+    throw FormatException('没有找到可用的课表工作表：$detail');
   }
 
-  log?.call('使用工作表「${chosenSheet.name}」的表头（第 ${chosenHeader.rowNumber} 行）');
+  // 工作表名仅在是通用名（课表/说明/SheetN）时进日志；其余可能含姓名学号，改用序号。
+  log?.call('使用${_sheetLogLabel(chosenSheet, chosenIndex)}的表头（第 ${chosenHeader.rowNumber} 行）');
   final columns = _resolveColumns(chosenHeader);
   return _buildTimetable(
     columns: columns,
@@ -185,18 +233,55 @@ PdfTimetable parseCsvTimetable(
 
 /// 一行表格：[number] 是 1-based 行号（含表头；xlsx 是 sheet 行号，CSV 是记录行号），
 /// [cells] 是已清洗（trim + 内部空白压成单个空格）的单元格文本。
+///
+/// xlsx 另外保留 [cellLines]（单元格内按换行拆开的文本），矩阵型课表靠它按行拆
+/// 班级 / 课程 / 周次 / 考核方式；CSV 没有多行单元格，为 null。
 class _Row {
-  const _Row(this.number, this.cells);
+  const _Row(this.number, this.cells, {this.cellLines});
 
   final int number;
   final List<String> cells;
+  final List<List<String>>? cellLines;
+
+  /// 取第 [index] 列的单元格文本行；没有多行信息时退化成单行。
+  List<String> linesAt(int index) {
+    if (index < 0) return const <String>[];
+    final lines = cellLines;
+    if (lines != null) {
+      return index < lines.length ? lines[index] : const <String>[];
+    }
+    if (index >= cells.length) return const <String>[];
+    final cell = cells[index];
+    return cell.isEmpty ? const <String>[] : <String>[cell];
+  }
 }
 
 class _Sheet {
-  const _Sheet(this.name, this.rows);
+  const _Sheet(this.name, this.rows, this.mergedRanges);
 
   final String name;
   final List<_Row> rows;
+
+  /// 合并单元格区域（含只有格式、没有文字的合并区）；坐标是 0-based、闭区间。
+  final List<_CellRange> mergedRanges;
+}
+
+/// 一个合并单元格矩形（0-based，行列都含首尾）。
+class _CellRange {
+  const _CellRange({
+    required this.rowStart,
+    required this.colStart,
+    required this.rowEnd,
+    required this.colEnd,
+  });
+
+  final int rowStart;
+  final int colStart;
+  final int rowEnd;
+  final int colEnd;
+
+  bool contains(int row, int col) =>
+      row >= rowStart && row <= rowEnd && col >= colStart && col <= colEnd;
 }
 
 class _HeaderMatch {
@@ -300,12 +385,57 @@ class _CourseBuilder {
   }
 }
 
+/// 矩阵型课表的版式：表头行、节次行（0-based 行下标 → 节次）、列 → 星期。
+class _MatrixLayout {
+  _MatrixLayout({
+    required this.headerRowIndex,
+    required this.periodByRow,
+    required this.dayByColumn,
+  });
+
+  final int headerRowIndex;
+  final Map<int, int> periodByRow;
+  final Map<int, int> dayByColumn;
+
+  int get firstPeriodRow =>
+      periodByRow.keys.reduce((a, b) => a < b ? a : b);
+  int get lastPeriodRow => periodByRow.keys.reduce((a, b) => a > b ? a : b);
+
+  List<int> get dayColumns => dayByColumn.keys.toList()..sort();
+}
+
+/// 矩阵课程格里的一门课（一个格子可能含多门课）。
+class _MatrixCourseBlock {
+  _MatrixCourseBlock(this.name);
+
+  final String name;
+  final List<_MatrixSegment> segments = <_MatrixSegment>[];
+}
+
+/// 一门课的一段排课：自己的周次与教室（教师不入库）。
+class _MatrixSegment {
+  _MatrixSegment({required this.weeks, required this.room});
+
+  final Set<int> weeks;
+  final String room;
+}
+
 // ---------------------------------------------------------------------------
 // 表头定位与列解析
 // ---------------------------------------------------------------------------
 
 String _cleanCellText(String text) =>
     text.trim().replaceAll(_kWhitespaceRe, ' ');
+
+/// 单元格内按换行拆行，逐行做 trim + 空白压缩；空行丢掉。
+List<String> _cleanCellLines(String text) {
+  final out = <String>[];
+  for (final line in text.split(RegExp(r'\r\n|\r|\n'))) {
+    final cleaned = _cleanCellText(line);
+    if (cleaned.isNotEmpty) out.add(cleaned);
+  }
+  return out;
+}
 
 /// 表头归一：全角数字/横线转半角、去首尾空白、去所有空白（含 `\u3000`）。
 String _normalizeHeaderName(String text) =>
@@ -458,6 +588,8 @@ List<_Row> _dataRowsAfter(List<_Row> rows, int headerIndex) {
   final out = <_Row>[];
   for (var i = headerIndex + 1; i < rows.length; i++) {
     if (_isEmptyRow(rows[i].cells)) continue;
+    // 底部打印人行（可能带姓名/学号）不作为课程行，也不进入任何报错/日志。
+    if (_isPrintFooterRow(rows[i].cells)) continue;
     out.add(rows[i]);
   }
   return out;
@@ -472,7 +604,7 @@ String _two(int n) => n.toString().padLeft(2, '0');
 String _dateText(int year, int month, int day) =>
     '${year.toString().padLeft(4, '0')}-${_two(month)}-${_two(day)}';
 
-/// 把 excel 包的单元格值转成可读文本：
+/// 把 excel 包的单元格值转成可读文本（保留单元格内换行，供矩阵课表按行拆）：
 /// - 文本取 plain text（含富文本子段拼接后的结果）；
 /// - 整数/整数值的浮点去掉 `.0`（`3.0` → `"3"`），其余浮点原样；
 /// - 日期 → `yyyy-MM-dd`，日期时间 → `yyyy-MM-dd HH:mm`，时间 → `HH:mm`；
@@ -506,7 +638,7 @@ String _xlsxCellText(CellValue? value) {
   } else {
     text = value.toString();
   }
-  return _cleanCellText(text);
+  return text;
 }
 
 // ---------------------------------------------------------------------------
@@ -745,6 +877,475 @@ Set<int>? _parseWeeksCell(String raw) {
 }
 
 // ---------------------------------------------------------------------------
+// 矩阵型课表（教务打印版：星期 × 节次）
+// ---------------------------------------------------------------------------
+
+const Map<String, int> _kChinesePeriodNumbers = <String, int>{
+  '一': 1,
+  '二': 2,
+  '三': 3,
+  '四': 4,
+  '五': 5,
+  '六': 6,
+  '七': 7,
+  '八': 8,
+  '九': 9,
+  '十': 10,
+  '十一': 11,
+  '十二': 12,
+};
+
+final RegExp _kMatrixDayHeaderRe =
+    RegExp(r'^(?:星期|周|礼拜)[一二三四五六日天]$');
+final RegExp _kMatrixWeekPrefixRe = RegExp(
+  r'^\s*(?:(?:第\s*)?\d{1,2}\s*[-–—~〜至]\s*\d{1,2}\s*(?:单周|双周|周)?'
+  r'|(?:第\s*)?\d{1,2}\s*(?:单周|双周|周))'
+  r'(?:\s*[,，、;；]\s*(?:(?:第\s*)?\d{1,2}\s*[-–—~〜至]\s*\d{1,2}\s*'
+  r'(?:单周|双周|周)?|(?:第\s*)?\d{1,2}\s*(?:单周|双周|周)))*',
+);
+final RegExp _kMatrixCourseCodeRe = RegExp(r'^(.*?)\s*([A-Za-z]\d{5,})\s*$');
+final RegExp _kMatrixWeekStopRe = RegExp(r'[\[/／\s]');
+final RegExp _kSafeLogSheetNameRe = RegExp(
+  r'^(?:课表|课程表|课表\d+|说明|说明\d+|Sheet\d*|sheet\d*|Timetable|timetable)$',
+);
+final RegExp _kMatrixWeekMarkerRe = RegExp(r'(?:单周|双周|周)');
+
+/// 修 openpyxl 等工具写出的小毛病，让 excel 4.0.6 能解码；返回 null 表示不需要或修不了。
+///
+/// - 关系目标 `/xl/...` → 相对 `xl/` 的路径（excel 4.0.6 会再拼一次 `xl/`）；
+/// - 没有 `<t>` 的空 `inlineStr` 单元格 → 补一个空 `<is><t></t></is>`（否则空引用崩溃）。
+List<int>? _repairXlsxForDecoder(List<int> bytes) {
+  try {
+    final archive = ZipDecoder().decodeBytes(bytes);
+    var changed = false;
+    final rels = archive.findFile('xl/_rels/workbook.xml.rels');
+    if (rels != null) {
+      final raw = utf8.decode(rels.content as List<int>, allowMalformed: true);
+      if (raw.contains('Target="/xl/')) {
+        final fixed = raw.replaceAll('Target="/xl/', 'Target="');
+        archive.addFile(
+          ArchiveFile.string('xl/_rels/workbook.xml.rels', fixed),
+        );
+        changed = true;
+      }
+    }
+    for (final file in archive.files.toList()) {
+      if (!file.name.startsWith('xl/worksheets/') ||
+          !file.name.endsWith('.xml')) {
+        continue;
+      }
+      final xml = utf8.decode(file.content as List<int>, allowMalformed: true);
+      var fixed = xml.replaceAllMapped(
+        RegExp(r'(<c\b[^>]*\bt="inlineStr"[^>]*>)\s*</c>'),
+        (m) => '${m[1]}<is><t></t></is></c>',
+      );
+      fixed = fixed.replaceAllMapped(
+        RegExp(r'(<c\b[^>]*\bt="inlineStr"[^>]*?)\s*/>'),
+        (m) => '${m[1]}><is><t></t></is></c>',
+      );
+      if (fixed != xml) {
+        archive.addFile(ArchiveFile.string(file.name, fixed));
+        changed = true;
+      }
+    }
+    if (!changed) return null;
+    return ZipEncoder().encode(archive);
+  } catch (_) {
+    return null;
+  }
+}
+
+/// 工作表名只有是通用名时才进日志；可能带姓名/学号的表名一律换成序号。
+String _sheetLogLabel(_Sheet sheet, int index) {
+  final name = sheet.name.trim();
+  return _kSafeLogSheetNameRe.hasMatch(name)
+      ? '工作表「$name」'
+      : '第 ${index + 1} 个工作表';
+}
+
+_CellRange? _parseCellRange(String ref) {
+  final parts = ref.split(':');
+  if (parts.length != 2) return null;
+  try {
+    final a = CellIndex.indexByString(parts[0]);
+    final b = CellIndex.indexByString(parts[1]);
+    return _CellRange(
+      rowStart: a.rowIndex < b.rowIndex ? a.rowIndex : b.rowIndex,
+      rowEnd: a.rowIndex > b.rowIndex ? a.rowIndex : b.rowIndex,
+      colStart:
+          a.columnIndex < b.columnIndex ? a.columnIndex : b.columnIndex,
+      colEnd: a.columnIndex > b.columnIndex ? a.columnIndex : b.columnIndex,
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
+_CellRange? _mergedRangeStartingAt(
+  List<_CellRange> ranges,
+  int row,
+  int col,
+) {
+  for (final range in ranges) {
+    if (range.rowStart == row && range.colStart == col) return range;
+  }
+  return null;
+}
+
+_CellRange? _mergedRangeCovering(
+  List<_CellRange> ranges,
+  int row,
+  int col,
+) {
+  for (final range in ranges) {
+    if (range.contains(row, col)) return range;
+  }
+  return null;
+}
+
+int? _parseMatrixPeriodLabel(String raw) {
+  final s = normalizeWidth(raw).replaceAll(_kWhitespaceRe, '');
+  final m = RegExp(r'^第([一二三四五六七八九十]+|\d{1,2})节$').firstMatch(s);
+  if (m == null) return null;
+  final token = m.group(1)!;
+  final value = int.tryParse(token) ?? _kChinesePeriodNumbers[token];
+  if (value == null || value < 1 || value > _kMaxPeriod) return null;
+  return value;
+}
+
+int? _parseMatrixDayHeader(String raw) {
+  final s = normalizeWidth(raw).replaceAll(_kWhitespaceRe, '');
+  if (!_kMatrixDayHeaderRe.hasMatch(s)) return null;
+  return _parseWeekday(s);
+}
+
+/// 判定矩阵型版式：A 列至少 3 个「第N节」，且节次行上方存在「星期X」表头行。
+_MatrixLayout? _detectMatrixLayout(_Sheet sheet) {
+  final periodByRow = <int, int>{};
+  for (var i = 0; i < sheet.rows.length; i++) {
+    final cells = sheet.rows[i].cells;
+    if (cells.isEmpty) continue;
+    final period = _parseMatrixPeriodLabel(cells.first);
+    if (period != null) periodByRow[i] = period;
+  }
+  if (periodByRow.length < 3) return null;
+
+  final firstPeriodRow = periodByRow.keys.reduce((a, b) => a < b ? a : b);
+  for (var i = 0; i < firstPeriodRow; i++) {
+    final row = sheet.rows[i];
+    final dayByColumn = <int, int>{};
+    for (var c = 0; c < row.cells.length; c++) {
+      final day = _parseMatrixDayHeader(row.cells[c]);
+      if (day == null) continue;
+      final merged = _mergedRangeStartingAt(sheet.mergedRanges, i, c);
+      final startCol = merged?.colStart ?? c;
+      final endCol = merged?.colEnd ?? c;
+      for (var col = startCol; col <= endCol; col++) {
+        dayByColumn[col] = day;
+      }
+    }
+    if (dayByColumn.isEmpty) continue;
+    return _MatrixLayout(
+      headerRowIndex: i,
+      periodByRow: periodByRow,
+      dayByColumn: dayByColumn,
+    );
+  }
+  return null;
+}
+
+String _cellTextAt(_Row row, int index) {
+  if (index < 0 || index >= row.cells.length) return '';
+  return row.cells[index];
+}
+
+int? _matrixPeriodAtOrBefore(_MatrixLayout layout, int row) {
+  final exact = layout.periodByRow[row];
+  if (exact != null) return exact;
+  final earlier = layout.periodByRow.keys.where((r) => r <= row).toList()
+    ..sort();
+  if (earlier.isEmpty) return null;
+  return layout.periodByRow[earlier.last];
+}
+
+bool _isMatrixAssessmentLine(String line) {
+  final s = line.replaceAll(_kWhitespaceRe, '');
+  return RegExp(r'^(?:考试|考查|考核)(?:方式)?[/／:：]').hasMatch(s) ||
+      s.startsWith('考核方式');
+}
+
+String? _parseMatrixCourseLine(String line) {
+  final m = _kMatrixCourseCodeRe.firstMatch(line);
+  if (m == null) return null;
+  final name = m.group(1)!.trim();
+  return name.isEmpty ? null : name;
+}
+
+Set<int>? _parseMatrixWeeksText(String raw) {
+  var s = raw.trim();
+  if (s.startsWith('第')) s = s.substring(1).trim();
+  return parseWeeksText(s);
+}
+
+/// 周次后面的「教师 校区 教室」：教师丢弃，校区 + 教室原样拼。
+String _parseMatrixRoom(String tail) {
+  final tokens = tail
+      .split(_kWhitespaceRe)
+      .map((t) => t.trim())
+      .where((t) => t.isNotEmpty)
+      .toList();
+  if (tokens.isEmpty) return '';
+  final campusIndex = tokens.indexWhere((t) => t.contains('校区'));
+  if (campusIndex >= 0) {
+    final campus = tokens[campusIndex];
+    final rest = tokens.sublist(campusIndex + 1).join(' ');
+    return rest.isEmpty ? campus : '$campus $rest';
+  }
+  // 没有「校区」字样时按固定四段理解：第一段是教师，其余原样拼成教室。
+  if (tokens.length >= 2) return tokens.sublist(1).join(' ');
+  return '';
+}
+
+_MatrixSegment? _parseMatrixScheduleLine(String line) {
+  final match = _kMatrixWeekPrefixRe.firstMatch(line);
+  if (match == null) return null;
+  final weekText = match.group(0)!;
+  // 至少有一个周次片段带「周」/单周/双周，避免把纯数字班级名当周次。
+  if (!_kMatrixWeekMarkerRe.hasMatch(weekText)) return null;
+  final weeks = _parseMatrixWeeksText(weekText);
+  if (weeks == null) return null;
+  final tail = line.substring(match.end).trim();
+  return _MatrixSegment(weeks: weeks, room: _parseMatrixRoom(tail));
+}
+
+/// 把一格课程文本拆成若干门课，每门课带自己的多段周次/教室。
+///
+/// 样例格内结构：班级 / 课程名+代码 / 多行「周次 教师 校区 教室」/ 考核方式。
+/// 一个格子里可能有连续多门课（如周五 5–6 节）；教师与考核方式不保存。
+List<_MatrixCourseBlock> _parseMatrixBlocks(List<String> lines) {
+  final blocks = <_MatrixCourseBlock>[];
+  _MatrixCourseBlock? current;
+  String? pendingName;
+  void flush() {
+    if (current != null) {
+      blocks.add(current!);
+      current = null;
+    }
+  }
+
+  for (final raw in lines) {
+    final line = raw.trim();
+    if (line.isEmpty) continue;
+    if (_isMatrixAssessmentLine(line)) {
+      final active = current;
+      if (active != null && active.segments.isNotEmpty) flush();
+      pendingName = null;
+      continue;
+    }
+    final segment = _parseMatrixScheduleLine(line);
+    if (segment != null) {
+      final active = current;
+      if (active != null) {
+        active.segments.add(segment);
+      } else {
+        // 兼容没有课程代码的矩阵课程格：周次行前最近一行就是课程名。
+        final name = pendingName;
+        if (name != null && name.isNotEmpty) {
+          current = _MatrixCourseBlock(name)..segments.add(segment);
+        }
+      }
+      continue;
+    }
+    final courseName = _parseMatrixCourseLine(line);
+    if (courseName != null) {
+      if (current != null) flush();
+      current = _MatrixCourseBlock(courseName);
+      pendingName = null;
+      continue;
+    }
+    // 班级行（或无法识别的说明行）：当前课程已排完就收口，否则忽略。
+    final active = current;
+    if (active != null && active.segments.isNotEmpty) flush();
+    pendingName = line;
+  }
+  flush();
+  return blocks;
+}
+
+FormatException _matrixCellError(int rowNumber, int day, int from, int to) {
+  final weekday = '一二三四五六日'[day - 1];
+  return FormatException(
+    '矩阵课表第 $rowNumber 行（周$weekday 第 $from–$to 节）的课程格没认出完整排课信息；'
+    '请确认格内按「班级 / 课程名+代码 / 周次 教师 校区 教室 / 考核方式」分行。',
+  );
+}
+
+/// 去掉教学班名称里的 `[...]` 与末尾 `-Axxxxxx`，得到课名。
+String _stripUnscheduledSuffix(String raw) {
+  var s = raw.replaceAll(RegExp(r'\[[^\]]*\]'), '').trim();
+  s = s.replaceAll(RegExp(r'\s*-[A-Za-z]\d{5,}\s*$'), '').trim();
+  return s;
+}
+
+Set<int>? _parseLeadingWeeks(String raw) {
+  final s = raw.trim();
+  if (s.isEmpty) return null;
+  final stop = _kMatrixWeekStopRe.firstMatch(s);
+  final prefix = (stop == null ? s : s.substring(0, stop.start)).trim();
+  if (prefix.isEmpty) return null;
+  return _parseMatrixWeeksText(prefix);
+}
+
+/// 打印人行（可能带姓名/学号）：只认「打印人 / 打印时间」，避免误伤「3D打印技术」。
+bool _isPrintFooterRow(List<String> cells) {
+  final compact = cells.join().replaceAll(_kWhitespaceRe, '');
+  return compact.contains('打印人') || compact.contains('打印时间');
+}
+
+/// 读底部「未排具体节次课程」：表头 教学班名称 / 上课校区 / 上课周次 / 上课对象 / 备注。
+List<({String title, Set<int>? weeks})> _parseMatrixUnscheduled(
+  _Sheet sheet,
+  _MatrixLayout layout,
+) {
+  final rows = sheet.rows;
+  var marker = -1;
+  for (var i = layout.lastPeriodRow + 1; i < rows.length; i++) {
+    final cells = rows[i].cells;
+    if (cells.isEmpty) continue;
+    final first = cells.first.trim();
+    // 打印人/打印时间行可能带姓名学号：不解析、不进入任何输出。
+    if (_isPrintFooterRow(cells)) continue;
+    if (_normalizeHeaderName(first).contains('未排具体节次课程')) {
+      marker = i;
+      break;
+    }
+  }
+  if (marker < 0) return const [];
+
+  var header = -1;
+  for (var i = marker + 1; i < rows.length && i <= marker + 10; i++) {
+    final cells = rows[i].cells;
+    if (cells.any((c) => _normalizeHeaderName(c) == '教学班名称')) {
+      header = i;
+      break;
+    }
+  }
+  if (header < 0) return const [];
+
+  var nameCol = -1;
+  var weeksCol = -1;
+  final headerCells = rows[header].cells;
+  for (var c = 0; c < headerCells.length; c++) {
+    final label = _normalizeHeaderName(headerCells[c]);
+    if (label.isEmpty) continue;
+    if (nameCol < 0 && label == '教学班名称') nameCol = c;
+    if (weeksCol < 0 && (label == '上课周次' || label == '周次')) weeksCol = c;
+  }
+  if (nameCol < 0) return const [];
+
+  final out = <({String title, Set<int>? weeks})>[];
+  for (var i = header + 1; i < rows.length; i++) {
+    final cells = rows[i].cells;
+    if (_isPrintFooterRow(cells)) break;
+    if (cells.every((c) => c.isEmpty)) continue;
+    final rawName = nameCol < cells.length ? cells[nameCol].trim() : '';
+    if (rawName.isEmpty) continue;
+    final title = _stripUnscheduledSuffix(rawName);
+    if (title.isEmpty) continue;
+    final rawWeeks = weeksCol >= 0 && weeksCol < cells.length
+        ? cells[weeksCol].trim()
+        : '';
+    out.add((title: title, weeks: _parseLeadingWeeks(rawWeeks)));
+  }
+  return out;
+}
+
+PdfTimetable _buildMatrixTimetable({
+  required _Sheet sheet,
+  required _MatrixLayout layout,
+  required void Function(String message)? log,
+}) {
+  final builders = <String, _CourseBuilder>{};
+  final allWeeks = <int>{};
+  final periodRows = layout.periodByRow.keys.toList()..sort();
+  final dayColumns = layout.dayColumns;
+  var courseCellCount = 0;
+
+  for (final rowIndex in periodRows) {
+    final row = sheet.rows[rowIndex];
+    for (final colIndex in dayColumns) {
+      final text = _cellTextAt(row, colIndex);
+      if (text.isEmpty) continue;
+      final merged =
+          _mergedRangeCovering(sheet.mergedRanges, rowIndex, colIndex);
+      // 合并区域只有左上角有值；其余位置即使有残留也跳过，避免重复。
+      if (merged != null &&
+          (merged.rowStart != rowIndex || merged.colStart != colIndex)) {
+        continue;
+      }
+      final range = merged ??
+          _CellRange(
+            rowStart: rowIndex,
+            colStart: colIndex,
+            rowEnd: rowIndex,
+            colEnd: colIndex,
+          );
+      final day = layout.dayByColumn[colIndex];
+      if (day == null) continue;
+      final startPeriod =
+          layout.periodByRow[range.rowStart] ?? layout.periodByRow[rowIndex];
+      final endPeriod = _matrixPeriodAtOrBefore(layout, range.rowEnd);
+      if (startPeriod == null || endPeriod == null) continue;
+      final from = startPeriod <= endPeriod ? startPeriod : endPeriod;
+      final to = startPeriod <= endPeriod ? endPeriod : startPeriod;
+
+      courseCellCount++;
+      final blocks = _parseMatrixBlocks(row.linesAt(colIndex));
+      if (blocks.isEmpty) throw _matrixCellError(row.number, day, from, to);
+      for (final block in blocks) {
+        if (block.segments.isEmpty) {
+          throw _matrixCellError(row.number, day, from, to);
+        }
+        for (final segment in block.segments) {
+          allWeeks.addAll(segment.weeks);
+          builders
+              .putIfAbsent(block.name, () => _CourseBuilder(block.name))
+              .add(
+                day: day,
+                from: from,
+                to: to,
+                room: segment.room,
+                weeks: segment.weeks,
+              );
+        }
+      }
+    }
+  }
+
+  final unscheduled = _parseMatrixUnscheduled(sheet, layout);
+  for (final item in unscheduled) {
+    final weeks = item.weeks;
+    if (weeks != null) allWeeks.addAll(weeks);
+  }
+
+  final courses = _buildCoursesFromBuilders(builders);
+  for (final item in unscheduled) {
+    courses.add(
+      PdfCourse(note: courses.length + 1, name: item.title, credits: ''),
+    );
+  }
+  if (courses.isEmpty) throw const FormatException(_kNoCourseRowsMessage);
+
+  final weeksSorted = allWeeks.toList()..sort();
+  log?.call(
+    '解析到 ${courses.length} 门课（有排课 ${builders.length} 门、'
+    '未排课 ${unscheduled.length} 门）、$courseCellCount 个课程格、'
+    '${weeksSorted.length} 个教学周',
+  );
+  return PdfTimetable(weeks: weeksSorted, courses: courses, semesterStart: null);
+}
+
+// ---------------------------------------------------------------------------
 // 行解析与合并
 // ---------------------------------------------------------------------------
 
@@ -810,6 +1411,17 @@ PdfTimetable _buildTimetable({
   }
 
   final weeksSorted = allWeeks.toList()..sort();
+  final courses = _buildCoursesFromBuilders(builders);
+
+  log?.call('解析到 ${courses.length} 门课、${dataRows.length} 行数据、'
+      '${weeksSorted.length} 个教学周');
+  return PdfTimetable(weeks: weeksSorted, courses: courses, semesterStart: null);
+}
+
+/// 把已收集的课程块按首次出现顺序变成 [PdfCourse]，同 key 的 session 已并好周次。
+List<PdfCourse> _buildCoursesFromBuilders(
+  Map<String, _CourseBuilder> builders,
+) {
   final courses = <PdfCourse>[];
   for (final builder in builders.values) {
     // note 按课程首次出现顺序 1..N。
@@ -841,8 +1453,5 @@ PdfTimetable _buildTimetable({
     }
     courses.add(course);
   }
-
-  log?.call('解析到 ${courses.length} 门课、${dataRows.length} 行数据、'
-      '${weeksSorted.length} 个教学周');
-  return PdfTimetable(weeks: weeksSorted, courses: courses, semesterStart: null);
+  return courses;
 }
