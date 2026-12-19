@@ -5,6 +5,7 @@ import '../../domain/daily_brief.dart';
 import '../../domain/outfit_service.dart';
 import '../../domain/reminder_settings.dart';
 import '../../domain/reminder_time.dart';
+import '../../domain/todo.dart';
 import '../../domain/timetable/period_times.dart';
 import '../../domain/timetable/week_mask.dart';
 import '../../domain/weather_digest.dart';
@@ -12,6 +13,7 @@ import '../datasources/weather/weather_clients.dart';
 import '../db/app_database.dart';
 import '../repositories/outfit_repository.dart';
 import '../repositories/schedule_repository.dart';
+import '../repositories/todo_repository.dart';
 import '../repositories/wardrobe_repository.dart';
 import '../repositories/weather_repository.dart';
 import '../secure_key_store.dart';
@@ -75,6 +77,7 @@ class DailyReminderService {
         _scheduleRepository = ScheduleRepository(db),
         _wardrobeRepository = WardrobeRepository(db),
         _outfitRepository = OutfitRepository(db),
+        _todoRepository = TodoRepository(db),
         _settingsRepository = ReminderSettingsRepository(db),
         _outfitService = const OutfitService();
 
@@ -87,6 +90,7 @@ class DailyReminderService {
   final ScheduleRepository _scheduleRepository;
   final WardrobeRepository _wardrobeRepository;
   final OutfitRepository _outfitRepository;
+  final TodoRepository _todoRepository;
   final ReminderSettingsRepository _settingsRepository;
   final OutfitService _outfitService;
 
@@ -451,11 +455,18 @@ class DailyReminderService {
       }
     }
 
+    // 待办口径与首页「今天」卡一致：截至目标日的逾期 + 当天到期，仅未完成。
+    final todoCounts = todoBriefCounts(await _todoRepository.all(), targetDay);
+
     return buildDailyBrief(
       classes: courses,
       hasSchedule: allSlots.isNotEmpty,
       weather: briefWeather,
       outfitMain: outfitMain,
+      todos: DailyTodoBrief(
+        count: todoCounts.total,
+        overdue: todoCounts.overdue,
+      ),
     );
   }
 

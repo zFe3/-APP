@@ -6,8 +6,10 @@ import '../../app/providers.dart';
 import '../../core/constants/enums.dart';
 import '../../domain/outfit_service.dart';
 import '../settings/settings_page.dart';
+import '../todo/todo_page.dart';
 import '../wardrobe/wardrobe_page.dart';
 import 'widgets/outfit_card.dart';
+import 'widgets/todo_card.dart';
 import 'widgets/weather_card.dart';
 
 /// 首页 = 晨报第一屏：天气 + 今天穿什么。
@@ -34,6 +36,12 @@ class HomePage extends ConsumerWidget {
             tooltip: '刷新天气',
             onPressed: () => ref.invalidate(weatherProvider),
             icon: const Icon(Icons.refresh),
+          ),
+          IconButton(
+            key: const Key('home-todo-button'),
+            tooltip: '待办',
+            onPressed: () => openTodoPage(context),
+            icon: const Icon(Icons.checklist_rounded),
           ),
           IconButton(
             tooltip: '设置',
@@ -85,6 +93,8 @@ class HomePage extends ConsumerWidget {
                       onAdjust: () => _openWardrobe(context),
                     ),
             ),
+            const SizedBox(height: 12),
+            const HomeTodoCard(),
             const SizedBox(height: 20),
             Text(
               '推荐基于「体温需求 ≈ 衣物热阻」的估算模型，'

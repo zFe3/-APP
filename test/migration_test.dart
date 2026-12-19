@@ -3,6 +3,8 @@ import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:student_overview/core/constants/enums.dart';
 import 'package:student_overview/data/db/app_database.dart';
+import 'package:student_overview/data/repositories/todo_repository.dart';
+import 'package:student_overview/domain/todo.dart';
 
 import 'generated/schema.dart';
 
@@ -40,9 +42,9 @@ void main() {
           ),
         );
 
-    // 3. 升级到最新结构并校验（原来这里验证到 v2；schema 升到 v4 后
+    // 3. 升级到最新结构并校验（原来这里验证到 v2；schema 升到 v5 后
     // 旧断言（老数据还在、新表可用）保持不变，只把目标版本换成最新）
-    await verifier.migrateAndValidate(db, 4);
+    await verifier.migrateAndValidate(db, 5);
 
     // 4. 老数据还在，新表可用
     final snapshots = await db.select(db.weatherSnapshots).get();
@@ -117,6 +119,73 @@ void main() {
     final connection = await verifier.startAt(4);
     final db = AppDatabase.forTesting(connection);
     await verifier.migrateAndValidate(db, 4);
+    await db.close();
+  });
+
+  test('v4 → v5：旧课表/衣柜/提醒设置都保留，todos 可用', () async {
+    final schema = await verifier.schemaAt(4);
+    final raw = schema.rawDatabase;
+    raw.execute(
+      'INSERT INTO cities '
+      '(id, name, latitude, longitude, created_at) '
+      "VALUES (1, '大连', 38.95, 121.58, 1797000000)",
+    );
+    raw.execute(
+      'INSERT INTO user_profiles '
+      '(id, default_city_id, notify_enabled, notify_hour, notify_minute, '
+      'created_at, updated_at) '
+      'VALUES (1, 1, 1, 7, 0, 1797000000, 1797000000)',
+    );
+    raw.execute(
+      'INSERT INTO schedule_slots '
+      '(id, weekday, start_min, end_min, title, activity, location_text, '
+      'weeks_mask, from_period, to_period) '
+      "VALUES (1, 1, 480, 525, '高等代数A1', 'lesson', '综2-B401', 4, 1, 2)",
+    );
+    raw.execute(
+      'INSERT INTO timetable_prefs '
+      '(id, periods_json, semester_start, max_week, updated_at) '
+      "VALUES (1, '[]', '2026-08-31', 19, 1797000000)",
+    );
+    raw.execute(
+      'INSERT INTO clothings '
+      '(id, name, layer_role, warmth, created_at, updated_at) '
+      "VALUES (1, '羽绒服', 'insulation', 9, 1797000000, 1797000000)",
+    );
+
+    final db = AppDatabase.forTesting(schema.newConnection());
+    await verifier.migrateAndValidate(db, 5);
+
+    final profile = await db.select(db.userProfiles).getSingle();
+    expect(profile.notifyEnabled, isTrue, reason: '提醒设置不能因迁移丢失');
+    expect(profile.notifyHour, 7);
+    expect(profile.notifyMinute, 0);
+    expect(profile.defaultCityId, 1);
+
+    expect((await db.select(db.cities).getSingle()).name, '大连');
+    expect((await db.select(db.clothings).getSingle()).name, '羽绒服');
+    final slot = await db.select(db.scheduleSlots).getSingle();
+    expect(slot.title, '高等代数A1');
+    expect(slot.weeksMask, 4);
+    final pref = await db.select(db.timetablePrefs).getSingle();
+    expect(pref.semesterStart, '2026-08-31');
+    expect(pref.maxWeek, 19);
+
+    // v4 库原本没有 todos 表；升级后应可正常增查，且优先级默认中。
+    final repo = TodoRepository(db, clock: () => DateTime(2026, 12, 21, 9));
+    final id = await repo.add(title: '交高数作业', dueAt: 1797782400000);
+    final row = (await repo.byId(id))!;
+    expect(row.done, isFalse);
+    expect(row.priority, TodoPriority.medium.value);
+    expect((await repo.board(DateTime(2026, 12, 21, 9))).today, hasLength(1));
+
+    await db.close();
+  });
+
+  test('v5 全新建库结构正确', () async {
+    final connection = await verifier.startAt(5);
+    final db = AppDatabase.forTesting(connection);
+    await verifier.migrateAndValidate(db, 5);
     await db.close();
   });
 }

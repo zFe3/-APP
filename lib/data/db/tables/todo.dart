@@ -1,0 +1,26 @@
+import 'package:drift/drift.dart';
+
+/// 待办。时间字段统一存 **epoch 毫秒**（本地时间语义，跨时区不参与计算）。
+///
+/// - `due_at == null`：无日期（不进「逾期/今天/明天/以后」，列表归「无日期」）。
+/// - 只选日期不选时间：`due_at` 存当天本地 0 点；选时间则加上时分。
+/// - `due_label`：仅「下节课前」这种带来源说明的截止会写，
+///   如 `下节课前 · 周二 08:00 综2-B401`；普通日期留空，显示时按 `due_at` 推导。
+/// - `priority`：0 低 / 1 中 / 2 高，默认中。
+class Todos extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get title => text().withLength(min: 1, max: 200)();
+  TextColumn get note => text().nullable()();
+  IntColumn get dueAt => integer().nullable()();
+  TextColumn get dueLabel => text().nullable()();
+  IntColumn get priority => integer().withDefault(const Constant(1))();
+  BoolColumn get done => boolean().withDefault(const Constant(false))();
+  IntColumn get doneAt => integer().nullable()();
+  IntColumn get createdAt => integer()();
+
+  @override
+  List<String> get customConstraints => [
+    'CHECK (priority BETWEEN 0 AND 2)',
+    'CHECK (length(trim(title)) > 0)',
+  ];
+}

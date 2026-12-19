@@ -9,6 +9,7 @@ import 'tables/api_usage.dart';
 import 'tables/config.dart';
 import 'tables/outfit.dart';
 import 'tables/schedule.dart';
+import 'tables/todo.dart';
 import 'tables/wardrobe.dart';
 import 'tables/weather.dart';
 
@@ -36,6 +37,8 @@ part 'app_database.g.dart';
   CalibrationBins,
   // 配额计数
   ApiUsages,
+  // 待办
+  Todos,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
@@ -47,8 +50,9 @@ class AppDatabase extends _$AppDatabase {
   /// v2 → v3：新增 timetable_prefs（导入课表时记下对方的作息时间）。
   /// v3 → v4：课表加周次位图与节次号、作息表加学期开学日与最大周数、
   /// 新增未排课课程表；**v4 不可降级**，升级前会备份 v3 库。
+  /// v4 → v5：新增 `todos` 待办表；**v5 不可降级**，升级前会备份 v4 库。
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -74,6 +78,9 @@ class AppDatabase extends _$AppDatabase {
               'WHERE weeks_mask IS NULL',
             );
           }
+          if (from < 5 && to >= 5) {
+            await m.createTable(todos);
+          }
         },
         beforeOpen: (details) async {
           // PRAGMA 是连接级的，必须每次打开都设，建表处的声明不管用
@@ -88,34 +95,44 @@ QueryExecutor _openConnection() => driftDatabase(
         databasePath: () async {
           final dir = await getApplicationDocumentsDirectory();
           final dbFile = File('${dir.path}/student_overview.sqlite');
-          await _backupBeforeV4(dbFile, dir.path);
+          await backupDatabaseBeforeMigration(dbFile, dir.path);
           return dbFile.path;
         },
       ),
     );
 
-/// v4 迁移前把 v3 库复制成 `app.db.v3.bak`（只在 user_version == 3 时做一次）。
+/// 迁移前按旧库的 `user_version` 复制成 `app.db.v{N}.bak`（每个版本只备份一次）。
 ///
 /// 直接读 SQLite 文件头 offset 60 的 user_version，避免打开数据库触发迁移。
-Future<void> _backupBeforeV4(File dbFile, String dirPath) async {
+/// 例如 v4 → v5 升级前生成 `app.db.v4.bak`；v3 → v4 仍是 `app.db.v3.bak`。
+/// 备份失败不阻断打开；升级失败时用户仍可按「清数据重导」处理。
+Future<void> backupDatabaseBeforeMigration(
+  File dbFile,
+  String dirPath, {
+  int targetVersion = 5,
+}) async {
   try {
     if (!await dbFile.exists()) return;
-    final bak = File('$dirPath/app.db.v3.bak');
+    final version = await _readUserVersion(dbFile);
+    if (version == null || version < 1 || version >= targetVersion) return;
+    final bak = File('$dirPath/app.db.v$version.bak');
     if (await bak.exists()) return;
-    final raf = await dbFile.open();
-    try {
-      final header = await raf.read(100);
-      if (header.length < 64) return;
-      final version = (header[60] << 24) |
-          (header[61] << 16) |
-          (header[62] << 8) |
-          header[63];
-      if (version != 3) return;
-      await dbFile.copy(bak.path);
-    } finally {
-      await raf.close();
-    }
+    await dbFile.copy(bak.path);
   } catch (_) {
-    // 备份失败不阻断打开；升级失败时用户仍可按「清数据重导」处理。
+    // 备份失败不阻断打开。
+  }
+}
+
+Future<int?> _readUserVersion(File dbFile) async {
+  final raf = await dbFile.open();
+  try {
+    final header = await raf.read(100);
+    if (header.length < 64) return null;
+    return (header[60] << 24) |
+        (header[61] << 16) |
+        (header[62] << 8) |
+        header[63];
+  } finally {
+    await raf.close();
   }
 }

@@ -10,11 +10,13 @@ import '../data/reminders/daily_reminder_service.dart';
 import '../data/reminders/reminder_platform.dart';
 import '../data/repositories/outfit_repository.dart';
 import '../data/repositories/schedule_repository.dart';
+import '../data/repositories/todo_repository.dart';
 import '../data/repositories/wardrobe_repository.dart';
 import '../data/repositories/weather_repository.dart';
 import '../data/secure_key_store.dart';
 import '../data/weather_service.dart';
 import '../domain/outfit_service.dart';
+import '../domain/todo.dart';
 import '../domain/timetable/period_times.dart';
 import '../domain/timetable/week_mask.dart';
 import '../domain/weather_digest.dart';
@@ -24,6 +26,9 @@ final dbProvider = Provider<AppDatabase>((ref) {
   ref.onDispose(db.close);
   return db;
 });
+
+/// 待办用的「现在」。单测/Widget 测试可覆盖成固定时间，避免跨天抖动。
+final todoClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 
 /// 用接口类型暴露，测试里可替换成内存实现（secure storage 在单测里没有平台通道）
 final credentialStoreProvider = Provider<CredentialStore>(
@@ -55,6 +60,83 @@ final dailyReminderServiceProvider = Provider<DailyReminderService>(
 final wardrobeRepositoryProvider = Provider<WardrobeRepository>(
   (ref) => WardrobeRepository(ref.watch(dbProvider)),
 );
+
+final todoRepositoryProvider = Provider<TodoRepository>(
+  (ref) => TodoRepository(
+    ref.watch(dbProvider),
+    clock: ref.watch(todoClockProvider),
+  ),
+);
+
+/// 待办列表状态：所有写操作成功后刷新同一份列表，首页卡与待办页同步更新。
+class TodosController extends AsyncNotifier<List<Todo>> {
+  @override
+  Future<List<Todo>> build() => ref.watch(todoRepositoryProvider).all();
+
+  TodoRepository get _repo => ref.read(todoRepositoryProvider);
+
+  Future<void> _reload() async {
+    state = AsyncData(await _repo.all());
+  }
+
+  Future<void> add({
+    required String title,
+    String? note,
+    int? dueAt,
+    String? dueLabel,
+    int priority = 1,
+  }) async {
+    await _repo.add(
+      title: title,
+      note: note,
+      dueAt: dueAt,
+      dueLabel: dueLabel,
+      priority: priority,
+    );
+    await _reload();
+  }
+
+  Future<void> updateTodo(
+    int id, {
+    required String title,
+    String? note,
+    int? dueAt,
+    String? dueLabel,
+    required int priority,
+  }) async {
+    await _repo.update(
+      id,
+      title: title,
+      note: note,
+      dueAt: dueAt,
+      dueLabel: dueLabel,
+      priority: priority,
+    );
+    await _reload();
+  }
+
+  Future<void> setDone(int id, bool done) async {
+    await _repo.setDone(id, done);
+    await _reload();
+  }
+
+  Future<void> delete(int id) async {
+    await _repo.delete(id);
+    await _reload();
+  }
+
+  Future<void> reload() => _reload();
+}
+
+final todosProvider = AsyncNotifierProvider<TodosController, List<Todo>>(
+  TodosController.new,
+);
+
+/// 待办分组（逾期/今天/明天/以后/无日期/已完成）；随列表与固定时钟刷新。
+final todoBoardProvider = Provider<AsyncValue<TodoBoard>>((ref) {
+  final now = ref.watch(todoClockProvider)();
+  return ref.watch(todosProvider).whenData((todos) => groupTodos(todos, now));
+});
 
 final outfitRepositoryProvider = Provider<OutfitRepository>(
   (ref) => OutfitRepository(ref.watch(dbProvider)),

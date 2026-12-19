@@ -55,6 +55,24 @@ class DailyBrief {
   final bool hasClasses;
 }
 
+/// 每日总览里的待办摘要：当天到期 + 逾期未完成（与首页「今天」卡同一口径）。
+class DailyTodoBrief {
+  const DailyTodoBrief({required this.count, required this.overdue});
+
+  /// 今天到期 + 逾期未完成的总数。
+  final int count;
+
+  /// 其中已逾期的数量。
+  final int overdue;
+
+  /// 通知正文里的一行；没有待办返回 null（不占行）。
+  String? get line {
+    if (count <= 0) return null;
+    final late = overdue < 0 ? 0 : (overdue > count ? count : overdue);
+    return late > 0 ? '待办 $count 件（$late 件逾期）' : '待办 $count 件';
+  }
+}
+
 /// 把 `Duration` 写成「2 小时前 / 35 分钟前 / 2 天前」。
 String formatAgeAgo(Duration age) {
   if (age.inMinutes < 1) return '刚刚';
@@ -90,6 +108,7 @@ List<String> mainOutfitGarments(OutfitRecommendation rec) {
 /// - 没有课表：`今日总览`
 /// - 天气：`体感 -2℃ · 风 4 级`；旧缓存追加 `（旧数据，2 小时前）`
 /// - 穿搭：`主方案：羽绒 + 毛衣`
+/// - 待办：[todos] 的 `待办 2 件（1 件逾期）`，没有待办时整行不出现
 /// - 天气和穿搭都没有：最小内容 `打开看看今天的安排`
 ///
 /// [hasSchedule] 表示库里有没有课表数据：有课表但今天为空才说「今天没课」，
@@ -99,6 +118,7 @@ DailyBrief buildDailyBrief({
   required bool hasSchedule,
   BriefWeather? weather,
   List<String>? outfitMain,
+  DailyTodoBrief? todos,
 }) {
   final sorted = [...classes]..sort((a, b) => a.startMin.compareTo(b.startMin));
   final hasClasses = sorted.isNotEmpty;
@@ -122,6 +142,10 @@ DailyBrief buildDailyBrief({
   }
   if (outfitMain != null && outfitMain.isNotEmpty) {
     lines.add('主方案：${outfitMain.join(' + ')}');
+  }
+  final todoLine = todos?.line;
+  if (todoLine != null) {
+    lines.add(todoLine);
   }
   final body = lines.isEmpty ? '打开看看今天的安排' : lines.join('\n');
 
