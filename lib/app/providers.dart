@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/constants/enums.dart';
 import '../data/datasources/weather/weather_clients.dart';
 import '../data/db/app_database.dart';
 import '../data/pdf_import_service.dart';
+import '../data/reminders/daily_reminder_service.dart';
+import '../data/reminders/reminder_platform.dart';
 import '../data/repositories/outfit_repository.dart';
 import '../data/repositories/schedule_repository.dart';
 import '../data/repositories/wardrobe_repository.dart';
@@ -30,6 +34,21 @@ final weatherRepositoryProvider = Provider<WeatherRepository>(
   (ref) => WeatherRepository(
     db: ref.watch(dbProvider),
     service: WeatherService(reference: OpenMeteoClient()),
+  ),
+);
+
+/// 通知/预取平台能力。单测/Widget 测试可替换成内存假实现。
+final reminderPlatformProvider = Provider<ReminderPlatform>(
+  (ref) => PluginReminderPlatform(),
+);
+
+/// 每日提醒业务层：排程、预取、启动兜底与设置读写。
+final dailyReminderServiceProvider = Provider<DailyReminderService>(
+  (ref) => DailyReminderService(
+    db: ref.watch(dbProvider),
+    weatherRepository: ref.watch(weatherRepositoryProvider),
+    platform: ref.watch(reminderPlatformProvider),
+    credentialStore: ref.watch(credentialStoreProvider),
   ),
 );
 
@@ -276,8 +295,14 @@ final weatherProvider = FutureProvider<WeatherLoadResult?>((ref) async {
   if (city == null) return null;
   final creds = await ref.watch(credentialsProvider.future);
   final repo = ref.watch(weatherRepositoryProvider);
-  return repo.load(
+  final reminderService = ref.read(dailyReminderServiceProvider);
+  final result = await repo.load(
     city: city,
     qweather: creds == null ? null : QWeatherClient(credentials: creds),
   );
+  // 每次天气加载完（含缓存命中与失败降级）都把「下一次通知」按最新结果重排：
+  // 这就是「打开 App 发现缓存旧了 → 重拉 → 重排」的落点。
+  // onWeatherLoaded 自己吞掉异常，不阻塞首页，也不影响天气结果。
+  unawaited(reminderService.onWeatherLoaded(result));
+  return result;
 });

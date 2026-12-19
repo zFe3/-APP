@@ -1,10 +1,13 @@
 package cn.pcxx.student_overview
 
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.provider.OpenableColumns
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
@@ -66,6 +69,16 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                 }.start()
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SYSTEM_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "androidSdkInt" -> result.success(Build.VERSION.SDK_INT)
+                    "openBatteryOptimizationSettings" ->
+                        result.success(openBatteryOptimizationSettings())
+                    "openAutoStartSettings" -> result.success(openAutoStartSettings())
+                    else -> result.notImplemented()
+                }
             }
     }
 
@@ -130,6 +143,64 @@ class MainActivity : FlutterActivity() {
             "text/calendar", "application/ics" -> "ics"
             else -> null
         }
+
+    /**
+     * 打开系统「电池优化 / 忽略电池优化」列表。EMUI 把入口放在系统设置里；
+     * 标准 action 能直接到忽略优化列表，打不开时退回应用详情页。
+     */
+    private fun openBatteryOptimizationSettings(): Boolean {
+        return try {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            true
+        } catch (_: Throwable) {
+            openAppDetails()
+        }
+    }
+
+    /**
+     * 打开华为/荣耀的「应用启动管理（自启动）」页。
+     *
+     * EMUI 不同版本的两个 Activity 名都试一遍；找不到就退到应用详情页，
+     * 用户仍可从这里进入权限/电池管理。不依赖 resolveActivity，避免 Android 11+
+     * 包可见性限制把系统页面误判成不存在。
+     */
+    private fun openAutoStartSettings(): Boolean {
+        val candidates = listOf(
+            ComponentName(
+                "com.huawei.systemmanager",
+                "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+            ),
+            ComponentName(
+                "com.huawei.systemmanager",
+                "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity",
+            ),
+        )
+        for (component in candidates) {
+            try {
+                startActivity(
+                    Intent()
+                        .setComponent(component)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+                return true
+            } catch (_: Throwable) {
+                // 换下一个候选 Activity
+            }
+        }
+        return openAppDetails()
+    }
+
+    private fun openAppDetails(): Boolean = try {
+        startActivity(
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:$packageName"),
+            ),
+        )
+        true
+    } catch (_: Throwable) {
+        false
+    }
 
     private fun extract(path: String): Map<String, Any> {
         if (!PDFBoxResourceLoader.isReady()) {
@@ -221,6 +292,7 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val CHANNEL = "cn.pcxx.student_overview/pdf"
+        private const val SYSTEM_CHANNEL = "cn.pcxx.student_overview/system"
         private const val REQ_PICK_FILE = 4192
     }
 }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Flutter release 默认开启资源压缩；通知图标由 Dart 通过 getIdentifier
+     动态引用，静态分析看不到，必须显式保留。 -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_stat_overview" />

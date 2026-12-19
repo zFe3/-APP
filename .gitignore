@@ -67,3 +67,6 @@ android/.gradle/
 .probe
 ready.txt
 batch.txt
+
+# 本地协作约定/笔记，不入库（R11 W4）
+AGENTS.md

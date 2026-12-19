@@ -72,6 +72,26 @@ class WeatherLoadResult {
   }
 }
 
+/// 最新一条天气缓存（不限于今天），用于通知兜底与「缓存是不是昨天」判断。
+class LatestWeatherCache {
+  const LatestWeatherCache({
+    required this.result,
+    required this.observedFor,
+    required this.fetchedAt,
+  });
+
+  final WeatherLoadResult result;
+  final DateTime observedFor;
+  final DateTime fetchedAt;
+
+  /// 是否就是 [day] 当天取到、且为当天预报的缓存。
+  bool isForDay(DateTime day) =>
+      _sameDate(observedFor, day) && _sameDate(fetchedAt, day);
+
+  static bool _sameDate(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+}
+
 /// 天气仓储：取数 → 缓存 → 配额 → 状态。
 ///
 /// 三条硬规则：
@@ -174,6 +194,55 @@ class WeatherRepository {
     }
   }
 
+  /// 读取最新一条缓存（不管是不是今天），**不发起网络请求**。
+  ///
+  /// 给通知内容与「打开 App 时缓存是否还是昨天」的兜底用：
+  /// - 今天且未过 TTL → `cachedFresh`；
+  /// - 今天但过了 TTL，或缓存停在昨天/更早 → `cachedStale`，并带年龄；
+  /// - 没有任何缓存 → null。
+  Future<LatestWeatherCache?> readLatestCached(
+    City city, {
+    DateTime? at,
+  }) async {
+    final rows = await (db.select(db.weatherSnapshots)
+          ..where((t) => t.cityId.equals(city.id))
+          ..orderBy([(t) => OrderingTerm.desc(t.fetchedAt)])
+          ..limit(1))
+        .get();
+    if (rows.isEmpty) return null;
+    final row = rows.single;
+    final cached = _snapshotFromRow(row);
+    if (cached == null) return null;
+
+    final now = at ?? _clock();
+    final observed = DateTime(
+      row.observedFor.year,
+      row.observedFor.month,
+      row.observedFor.day,
+    );
+    final today = DateTime(now.year, now.month, now.day);
+    final isToday = observed == today;
+    final fresh = isToday && now.difference(cached.fetchedAt) < ttl;
+    final status =
+        fresh ? WeatherLoadStatus.cachedFresh : WeatherLoadStatus.cachedStale;
+    final age = now.difference(cached.fetchedAt);
+    final result = _fromCache(
+      status,
+      cached,
+      now,
+      message: status == WeatherLoadStatus.cachedFresh
+          ? null
+          : (isToday
+              ? '数据来自本地缓存'
+              : '数据来自本地缓存（${WeatherLoadResult._ageText(age)}前）'),
+    );
+    return LatestWeatherCache(
+      result: result,
+      observedFor: observed,
+      fetchedAt: cached.fetchedAt,
+    );
+  }
+
   /// 让今天的缓存失效（用户在设置里改了 Key 或城市后必须重新取数，
   /// 否则 TTL 内会继续返回旧数据，用户会觉得"改了没生效"）。
   Future<void> invalidateCache(int cityId, DateTime day) async {
@@ -208,29 +277,37 @@ class WeatherRepository {
           ..limit(1))
         .get();
     if (rows.isEmpty) return null;
-    final row = rows.single;
+    return _snapshotFromRow(rows.single);
+  }
+
+  /// 行 → 内存快照。缓存行损坏（JSON 缺失/为空）时返回 null，让调用方当无缓存处理。
+  _CachedSnapshot? _snapshotFromRow(WeatherSnapshot row) {
     final raw = row.hourlyJson;
     if (raw == null) return null;
-    final hours = (jsonDecode(raw) as List)
-        .cast<Map<String, dynamic>>()
-        .map(HourlyPoint.fromJson)
-        .toList();
-    if (hours.isEmpty) return null;
+    try {
+      final hours = (jsonDecode(raw) as List)
+          .cast<Map<String, dynamic>>()
+          .map(HourlyPoint.fromJson)
+          .toList();
+      if (hours.isEmpty) return null;
 
-    final weather = MergedWeather(
-      hours: hours,
-      feelsUsed: row.feelsUsed ?? 0,
-      feelsRef: row.feelsRef,
-      feelsQw: row.feelsQw,
-      sourceDelta: row.sourceDelta ?? 0,
-      tempDelta: (row.feelsRef != null && row.feelsQw != null)
-          ? (row.feelsRef! - row.feelsQw!).abs()
-          : 0,
-      confidence: row.confidence,
-      mode: _modeOf(row.source),
-      notes: const [],
-    );
-    return _CachedSnapshot(weather: weather, fetchedAt: row.fetchedAt);
+      final weather = MergedWeather(
+        hours: hours,
+        feelsUsed: row.feelsUsed ?? 0,
+        feelsRef: row.feelsRef,
+        feelsQw: row.feelsQw,
+        sourceDelta: row.sourceDelta ?? 0,
+        tempDelta: (row.feelsRef != null && row.feelsQw != null)
+            ? (row.feelsRef! - row.feelsQw!).abs()
+            : 0,
+        confidence: row.confidence,
+        mode: _modeOf(row.source),
+        notes: const [],
+      );
+      return _CachedSnapshot(weather: weather, fetchedAt: row.fetchedAt);
+    } catch (_) {
+      return null;
+    }
   }
 
   /// 同一天只保留一条：先删后插，避免多来源/多模式堆成多行。

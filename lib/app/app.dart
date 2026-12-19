@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,16 +10,72 @@ import 'providers.dart';
 /// 强调色沿用晨报 PDF 的 #D2503C，保持跨端识别度
 const _seed = Color(0xFFD2503C);
 
-class StudentOverviewApp extends ConsumerWidget {
+class StudentOverviewApp extends ConsumerStatefulWidget {
   const StudentOverviewApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<StudentOverviewApp> createState() =>
+      _StudentOverviewAppState();
+}
+
+class _StudentOverviewAppState extends ConsumerState<StudentOverviewApp>
+    with WidgetsBindingObserver {
+  bool _firstOpenHandled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_syncReminderOnOpen(isResume: false));
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // 首次 resumed 由上面的 post-frame 统一处理；之后每次回到前台再检查缓存日期。
+    if (state == AppLifecycleState.resumed && _firstOpenHandled) {
+      unawaited(_syncReminderOnOpen(isResume: true));
+    }
+  }
+
+  /// 打开 App / 回前台时同步提醒。
+  ///
+  /// 缓存停在昨天或更早时：冷启动由首页的天气加载触发重拉（加载完成会调
+  /// onWeatherLoaded 重排）；回到前台时首页不会自动重拉，所以这里主动
+  /// invalidate 天气，让首页与通知一起更新。
+  Future<void> _syncReminderOnOpen({required bool isResume}) async {
+    if (!isResume) _firstOpenHandled = true;
+    try {
+      final profile = await ref.read(profileProvider.future);
+      if (profile == null || !mounted) return;
+      final service = ref.read(dailyReminderServiceProvider);
+      final result = await service.onAppOpened();
+      if (isResume && result.needsWeatherRefresh && mounted) {
+        ref.invalidate(weatherProvider);
+      }
+    } catch (e, st) {
+      debugPrint('[R11] app reminder sync failed: $e\n$st');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final profile = ref.watch(profileProvider);
 
     return MaterialApp(
       title: '学生每日总览',
       debugShowCheckedModeBanner: false,
+      // 中文界面（通知时间选择器、系统返回/对话框按钮等也用中文）。
+      locale: const Locale('zh', 'CN'),
+      supportedLocales: const [Locale('zh', 'CN')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: ThemeData(
         useMaterial3: true,
         colorSchemeSeed: _seed,

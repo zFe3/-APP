@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +9,9 @@ import '../../core/constants/city_presets.dart';
 import '../../data/datasources/weather/weather_clients.dart';
 import '../../data/datasources/weather/weather_exception.dart';
 import '../../data/db/app_database.dart';
+import '../../data/reminders/reminder_platform.dart';
+import '../../domain/reminder_settings.dart';
+import '../../domain/reminder_time.dart';
 import '../timetable/semester_settings_dialog.dart';
 import '../timetable/timetable_page.dart';
 
@@ -21,7 +26,8 @@ class SettingsPage extends ConsumerStatefulWidget {
   ConsumerState<SettingsPage> createState() => _SettingsPageState();
 }
 
-class _SettingsPageState extends ConsumerState<SettingsPage> {
+class _SettingsPageState extends ConsumerState<SettingsPage>
+    with WidgetsBindingObserver {
   final _hostCtrl = TextEditingController();
   final _keyCtrl = TextEditingController();
   int _cityIndex = 0;
@@ -30,29 +36,56 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   bool _testing = false;
   String? _message;
   bool _messageOk = false;
+  ReminderSettings _reminder = const ReminderSettings();
+  ReminderPermissionState _reminderPermissions =
+      const ReminderPermissionState.unknown();
+  bool _reminderBusy = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _hostCtrl.dispose();
     _keyCtrl.dispose();
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // 从系统通知/精确闹钟/电池设置页返回后刷新权限状态；授权变化时重排通知。
+    if (state == AppLifecycleState.resumed &&
+        !_loading &&
+        !_reminderBusy) {
+      unawaited(_refreshReminderPermissions());
+    }
+  }
+
   Future<void> _load() async {
     final creds = await ref.read(credentialStoreProvider).read();
     final city = await ref.read(defaultCityProvider.future);
+    var reminder = const ReminderSettings();
+    var permissions = const ReminderPermissionState.unknown();
+    try {
+      final service = ref.read(dailyReminderServiceProvider);
+      reminder = await service.readSettings();
+      permissions = await service.permissionState();
+    } catch (_) {
+      // 平台能力异常不能让设置页打不开；页内仍可显示已有设置并重试权限。
+    }
     if (!mounted) return;
     setState(() {
       _hostCtrl.text = creds?.host ?? '';
       _keyCtrl.text = creds?.apiKey ?? '';
       final idx = kCityPresets.indexWhere((p) => p.name == city?.name);
       _cityIndex = idx >= 0 ? idx : 0;
+      _reminder = reminder;
+      _reminderPermissions = permissions;
       _loading = false;
     });
   }
@@ -130,6 +163,162 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('学期设置已保存')),
     );
+  }
+
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  /// 刷新通知/精确闹钟权限；从系统设置页回来后若精确闹钟刚被授权/撤销，
+  /// 用当前缓存把通知重排一次，保证已排的是对应的精确/不精确模式。
+  Future<void> _refreshReminderPermissions() async {
+    ReminderPermissionState next;
+    try {
+      next = await ref.read(dailyReminderServiceProvider).permissionState();
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    final old = _reminderPermissions;
+    setState(() => _reminderPermissions = next);
+    if (!_reminder.enabled) return;
+    if (old.exactAlarmsAllowed == next.exactAlarmsAllowed) return;
+    try {
+      await ref.read(dailyReminderServiceProvider).syncFromCache(
+            forceWorkReschedule: false,
+          );
+    } catch (e) {
+      if (mounted) _snack('权限已更新，但通知重排失败：$e');
+    }
+  }
+
+  Future<void> _toggleReminder(bool value) async {
+    if (_reminderBusy) return;
+    setState(() => _reminderBusy = true);
+    final service = ref.read(dailyReminderServiceProvider);
+    try {
+      final next = _reminder.copyWith(enabled: value);
+      await service.saveSettings(next);
+      if (!mounted) return;
+      setState(() => _reminder = next);
+
+      if (value) {
+        // 先申请通知权限（Android 13+ 弹系统框），再申请精确闹钟（Android 12+
+        // 跳系统授权页）；被拒也不崩，syncFromCache 内部自动降级为不精确。
+        final notificationGranted =
+            await service.requestNotificationsPermission();
+        final exactGranted = await service.requestExactAlarmsPermission();
+        await service.syncFromCache(forceWorkReschedule: true);
+        final permissions = await service.permissionState();
+        if (!mounted) return;
+        setState(() => _reminderPermissions = permissions);
+        if (!notificationGranted) {
+          _snack('已开启，但通知权限未授权：请点「去开启」');
+        } else if (permissions.requiresExactAlarmPermission &&
+            (!exactGranted || !permissions.exactAlarmsAllowed)) {
+          _snack('已开启，但精确闹钟未授权：可能晚几分钟');
+        } else {
+          _snack('每日提醒已开启：每天 ${next.timeLabel} 一条总览');
+        }
+      } else {
+        await service.disable();
+        final permissions = await service.permissionState();
+        if (!mounted) return;
+        setState(() => _reminderPermissions = permissions);
+        _snack('每日提醒已关闭');
+      }
+    } catch (e) {
+      if (mounted) _snack('保存失败：$e');
+    } finally {
+      if (mounted) setState(() => _reminderBusy = false);
+    }
+  }
+
+  Future<void> _pickReminderTime() async {
+    if (_reminderBusy) return;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: _reminder.hour, minute: _reminder.minute),
+      // 直接进入输入模式：改到任意分钟不用拖表盘；24 小时制，文案中文。
+      initialEntryMode: TimePickerEntryMode.input,
+      helpText: '选择通知时间',
+      cancelText: '取消',
+      confirmText: '确定',
+      hourLabelText: '时',
+      minuteLabelText: '分',
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _reminderBusy = true);
+    final service = ref.read(dailyReminderServiceProvider);
+    try {
+      final next = _reminder.copyWith(
+        hour: picked.hour,
+        minute: picked.minute,
+      );
+      await service.saveSettings(next);
+      if (!mounted) return;
+      setState(() => _reminder = next);
+      if (next.enabled) {
+        await service.syncFromCache(forceWorkReschedule: true);
+        if (!mounted) return;
+        _snack('提醒时间已改为 ${next.timeLabel}，通知与预取已重排');
+      } else {
+        if (!mounted) return;
+        _snack('提醒时间已改为 ${next.timeLabel}（开启后生效）');
+      }
+    } catch (e) {
+      if (mounted) _snack('保存提醒时间失败：$e');
+    } finally {
+      if (mounted) setState(() => _reminderBusy = false);
+    }
+  }
+
+  Future<void> _openNotificationSettings() async {
+    final ok = await ref
+        .read(dailyReminderServiceProvider)
+        .openNotificationSettings();
+    if (!ok) {
+      if (mounted) _snack('没能打开通知设置，请到系统设置里手动开启');
+    }
+    await _refreshReminderPermissions();
+  }
+
+  Future<void> _requestExactAlarm() async {
+    final service = ref.read(dailyReminderServiceProvider);
+    final granted = await service.requestExactAlarmsPermission();
+    await _refreshReminderPermissions();
+    if (!mounted) return;
+    if (granted) {
+      _snack('精确闹钟已授权');
+    } else {
+      _snack('未授权精确闹钟，已降级为不精确（可能晚几分钟）');
+    }
+  }
+
+  Future<void> _openBatteryOptimization() async {
+    final ok = await ref
+        .read(dailyReminderServiceProvider)
+        .openBatteryOptimizationSettings();
+    if (!mounted) return;
+    if (!ok) {
+      _snack('没能打开电池优化设置，请到系统设置里手动把本应用设为不限制');
+    }
+  }
+
+  Future<void> _openAutoStart() async {
+    final ok =
+        await ref.read(dailyReminderServiceProvider).openAutoStartSettings();
+    if (!mounted) return;
+    if (!ok) {
+      _snack('没能打开自启动管理，请到系统设置里手动允许自启动');
+    }
   }
 
   Future<void> _refreshWeather() async {
@@ -214,6 +403,152 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (value == null) return '开学日、最大周与重新导入说明';
     if (value.start == null) return '还没设开学日 · 最大第 ${value.maxWeek ?? 18} 周';
     return '开学日 ${value.start} · 最大第 ${value.maxWeek ?? 18} 周';
+  }
+
+  Widget _buildReminderCard(ThemeData theme) {
+    final perms = _reminderPermissions;
+    final enabled = _reminder.enabled;
+    final notificationGranted = perms.notificationsEnabled;
+    final exactWarning = perms.requiresExactAlarmPermission &&
+        !perms.exactAlarmsAllowed;
+    final String exactStatus;
+    if (!perms.requiresExactAlarmPermission) {
+      exactStatus = perms.androidSdkInt == 0
+          ? '状态未知'
+          : '无需额外授权（Android 10 及以下）';
+    } else if (perms.exactAlarmsAllowed) {
+      exactStatus = '已授权';
+    } else {
+      exactStatus = '未授权精确闹钟，可能晚几分钟';
+    }
+
+    return Card(
+      key: const ValueKey('daily-reminder-card'),
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.notifications_active_outlined, size: 22),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text('每日提醒', style: theme.textTheme.titleSmall),
+                ),
+                Switch(
+                  key: const ValueKey('daily-reminder-switch'),
+                  value: enabled,
+                  onChanged: _reminderBusy ? null : _toggleReminder,
+                ),
+              ],
+            ),
+            Text(
+              enabled
+                  ? '每天 ${_reminder.timeLabel} 一条今日总览，低打扰渠道'
+                  : '已关闭 · 打开后每天 ${_reminder.timeLabel} 一条今日总览',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 2),
+            ListTile(
+              key: const ValueKey('daily-reminder-time'),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              enabled: !_reminderBusy,
+              leading: const Icon(Icons.schedule_outlined),
+              title: const Text('通知时间'),
+              subtitle: Text(
+                '每天 ${_reminder.timeLabel} 通知 · '
+                '${_reminder.prefetchLabel} 自动预取（提前 $kPrefetchLeadMinutes 分钟）',
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(_reminder.timeLabel, style: theme.textTheme.titleMedium),
+                  const SizedBox(width: 2),
+                  const Icon(Icons.chevron_right),
+                ],
+              ),
+              onTap: _reminderBusy ? null : _pickReminderTime,
+            ),
+            const Divider(height: 1),
+            const SizedBox(height: 6),
+            _PermissionRow(
+              key: const ValueKey('reminder-permission-notification'),
+              icon: Icons.notifications_outlined,
+              label: '通知权限',
+              ok: notificationGranted,
+              status: notificationGranted ? '已授权' : '未授权，去开启',
+              action: notificationGranted
+                  ? null
+                  : TextButton(
+                      key: const ValueKey('reminder-notification-settings'),
+                      onPressed:
+                          _reminderBusy ? null : _openNotificationSettings,
+                      child: const Text('去开启'),
+                    ),
+            ),
+            _PermissionRow(
+              key: const ValueKey('reminder-permission-exact'),
+              icon: Icons.alarm_on_outlined,
+              label: '精确闹钟',
+              ok: perms.exactReady,
+              status: exactStatus,
+              action: exactWarning
+                  ? TextButton(
+                      key: const ValueKey('reminder-exact-alarm-settings'),
+                      onPressed: _reminderBusy ? null : _requestExactAlarm,
+                      child: const Text('去授权'),
+                    )
+                  : null,
+            ),
+            if (enabled && !notificationGranted) ...[
+              const SizedBox(height: 4),
+              Text(
+                '提醒已开启，但通知权限未授权，系统不会弹出通知；请点上方「去开启」。',
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: theme.colorScheme.error),
+              ),
+            ],
+            if (enabled && exactWarning) ...[
+              const SizedBox(height: 4),
+              Text(
+                '提醒已开启，但精确闹钟未授权，将降级为不精确（可能晚几分钟）。',
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: theme.colorScheme.error),
+              ),
+            ],
+            const SizedBox(height: 8),
+            Text(
+              '华为/荣耀手机请把本应用加入电池优化白名单并允许自启动，'
+              '否则 06:40 的预取可能被系统跳过；通知本身已提前排好，'
+              '仍会按上次结果准点发出，只是内容可能旧一点。',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                OutlinedButton.icon(
+                  key: const ValueKey('reminder-battery-optimization'),
+                  onPressed: _reminderBusy ? null : _openBatteryOptimization,
+                  icon: const Icon(Icons.battery_saver_outlined, size: 18),
+                  label: const Text('电池优化白名单'),
+                ),
+                OutlinedButton.icon(
+                  key: const ValueKey('reminder-autostart'),
+                  onPressed: _reminderBusy ? null : _openAutoStart,
+                  icon: const Icon(Icons.play_circle_outline, size: 18),
+                  label: const Text('自启动'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -342,6 +677,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                _buildReminderCard(theme),
                 Card(
                   margin: EdgeInsets.zero,
                   child: Padding(
@@ -387,6 +723,58 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 child: Text(_saving ? '保存中…' : '保存'),
               ),
             ),
+    );
+  }
+}
+
+class _PermissionRow extends StatelessWidget {
+  const _PermissionRow({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.ok,
+    required this.status,
+    this.action,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool ok;
+  final String status;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Icon(
+          icon,
+          size: 18,
+          color: ok
+              ? theme.colorScheme.primary
+              : theme.colorScheme.onSurfaceVariant,
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: theme.textTheme.bodySmall),
+              Text(
+                status,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: ok
+                      ? theme.colorScheme.onSurfaceVariant
+                      : theme.colorScheme.error,
+                  fontWeight: ok ? FontWeight.normal : FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+        ?action,
+      ],
     );
   }
 }

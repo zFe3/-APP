@@ -9,7 +9,7 @@ import '../domain/timetable/pdf_timetable_parser.dart';
 ///
 /// - 教务 PDF：原生 PDFBox 抽文字，[parsePdf] 解析；
 /// - 其他学校的 Excel / CSV / ICS：原生只负责把选中的文件拷进缓存，
-///   Dart 这边按扩展名分派（见课表页 `_importOther`）。
+///   Dart 这边按扩展名分派（见课表页 `_importFile`）。
 class PdfImportService {
   const PdfImportService();
 
