@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <!-- R14 专注钟：到点通知走「专注计时」渠道（系统默认提示音 + 震动）。
+         震动权限 FLN 也会 merge，这里显式写清方便审计。 -->
+    <uses-permission android:name="android.permission.VIBRATE"/>
     <application
         android:label="student_overview"
         android:name="${applicationName}"

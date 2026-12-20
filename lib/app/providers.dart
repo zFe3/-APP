@@ -8,6 +8,7 @@ import '../data/db/app_database.dart';
 import '../data/pdf_import_service.dart';
 import '../data/reminders/daily_reminder_service.dart';
 import '../data/reminders/reminder_platform.dart';
+import '../data/repositories/focus_repository.dart';
 import '../data/repositories/outfit_repository.dart';
 import '../data/repositories/schedule_repository.dart';
 import '../data/repositories/todo_repository.dart';
@@ -15,6 +16,7 @@ import '../data/repositories/wardrobe_repository.dart';
 import '../data/repositories/weather_repository.dart';
 import '../data/secure_key_store.dart';
 import '../data/weather_service.dart';
+import '../domain/focus_summary.dart';
 import '../domain/outfit_service.dart';
 import '../domain/todo.dart';
 import '../domain/timetable/period_times.dart';
@@ -136,6 +138,23 @@ final todosProvider = AsyncNotifierProvider<TodosController, List<Todo>>(
 final todoBoardProvider = Provider<AsyncValue<TodoBoard>>((ref) {
   final now = ref.watch(todoClockProvider)();
   return ref.watch(todosProvider).whenData((todos) => groupTodos(todos, now));
+});
+
+/// 专注钟用的「现在」。单测/Widget 测试可覆盖成固定时间，避免跨秒/跨天抖动。
+final focusClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+final focusRepositoryProvider = Provider<FocusRepository>(
+  (ref) => FocusRepository(
+    ref.watch(dbProvider),
+    clock: ref.watch(focusClockProvider),
+  ),
+);
+
+/// 今日专注统计（来自 DB）。完成一次专注后由 FocusController invalidate；
+/// 首页卡返回时也会再 invalidate 一次，保证跨页一致。
+final focusTodaySummaryProvider = FutureProvider<FocusTodaySummary>((ref) async {
+  final now = ref.watch(focusClockProvider)();
+  return ref.watch(focusRepositoryProvider).todaySummary(now);
 });
 
 final outfitRepositoryProvider = Provider<OutfitRepository>(

@@ -7,6 +7,8 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:workmanager/workmanager.dart';
 
+import '../focus/focus_channels.dart';
+
 /// 每日总览通知的固定 id：预取重排时替换同一条，不会落到第二条。
 const int kDailyReminderNotificationId = 4101;
 
@@ -156,6 +158,9 @@ class PluginReminderPlatform implements ReminderPlatform {
         showBadge: false,
       ),
     );
+    // R14 专注钟：同一个插件里再建「专注计时」渠道（high + 提示音 + 震动）。
+    // 创建失败已在 createFocusNotificationChannel 内吞掉并记日志，不影响每日总览。
+    await createFocusNotificationChannel(android);
     _notificationsInitialized = true;
   }
 

@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../core/constants/enums.dart';
 import 'tables/api_usage.dart';
 import 'tables/config.dart';
+import 'tables/focus_session.dart';
 import 'tables/outfit.dart';
 import 'tables/schedule.dart';
 import 'tables/todo.dart';
@@ -39,6 +40,9 @@ part 'app_database.g.dart';
   ApiUsages,
   // 待办
   Todos,
+  // 专注钟
+  FocusSessions,
+  FocusPrefs,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
@@ -51,8 +55,10 @@ class AppDatabase extends _$AppDatabase {
   /// v3 → v4：课表加周次位图与节次号、作息表加学期开学日与最大周数、
   /// 新增未排课课程表；**v4 不可降级**，升级前会备份 v3 库。
   /// v4 → v5：新增 `todos` 待办表；**v5 不可降级**，升级前会备份 v4 库。
+  /// v5 → v6：新增 `focus_sessions`（专注记录）与 `focus_prefs`（专注/休息时长
+  /// 偏好单行表）；**v6 不可降级**，升级前会备份 v5 库（`app.db.v5.bak`）。
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -81,6 +87,10 @@ class AppDatabase extends _$AppDatabase {
           if (from < 5 && to >= 5) {
             await m.createTable(todos);
           }
+          if (from < 6 && to >= 6) {
+            await m.createTable(focusSessions);
+            await m.createTable(focusPrefs);
+          }
         },
         beforeOpen: (details) async {
           // PRAGMA 是连接级的，必须每次打开都设，建表处的声明不管用
@@ -104,12 +114,12 @@ QueryExecutor _openConnection() => driftDatabase(
 /// 迁移前按旧库的 `user_version` 复制成 `app.db.v{N}.bak`（每个版本只备份一次）。
 ///
 /// 直接读 SQLite 文件头 offset 60 的 user_version，避免打开数据库触发迁移。
-/// 例如 v4 → v5 升级前生成 `app.db.v4.bak`；v3 → v4 仍是 `app.db.v3.bak`。
+/// 例如 v5 → v6 升级前生成 `app.db.v5.bak`；v4 → v5 仍是 `app.db.v4.bak`。
 /// 备份失败不阻断打开；升级失败时用户仍可按「清数据重导」处理。
 Future<void> backupDatabaseBeforeMigration(
   File dbFile,
   String dirPath, {
-  int targetVersion = 5,
+  int targetVersion = 6,
 }) async {
   try {
     if (!await dbFile.exists()) return;

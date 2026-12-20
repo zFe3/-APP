@@ -3,6 +3,7 @@ import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:student_overview/core/constants/enums.dart';
 import 'package:student_overview/data/db/app_database.dart';
+import 'package:student_overview/data/repositories/focus_repository.dart';
 import 'package:student_overview/data/repositories/todo_repository.dart';
 import 'package:student_overview/domain/todo.dart';
 
@@ -42,9 +43,9 @@ void main() {
           ),
         );
 
-    // 3. 升级到最新结构并校验（原来这里验证到 v2；schema 升到 v5 后
+    // 3. 升级到最新结构并校验（原来这里验证到 v2；schema 升到 v6 后
     // 旧断言（老数据还在、新表可用）保持不变，只把目标版本换成最新）
-    await verifier.migrateAndValidate(db, 5);
+    await verifier.migrateAndValidate(db, 6);
 
     // 4. 老数据还在，新表可用
     final snapshots = await db.select(db.weatherSnapshots).get();
@@ -186,6 +187,91 @@ void main() {
     final connection = await verifier.startAt(5);
     final db = AppDatabase.forTesting(connection);
     await verifier.migrateAndValidate(db, 5);
+    await db.close();
+  });
+
+  test('v5 → v6：旧表/待办都保留，focus_sessions 与 focus_prefs 可用', () async {
+    final schema = await verifier.schemaAt(5);
+    final raw = schema.rawDatabase;
+    raw.execute(
+      'INSERT INTO cities '
+      '(id, name, latitude, longitude, created_at) '
+      "VALUES (1, '大连', 38.95, 121.58, 1797000000)",
+    );
+    raw.execute(
+      'INSERT INTO user_profiles '
+      '(id, default_city_id, notify_enabled, notify_hour, notify_minute, '
+      'created_at, updated_at) '
+      'VALUES (1, 1, 1, 7, 0, 1797000000, 1797000000)',
+    );
+    raw.execute(
+      'INSERT INTO schedule_slots '
+      '(id, weekday, start_min, end_min, title, activity, location_text, '
+      'weeks_mask, from_period, to_period) '
+      "VALUES (1, 1, 480, 525, '高等代数A1', 'lesson', '综2-B401', 4, 1, 2)",
+    );
+    raw.execute(
+      'INSERT INTO timetable_prefs '
+      '(id, periods_json, semester_start, max_week, updated_at) '
+      "VALUES (1, '[]', '2026-08-31', 19, 1797000000)",
+    );
+    raw.execute(
+      'INSERT INTO clothings '
+      '(id, name, layer_role, warmth, created_at, updated_at) '
+      "VALUES (1, '羽绒服', 'insulation', 9, 1797000000, 1797000000)",
+    );
+    raw.execute(
+      'INSERT INTO todos '
+      '(id, title, due_at, priority, done, created_at) '
+      "VALUES (1, '交高数作业', 1797782400000, 2, 0, 1797000000)",
+    );
+
+    final db = AppDatabase.forTesting(schema.newConnection());
+    await verifier.migrateAndValidate(db, 6);
+
+    // 旧表数据逐项保留。
+    final profile = await db.select(db.userProfiles).getSingle();
+    expect(profile.notifyEnabled, isTrue, reason: '提醒设置不能因迁移丢失');
+    expect(profile.notifyHour, 7);
+    expect(profile.notifyMinute, 0);
+    expect(profile.defaultCityId, 1);
+    expect((await db.select(db.cities).getSingle()).name, '大连');
+    expect((await db.select(db.clothings).getSingle()).name, '羽绒服');
+    final slot = await db.select(db.scheduleSlots).getSingle();
+    expect(slot.title, '高等代数A1');
+    expect(slot.weeksMask, 4);
+    final pref = await db.select(db.timetablePrefs).getSingle();
+    expect(pref.semesterStart, '2026-08-31');
+    expect(pref.maxWeek, 19);
+    final todo = await db.select(db.todos).getSingle();
+    expect(todo.title, '交高数作业');
+    expect(todo.priority, 2);
+
+    // v5 库原本没有 focus_* 表：升级后偏好默认 25/5、可写可读；
+    // 专注记录可增可查，今日汇总口径正确。
+    final repo = FocusRepository(db, clock: () => DateTime(2026, 12, 21, 9));
+    expect(await repo.readPrefs(), (focusMinutes: 25, restMinutes: 5));
+    await repo.writePrefs(focusMinutes: 45, restMinutes: 10);
+    expect(await repo.readPrefs(), (focusMinutes: 45, restMinutes: 10));
+
+    final start = DateTime(2026, 12, 21, 8);
+    final id = await repo.startSession(startedAt: start, plannedMinutes: 45);
+    await repo.completeSession(id, endedAt: start.add(const Duration(minutes: 45)));
+    final row = (await repo.byId(id))!;
+    expect(row.completed, isTrue);
+    expect(row.plannedMinutes, 45);
+    expect(row.endedAt, start.add(const Duration(minutes: 45)).millisecondsSinceEpoch);
+    final summary = await repo.todaySummary(DateTime(2026, 12, 21, 9));
+    expect(summary.count, 1);
+    expect(summary.minutes, 45);
+
+    await db.close();
+  });
+
+  test('v6 全新建库结构正确', () async {
+    final connection = await verifier.startAt(6);
+    final db = AppDatabase.forTesting(connection);
+    await verifier.migrateAndValidate(db, 6);
     await db.close();
   });
 }
