@@ -6,7 +6,15 @@ import '../../data/db/app_database.dart';
 import '../../domain/todo.dart';
 import '../../domain/timetable/week_mask.dart';
 
-enum _DueMode { none, date, beforeClass }
+/// 待办的起止模式（四选一）：
+/// - 今日：开始=今天、截止=今天；
+/// - 下节课前：开始=今天、截止=所选课程的下一次上课；
+/// - 自定义起止：开始必选（默认今天）、截止可空（从某天起的长期）；
+/// - 无截止：开始=今天、不设截止。
+///
+/// 旧数据 `start_at IS NULL` 不回填：编辑旧待办时保持空起点，
+/// 只有用户主动选开始日期或重建待办时才写入 `start_at`。
+enum _TimeMode { today, beforeClass, custom, none }
 
 /// 打开添加/编辑待办的底部弹层；[todo] 为空 = 添加。
 Future<void> showTodoEditor(BuildContext context, {Todo? todo}) {
@@ -32,9 +40,18 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
   late final TextEditingController _titleCtrl;
   late final TextEditingController _noteCtrl;
   late TodoPriority _priority;
-  late _DueMode _dueMode;
-  late DateTime _date;
-  TimeOfDay? _time;
+  late _TimeMode _mode;
+
+  /// 原待办是旧数据（start_at 为空）。只影响回显与是否回填，不影响新待办。
+  late bool _legacyStart;
+
+  /// 开始日期（必选；旧数据未设定起点时为 null＝立即生效）。
+  DateTime? _startDate;
+
+  /// 自定义起止的截止日期/时间；可为空。
+  DateTime? _dueDate;
+  TimeOfDay? _dueTime;
+
   String? _selectedCourse;
   int? _resolvedDueAt;
   String? _resolvedDueLabel;
@@ -47,31 +64,52 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
     super.initState();
     final t = widget.todo;
     final now = ref.read(todoClockProvider)();
+    final today = todoDateOnly(now);
     _titleCtrl = TextEditingController(text: t?.title ?? '');
     _noteCtrl = TextEditingController(text: t?.note ?? '');
     _priority = TodoPriority.fromValue(t?.priority ?? 1);
-    _date = todoDateOnly(now);
+    _legacyStart = t != null && t.startAt == null;
+
     if (t == null) {
-      _dueMode = _DueMode.date;
+      _mode = _TimeMode.today;
+      _startDate = today;
       return;
     }
+
+    final startAt = t.startAt;
+    if (startAt != null) _startDate = todoDateOnly(todoFromMs(startAt));
+
     final dueAt = t.dueAt;
     if (dueAt == null) {
-      _dueMode = _DueMode.none;
+      final start = _startDate;
+      if (start == null || start == today) {
+        _mode = _TimeMode.none;
+      } else {
+        _mode = _TimeMode.custom;
+      }
       return;
     }
+
     final due = todoFromMs(dueAt);
-    _date = todoDateOnly(due);
+    final dueDay = todoDateOnly(due);
     final label = t.dueLabel ?? '';
     if (label.startsWith('下节课前')) {
-      _dueMode = _DueMode.beforeClass;
+      _mode = _TimeMode.beforeClass;
       _resolvedDueAt = dueAt;
       _resolvedDueLabel = label;
+      return;
+    }
+
+    _dueDate = dueDay;
+    if (todoDueHasTime(dueAt)) {
+      _dueTime = TimeOfDay(hour: due.hour, minute: due.minute);
+    }
+    // 只有「今天到期、无具体时间、起点就是今天/立即生效」回显为「今日」；
+    // 带时间、起点更早或截止在别天的，回显为「自定义起止」以免改掉原值。
+    if (dueDay == today && _dueTime == null && (_startDate == null || _startDate == today)) {
+      _mode = _TimeMode.today;
     } else {
-      _dueMode = _DueMode.date;
-      _time = todoDueHasTime(dueAt)
-          ? TimeOfDay(hour: due.hour, minute: due.minute)
-          : null;
+      _mode = _TimeMode.custom;
     }
   }
 
@@ -123,10 +161,56 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
     return '';
   }
 
-  Future<void> _pickDate() async {
+  /// 切换起止选项。新待办的开始默认今天；旧数据保持空起点直到用户选出开始日期。
+  void _selectMode(_TimeMode mode) {
+    if (_mode == mode) return;
+    final now = ref.read(todoClockProvider)();
+    final today = todoDateOnly(now);
+    setState(() {
+      _mode = mode;
+      _error = null;
+      if (mode == _TimeMode.today) {
+        if (!_legacyStart) _startDate = today;
+        _dueDate = null;
+        _dueTime = null;
+      } else if (mode == _TimeMode.beforeClass) {
+        if (!_legacyStart) _startDate = today;
+      } else if (mode == _TimeMode.custom) {
+        if (!_legacyStart) _startDate ??= today;
+        _dueDate = null;
+        _dueTime = null;
+      } else {
+        if (!_legacyStart) _startDate = today;
+        _dueDate = null;
+        _dueTime = null;
+      }
+    });
+  }
+
+  Future<void> _pickStartDate() async {
+    final now = ref.read(todoClockProvider)();
     final picked = await showDatePicker(
       context: context,
-      initialDate: _date,
+      initialDate: _startDate ?? todoDateOnly(now),
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+      helpText: '选择开始日期',
+      cancelText: '取消',
+      confirmText: '确定',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _startDate = todoDateOnly(picked);
+      _legacyStart = false;
+      _error = null;
+    });
+  }
+
+  Future<void> _pickDueDate() async {
+    final now = ref.read(todoClockProvider)();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _dueDate ?? _startDate ?? todoDateOnly(now),
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
       helpText: '选择截止日期',
@@ -134,13 +218,16 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
       confirmText: '确定',
     );
     if (picked == null || !mounted) return;
-    setState(() => _date = todoDateOnly(picked));
+    setState(() {
+      _dueDate = todoDateOnly(picked);
+      _error = null;
+    });
   }
 
   Future<void> _pickTime() async {
     final picked = await showTimePicker(
       context: context,
-      initialTime: _time ?? const TimeOfDay(hour: 8, minute: 0),
+      initialTime: _dueTime ?? const TimeOfDay(hour: 8, minute: 0),
       initialEntryMode: TimePickerEntryMode.input,
       helpText: '选择截止时间（可选）',
       cancelText: '取消',
@@ -153,7 +240,10 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
       ),
     );
     if (picked == null || !mounted) return;
-    setState(() => _time = picked);
+    setState(() {
+      _dueTime = picked;
+      _error = null;
+    });
   }
 
   Future<void> _save() async {
@@ -161,46 +251,66 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     final now = ref.read(todoClockProvider)();
+    final today = todoDateOnly(now);
     final slots =
         ref.read(scheduleSlotsProvider).value ?? const <ScheduleSlot>[];
     final semester = ref.read(scheduleSemesterProvider).value;
     final options = _courseOptions(slots: slots, semester: semester, now: now);
 
+    DateTime? startDay;
+    DateTime? dueDay;
     int? dueAt;
     String? dueLabel;
-    switch (_dueMode) {
-      case _DueMode.none:
-        break;
-      case _DueMode.date:
+
+    if (_mode == _TimeMode.beforeClass) {
+      TodoNextClass? next;
+      for (final option in options) {
+        if (option.title == _selectedCourse) {
+          next = option.next;
+          break;
+        }
+      }
+      if (next != null) {
+        dueAt = todoMs(next.when);
+        dueLabel = next.dueLabel;
+        dueDay = todoDateOnly(next.when);
+      } else if (_resolvedDueAt != null && _resolvedDueLabel != null) {
+        dueAt = _resolvedDueAt;
+        dueLabel = _resolvedDueLabel;
+        dueDay = todoDateOnly(todoFromMs(_resolvedDueAt!));
+      } else {
+        setState(() => _error = '请选择一门课');
+        return;
+      }
+      startDay = _legacyStart ? null : (_startDate ?? today);
+    } else if (_mode == _TimeMode.today) {
+      startDay = _legacyStart ? null : today;
+      dueDay = today;
+      dueAt = todoMs(today);
+    } else if (_mode == _TimeMode.none) {
+      startDay = _legacyStart ? null : today;
+      dueDay = null;
+    } else {
+      startDay = _startDate;
+      dueDay = _dueDate;
+      if (dueDay != null) {
         dueAt = todoMs(
           DateTime(
-            _date.year,
-            _date.month,
-            _date.day,
-            _time?.hour ?? 0,
-            _time?.minute ?? 0,
+            dueDay.year,
+            dueDay.month,
+            dueDay.day,
+            _dueTime?.hour ?? 0,
+            _dueTime?.minute ?? 0,
           ),
         );
-        break;
-      case _DueMode.beforeClass:
-        TodoNextClass? next;
-        for (final option in options) {
-          if (option.title == _selectedCourse) {
-            next = option.next;
-            break;
-          }
-        }
-        if (next != null) {
-          dueAt = todoMs(next.when);
-          dueLabel = next.dueLabel;
-        } else if (_resolvedDueAt != null && _resolvedDueLabel != null) {
-          dueAt = _resolvedDueAt;
-          dueLabel = _resolvedDueLabel;
-        } else {
-          setState(() => _error = '请选择一门课');
-          return;
-        }
+      }
     }
+
+    if (startDay != null && dueDay != null && dueDay.isBefore(startDay)) {
+      setState(() => _error = '开始日期不能晚于截止日期');
+      return;
+    }
+    final startAt = startDay == null ? null : todoMs(startDay);
 
     final title = _titleCtrl.text.trim();
     final note = _noteCtrl.text.trim();
@@ -214,6 +324,7 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
         await controller.add(
           title: title,
           note: note.isEmpty ? null : note,
+          startAt: startAt,
           dueAt: dueAt,
           dueLabel: dueLabel,
           priority: _priority.value,
@@ -223,6 +334,7 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
           widget.todo!.id,
           title: title,
           note: note.isEmpty ? null : note,
+          startAt: startAt,
           dueAt: dueAt,
           dueLabel: dueLabel,
           priority: _priority.value,
@@ -270,6 +382,12 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
     return '${date.year}年$md';
   }
 
+  String _startLabel(DateTime now) {
+    final start = _startDate;
+    if (start == null) return '立即生效（旧记录）';
+    return _dateLabel(start, now);
+  }
+
   String _clock(TimeOfDay time) =>
       '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
 
@@ -309,6 +427,8 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
       }
     }
     final previewLabel = selectedNext?.dueLabel ?? _resolvedDueLabel;
+    final startLabel = _startLabel(now);
+
     return Padding(
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom,
@@ -386,34 +506,37 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
                 ],
               ),
               const SizedBox(height: 16),
-              Text('截止', style: theme.textTheme.titleSmall),
+              Text('起止', style: theme.textTheme.titleSmall),
               const SizedBox(height: 6),
               Wrap(
                 spacing: 8,
                 runSpacing: 6,
                 children: [
                   ChoiceChip(
-                    key: const Key('todo-due-none'),
-                    label: const Text('无日期'),
-                    selected: _dueMode == _DueMode.none,
-                    onSelected: (_) => setState(() => _dueMode = _DueMode.none),
-                  ),
-                  ChoiceChip(
-                    key: const Key('todo-due-date'),
-                    label: const Text('指定日期'),
-                    selected: _dueMode == _DueMode.date,
-                    onSelected: (_) => setState(() => _dueMode = _DueMode.date),
+                    key: const Key('todo-due-today'),
+                    label: const Text('今日'),
+                    selected: _mode == _TimeMode.today,
+                    onSelected: (_) => _selectMode(_TimeMode.today),
                   ),
                   ChoiceChip(
                     key: const Key('todo-due-before-class'),
                     label: const Text('下节课前'),
-                    selected: _dueMode == _DueMode.beforeClass,
+                    selected: _mode == _TimeMode.beforeClass,
                     onSelected: canBeforeClass
-                        ? (_) => setState(() {
-                            _dueMode = _DueMode.beforeClass;
-                            _error = null;
-                          })
+                        ? (_) => _selectMode(_TimeMode.beforeClass)
                         : null,
+                  ),
+                  ChoiceChip(
+                    key: const Key('todo-due-custom'),
+                    label: const Text('自定义起止'),
+                    selected: _mode == _TimeMode.custom,
+                    onSelected: (_) => _selectMode(_TimeMode.custom),
+                  ),
+                  ChoiceChip(
+                    key: const Key('todo-due-none'),
+                    label: const Text('无截止'),
+                    selected: _mode == _TimeMode.none,
+                    onSelected: (_) => _selectMode(_TimeMode.none),
                   ),
                 ],
               ),
@@ -429,43 +552,102 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
                   ),
                 ),
               const SizedBox(height: 10),
-              if (_dueMode == _DueMode.none)
+              if (_mode == _TimeMode.today)
                 Text(
-                  '不设截止日期，归入「无日期」。',
+                  _legacyStart
+                      ? '开始：立即生效（旧记录）；截止：今天。'
+                      : '开始：$startLabel；截止：今天。',
+                  key: const Key('todo-range-summary'),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
-              if (_dueMode == _DueMode.date) ...[
+              if (_mode == _TimeMode.none)
+                Text(
+                  _legacyStart
+                      ? '不设截止日期；旧记录保持「无日期」。'
+                      : '不设截止日期，从$startLabel起一直在「今天」。',
+                  key: const Key('todo-range-summary'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              if (_mode == _TimeMode.custom) ...[
                 Wrap(
                   spacing: 8,
                   runSpacing: 6,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     OutlinedButton.icon(
-                      key: const Key('todo-pick-date'),
-                      onPressed: _pickDate,
-                      icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                      label: Text('日期：${_dateLabel(_date, now)}'),
+                      key: const Key('todo-pick-start'),
+                      onPressed: _pickStartDate,
+                      icon: const Icon(Icons.play_circle_outline, size: 18),
+                      label: Text('开始：$startLabel'),
                     ),
-                    OutlinedButton.icon(
-                      key: const Key('todo-pick-time'),
-                      onPressed: _pickTime,
-                      icon: const Icon(Icons.schedule_outlined, size: 18),
-                      label: Text(
-                        _time == null ? '时间（可选）' : '时间：${_clock(_time!)}',
+                    if (_dueDate == null)
+                      OutlinedButton.icon(
+                        key: const Key('todo-pick-date'),
+                        onPressed: _pickDueDate,
+                        icon: const Icon(Icons.event_outlined, size: 18),
+                        label: const Text('截止：可选（不设）'),
+                      )
+                    else ...[
+                      OutlinedButton.icon(
+                        key: const Key('todo-pick-date'),
+                        onPressed: _pickDueDate,
+                        icon: const Icon(Icons.event_outlined, size: 18),
+                        label: Text(
+                          '截止：${_dateLabel(_dueDate!, now)}',
+                        ),
                       ),
-                    ),
-                    if (_time != null)
+                      OutlinedButton.icon(
+                        key: const Key('todo-pick-time'),
+                        onPressed: _pickTime,
+                        icon: const Icon(Icons.schedule_outlined, size: 18),
+                        label: Text(
+                          _dueTime == null
+                              ? '时间（可选）'
+                              : '时间：${_clock(_dueTime!)}',
+                        ),
+                      ),
+                      if (_dueTime != null)
+                        TextButton(
+                          key: const Key('todo-clear-time'),
+                          onPressed: () => setState(() => _dueTime = null),
+                          child: const Text('清除时间'),
+                        ),
                       TextButton(
-                        key: const Key('todo-clear-time'),
-                        onPressed: () => setState(() => _time = null),
-                        child: const Text('清除时间'),
+                        key: const Key('todo-clear-due'),
+                        onPressed: () => setState(() {
+                          _dueDate = null;
+                          _dueTime = null;
+                          _error = null;
+                        }),
+                        child: const Text('清除截止'),
                       ),
+                    ],
                   ],
                 ),
+                if (_startDate == null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      '旧记录未写开始日期：保持「立即生效」；要设起点请点「开始」。',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
               ],
-              if (_dueMode == _DueMode.beforeClass) ...[
+              if (_mode == _TimeMode.beforeClass) ...[
+                Text(
+                  '开始：$startLabel',
+                  key: const Key('todo-start-summary'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 8),
                 if (options.isNotEmpty)
                   InputDecorator(
                     decoration: const InputDecoration(

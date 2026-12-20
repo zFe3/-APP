@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/providers.dart';
+import '../../../app/route_observer.dart';
 import '../../../data/db/app_database.dart';
 import '../../../domain/todo.dart';
 import '../../todo/todo_badge.dart';
@@ -203,14 +204,66 @@ class _QuickAddTodo extends ConsumerStatefulWidget {
   ConsumerState<_QuickAddTodo> createState() => _QuickAddTodoState();
 }
 
-class _QuickAddTodoState extends ConsumerState<_QuickAddTodo> {
+class _QuickAddTodoState extends ConsumerState<_QuickAddTodo>
+    with RouteAware, WidgetsBindingObserver {
   final _ctrl = TextEditingController();
+  late final FocusNode _focusNode;
+  Route<dynamic>? _subscribedRoute;
   bool _submitting = false;
 
   @override
+  void initState() {
+    super.initState();
+    _focusNode = FocusNode(debugLabel: 'home-todo-quick-add');
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route != null && !identical(route, _subscribedRoute)) {
+      appRouteObserver.unsubscribe(this);
+      _subscribedRoute = route;
+      appRouteObserver.subscribe(this, route);
+    }
+  }
+
+  @override
   void dispose() {
+    appRouteObserver.unsubscribe(this);
+    WidgetsBinding.instance.removeObserver(this);
+    _focusNode.dispose();
     _ctrl.dispose();
     super.dispose();
+  }
+
+  /// 退出快速添加编辑态：收起键盘，不再让焦点留在输入框上。
+  ///
+  /// 只清焦点、不清输入内容——误触别处时草稿还在，重新点输入框可继续写。
+  void _dismiss() {
+    if (_focusNode.hasFocus) _focusNode.unfocus();
+  }
+
+  @override
+  void didPushNext() {
+    // 首页被别的页面盖住：先把焦点收掉。否则返回时 Navigator 会恢复
+    // 这个输入框的焦点，键盘自己又弹出来（R15 的「粘住」bug）。
+    _dismiss();
+  }
+
+  @override
+  void didPopNext() {
+    // 兜底：个别平台/路径上返回时焦点仍可能被恢复，等这一帧结束再收一次。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _dismiss();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // 切到后台/下拉通知栏等离开前台的情况：也退出编辑态，回来不自动弹键盘。
+    if (state != AppLifecycleState.resumed) _dismiss();
   }
 
   Future<void> _submit() async {
@@ -222,9 +275,14 @@ class _QuickAddTodoState extends ConsumerState<_QuickAddTodo> {
     try {
       await ref
           .read(todosProvider.notifier)
-          .add(title: title, dueAt: todoMs(todoDateOnly(now)));
+          .add(
+            title: title,
+            startAt: todoMs(todoDateOnly(now)),
+            dueAt: todoMs(todoDateOnly(now)),
+          );
       if (!mounted) return;
       _ctrl.clear();
+      _dismiss();
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -239,8 +297,10 @@ class _QuickAddTodoState extends ConsumerState<_QuickAddTodo> {
     return TextField(
       key: const Key('home-todo-quick-add-field'),
       controller: _ctrl,
+      focusNode: _focusNode,
       enabled: !_submitting,
       textInputAction: TextInputAction.done,
+      onTapOutside: (_) => _dismiss(),
       onSubmitted: (_) => _submit(),
       decoration: InputDecoration(
         hintText: '添加今天的待办',

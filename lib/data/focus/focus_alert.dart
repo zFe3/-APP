@@ -221,11 +221,16 @@ class PluginFocusAlertPlatform implements FocusAlertPlatform {
       return false;
     }
 
+    // FLN 原生侧把预约时间截到整秒：直接传带毫秒的 endAt 会让通知比 endAt 早
+    // 0.3–0.9 秒。这里先把预约时刻向上取整到下一整秒（已是整秒则不推迟），
+    // 保证实际预约时间 >= endAt，且偏差落在 endAt 之后 0～1 秒。
+    final roundedAt = _ceilToNextSecond(at);
+
     // 专注结束时间带秒（如 10:48:37），必须保留秒级精度；`TZDateTime.from` 把
     // 同一时刻换算到插件本地时区（Asia/Shanghai），不因设备时区不同而错位。
     late final tz.TZDateTime scheduledDate;
     try {
-      scheduledDate = tz.TZDateTime.from(at, tz.local);
+      scheduledDate = tz.TZDateTime.from(roundedAt, tz.local);
     } catch (e) {
       _log('scheduleAlarm failed to resolve timezone (id=$id): $e');
       return false;
@@ -245,7 +250,8 @@ class PluginFocusAlertPlatform implements FocusAlertPlatform {
 
     try {
       await attempt(AndroidScheduleMode.exactAllowWhileIdle);
-      _log('scheduled id=$id at=${at.toIso8601String()} exact=true');
+      _log('scheduled id=$id at=${at.toIso8601String()} '
+          'scheduledAt=${scheduledDate.toIso8601String()} exact=true');
       return true;
     } catch (e) {
       // 授权在检查后被撤回，或厂商 ROM 拒绝精确闹钟：降级为不精确，不崩。
@@ -255,7 +261,8 @@ class PluginFocusAlertPlatform implements FocusAlertPlatform {
 
     try {
       await attempt(AndroidScheduleMode.inexactAllowWhileIdle);
-      _log('scheduled id=$id at=${at.toIso8601String()} exact=false');
+      _log('scheduled id=$id at=${at.toIso8601String()} '
+          'scheduledAt=${scheduledDate.toIso8601String()} exact=false');
       return false;
     } catch (e) {
       _log('scheduleAlarm failed (id=$id): $e');
@@ -329,3 +336,18 @@ class PluginFocusAlertPlatform implements FocusAlertPlatform {
 }
 
 void _log(String message) => debugPrint('[R14] $message');
+
+/// 把预约时刻向上取整到下一整秒；已是整秒（毫秒/微秒均为 0）时原样返回。
+///
+/// 用瞬时 epoch 微秒计算再重建 [DateTime]（保留 [DateTime.isUtc]），不让本地
+/// 时区/DST 参与算术；返回时刻保证 >= [at] 且差值 < 1 秒。
+DateTime _ceilToNextSecond(DateTime at) {
+  const int microsPerSecond = Duration.microsecondsPerSecond;
+  final int micros = at.microsecondsSinceEpoch;
+  final int remainder = micros % microsPerSecond;
+  if (remainder == 0) return at;
+  return DateTime.fromMicrosecondsSinceEpoch(
+    micros + (microsPerSecond - remainder),
+    isUtc: at.isUtc,
+  );
+}

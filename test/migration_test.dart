@@ -43,9 +43,9 @@ void main() {
           ),
         );
 
-    // 3. 升级到最新结构并校验（原来这里验证到 v2；schema 升到 v6 后
+    // 3. 升级到最新结构并校验（原来这里验证到 v2；schema 升到 v7 后
     // 旧断言（老数据还在、新表可用）保持不变，只把目标版本换成最新）
-    await verifier.migrateAndValidate(db, 6);
+    await verifier.migrateAndValidate(db, 7);
 
     // 4. 老数据还在，新表可用
     final snapshots = await db.select(db.weatherSnapshots).get();
@@ -123,7 +123,7 @@ void main() {
     await db.close();
   });
 
-  test('v4 → v5：旧课表/衣柜/提醒设置都保留，todos 可用', () async {
+  test('v4 → 最新：旧课表/衣柜/提醒设置都保留，todos 可用', () async {
     final schema = await verifier.schemaAt(4);
     final raw = schema.rawDatabase;
     raw.execute(
@@ -155,7 +155,7 @@ void main() {
     );
 
     final db = AppDatabase.forTesting(schema.newConnection());
-    await verifier.migrateAndValidate(db, 5);
+    await verifier.migrateAndValidate(db, 7);
 
     final profile = await db.select(db.userProfiles).getSingle();
     expect(profile.notifyEnabled, isTrue, reason: '提醒设置不能因迁移丢失');
@@ -272,6 +272,66 @@ void main() {
     final connection = await verifier.startAt(6);
     final db = AppDatabase.forTesting(connection);
     await verifier.migrateAndValidate(db, 6);
+    await db.close();
+  });
+
+  test('v6 → v7：旧待办 start_at 留空不回填，旧分组行为不变；新起点可写', () async {
+    final schema = await verifier.schemaAt(6);
+    final raw = schema.rawDatabase;
+    final now = DateTime(2026, 12, 21, 10);
+    int ms(DateTime d) => d.millisecondsSinceEpoch;
+    raw.execute(
+      'INSERT INTO todos (id, title, due_at, priority, done, created_at) '
+      "VALUES (1, '旧逾期', ${ms(DateTime(2026, 12, 20, 8))}, 1, 0, ${ms(now)})",
+    );
+    raw.execute(
+      'INSERT INTO todos (id, title, due_at, priority, done, created_at) '
+      "VALUES (2, '旧今天', ${ms(DateTime(2026, 12, 21, 8))}, 1, 0, ${ms(now)})",
+    );
+    raw.execute(
+      'INSERT INTO todos (id, title, due_at, priority, done, created_at) '
+      "VALUES (3, '旧明天', ${ms(DateTime(2026, 12, 22, 8))}, 1, 0, ${ms(now)})",
+    );
+    raw.execute(
+      'INSERT INTO todos (id, title, due_at, priority, done, created_at) '
+      "VALUES (4, '旧无日期', NULL, 1, 0, ${ms(now)})",
+    );
+
+    final db = AppDatabase.forTesting(schema.newConnection());
+    await verifier.migrateAndValidate(db, 7);
+
+    final rows = await db.select(db.todos).get();
+    expect(rows, hasLength(4));
+    expect(rows.every((t) => t.startAt == null), isTrue, reason: '旧数据不回填');
+    final oldBoard = groupTodos(rows, now);
+    expect(oldBoard.overdue.map((t) => t.title), ['旧逾期']);
+    expect(oldBoard.today.map((t) => t.title), ['旧今天']);
+    expect(oldBoard.tomorrow.map((t) => t.title), ['旧明天']);
+    expect(oldBoard.noDate.map((t) => t.title), ['旧无日期']);
+
+    // 升级后可写 start_at：从今天开始的长期任务留在今天；明天才开始的进以后。
+    final repo = TodoRepository(db, clock: () => now);
+    await repo.add(
+      title: '新起点',
+      startAt: todoMs(DateTime(2026, 12, 21)),
+      dueAt: todoMs(DateTime(2026, 12, 23, 8)),
+    );
+    await repo.add(
+      title: '未来开始',
+      startAt: todoMs(DateTime(2026, 12, 22)),
+      dueAt: todoMs(DateTime(2026, 12, 22, 8)),
+    );
+    final board = await repo.board(now);
+    expect(board.today.map((t) => t.title), contains('新起点'));
+    expect(board.later.map((t) => t.title), contains('未来开始'));
+
+    await db.close();
+  });
+
+  test('v7 全新建库结构正确', () async {
+    final connection = await verifier.startAt(7);
+    final db = AppDatabase.forTesting(connection);
+    await verifier.migrateAndValidate(db, 7);
     await db.close();
   });
 }

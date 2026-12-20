@@ -129,4 +129,39 @@ void main() {
     expect(platform.last.body, isNot(contains('件逾期')));
     expect(platform.pending, isTrue);
   });
+
+  test('R15：今天开始、截止在未来的长期任务计入通知，与首页「今天」卡同口径', () async {
+    await todos.add(title: '逾期作业', dueAt: todoMs(DateTime(2026, 12, 20, 8)));
+    await todos.add(
+      title: '今天开始截止在后天',
+      startAt: todoMs(DateTime(2026, 12, 21)),
+      dueAt: todoMs(DateTime(2026, 12, 23, 8)),
+    );
+    await todos.add(
+      title: '今天开始无截止',
+      startAt: todoMs(DateTime(2026, 12, 21)),
+    );
+    await todos.add(
+      title: '明天才开始',
+      startAt: todoMs(DateTime(2026, 12, 22)),
+      dueAt: todoMs(DateTime(2026, 12, 22, 8)),
+    );
+    await todos.add(title: '旧无日期');
+    final doneId = await todos.add(
+      title: '已完成',
+      dueAt: todoMs(DateTime(2026, 12, 21)),
+    );
+    await todos.setDone(doneId, true);
+
+    final service = await buildService();
+    await service.syncFromCache();
+
+    expect(platform.last.body.split('\n').last, '待办 3 件（1 件逾期）');
+    final board = await todos.board(clockNow);
+    expect(
+      board.todayAndOverdue.map((t) => t.title),
+      ['逾期作业', '今天开始截止在后天', '今天开始无截止'],
+      reason: '通知数必须与首页卡同源，不能只数「目标日到期」',
+    );
+  });
 }

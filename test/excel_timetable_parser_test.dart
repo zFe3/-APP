@@ -27,6 +27,21 @@ String _errorMessage(void Function() action) {
   return message!;
 }
 
+/// 跑导入并收集 FormatException 文案与传给解析器的全部日志；没抛异常就让用例失败。
+({String message, List<String> logs}) _errorAndLogs(
+  void Function(void Function(String message) log) action,
+) {
+  final logs = <String>[];
+  String? message;
+  try {
+    action(logs.add);
+  } on FormatException catch (e) {
+    message = e.message;
+  }
+  expect(message, isNotNull, reason: '应该抛 FormatException，但没有抛');
+  return (message: message!, logs: logs);
+}
+
 /// 把一门课的 sessions 压成 `星期|起-止|教室|周次`，周次用 [formatWeeks] 显示。
 List<String> _sessionLines(PdfCourse course) => [
       for (final s in course.sessions)
@@ -183,7 +198,7 @@ void main() {
               ['课程名称', '星期', '节次', '周次', '教室'],
               ['高数', '周八', '1-2', '1-16', 'A101'],
             ]))),
-        '第 3 行「星期」看不懂：“周八”（写成 周一 / 星期一 / 1 这样）。',
+        '第 3 行「星期」看不懂，请检查这一列。',
       );
 
       // 说明表在前、课表缺「课名」：报通用错误，不回显工作表名、A1 标题或表头原文。
@@ -383,7 +398,7 @@ void main() {
             '\r\n'
             '软件工程,周八,3-4,1-8,A101\r\n',
           ));
-      expect(msg, '第 6 行「星期」看不懂：“周八”（写成 周一 / 星期一 / 1 这样）。');
+      expect(msg, '第 6 行「星期」看不懂，请检查这一列。');
 
       // 只有部分列有值也算数据行：只填了星期 → 报缺课名。
       expect(
@@ -402,14 +417,15 @@ void main() {
       );
       expect(_courseNotes(ok), ['1 软件工程']);
 
-      // 第 11 个非空行才出现表头 → 不再当表头，报没认出表头并给当前表头。
+      // 第 11 个非空行才出现表头 → 不再当表头，报没认出表头；第一行原文不回显。
       final tooLate = _errorMessage(() => parseCsvTimetable(
             '${preamble(10)}\r\n课程,星期,节次,周次,教室\r\n软件工程,周一,1-2,1-8,A101\r\n',
           ));
       expect(tooLate, contains('没认出 CSV 的表头'));
       expect(tooLate, contains('「课名」'));
       expect(tooLate, contains('课程名称'));
-      expect(tooLate, contains('当前表头：说明第 1 行'));
+      expect(tooLate, isNot(contains('当前表头')));
+      expect(tooLate, isNot(contains('说明第 1 行')));
     });
 
     test('CSV 列名别名与全角：节次范围/上课地点/任课教师/开始节+结束节、全角数字', () {
@@ -569,20 +585,20 @@ void main() {
           );
       expect(
         err('课A,周一,abc,4,1-8,A101'),
-        '第 2 行「节次」看不懂：“abc”（写成 1-2、5~6、第3,4节 这样）。',
+        '第 2 行「节次」看不懂，请检查这一列。',
       );
       // 开始节里写区间不算整数 → 看不懂。
       expect(
         err('课A,周一,3,3-4,1-8,A101'),
-        '第 2 行「节次」看不懂：“3-4”（写成 1-2、5~6、第3,4节 这样）。',
+        '第 2 行「节次」看不懂，请检查这一列。',
       );
       expect(
         err('课A,周一,3,13,1-8,A101'),
-        '第 2 行「节次」超出范围：“13”（只支持 1–12 节）。',
+        '第 2 行「节次」超出范围，请检查这一列。',
       );
       expect(
         err('课A,周一,0,2,1-8,A101'),
-        '第 2 行「节次」超出范围：“0”（只支持 1–12 节）。',
+        '第 2 行「节次」超出范围，请检查这一列。',
       );
     });
 
@@ -594,50 +610,50 @@ void main() {
       expect(err(',周一,1-2,1-16,A101\r\n'), '第 2 行缺「课名」。');
       expect(
         err('高数,周八,1-2,1-16,A101\r\n'),
-        '第 2 行「星期」看不懂：“周八”（写成 周一 / 星期一 / 1 这样）。',
+        '第 2 行「星期」看不懂，请检查这一列。',
       );
       expect(
         err('高数,,1-2,1-16,A101\r\n'),
-        '第 2 行「星期」看不懂：“”（写成 周一 / 星期一 / 1 这样）。',
+        '第 2 行「星期」看不懂，请检查这一列。',
       );
       expect(
         err('高数,周一,abc,1-16,A101\r\n'),
-        '第 2 行「节次」看不懂：“abc”（写成 1-2、5~6、第3,4节 这样）。',
+        '第 2 行「节次」看不懂，请检查这一列。',
       );
       // 逗号列表必须连续：3,5 不连续 → 看不懂（字段带引号，避免被 CSV 切成两列）。
       expect(
         err('高数,周一,"3,5",1-16,A101\r\n'),
-        '第 2 行「节次」看不懂：“3,5”（写成 1-2、5~6、第3,4节 这样）。',
+        '第 2 行「节次」看不懂，请检查这一列。',
       );
       expect(
         err('高数,周一,13,1-16,A101\r\n'),
-        '第 2 行「节次」超出范围：“13”（只支持 1–12 节）。',
+        '第 2 行「节次」超出范围，请检查这一列。',
       );
       expect(
         err('高数,周一,1-13,1-16,A101\r\n'),
-        '第 2 行「节次」超出范围：“1-13”（只支持 1–12 节）。',
+        '第 2 行「节次」超出范围，请检查这一列。',
       );
       expect(
         err('高数,周一,0-2,1-16,A101\r\n'),
-        '第 2 行「节次」超出范围：“0-2”（只支持 1–12 节）。',
+        '第 2 行「节次」超出范围，请检查这一列。',
       );
       expect(
         err('高数,周一,1-2,xyz,A101\r\n'),
-        '第 2 行「周次」看不懂：“xyz”（写成 1-16、1-16 单周、4-15 周 这样）。',
+        '第 2 行「周次」看不懂，请检查这一列。',
       );
       expect(
         err('高数,周一,1-2,,A101\r\n'),
-        '第 2 行「周次」看不懂：“”（写成 1-16、1-16 单周、4-15 周 这样）。',
+        '第 2 行「周次」看不懂，请检查这一列。',
       );
       // 周次超出 1..53 也算看不懂（复用 parseWeeksText）。
       expect(
         err('高数,周一,1-2,1-99,A101\r\n'),
-        '第 2 行「周次」看不懂：“1-99”（写成 1-16、1-16 单周、4-15 周 这样）。',
+        '第 2 行「周次」看不懂，请检查这一列。',
       );
       // 行号跟着记录走：第 2 行正常、第 3 行坏节次 → 报第 3 行。
       expect(
         err('高数,周一,1-2,1-16,A101\r\n英语,周二,zz,1-16,A101\r\n'),
-        '第 3 行「节次」看不懂：“zz”（写成 1-2、5~6、第3,4节 这样）。',
+        '第 3 行「节次」看不懂，请检查这一列。',
       );
 
       // 数据行上限：200 行可以导入，201 行报「表格行数太多」。
@@ -691,6 +707,156 @@ void main() {
       ]);
       expect(_sessionLines(table.courses[1]), ['3|1-2|A101|1–8 周']);
       expect(table.weeks, _weeks(1, 16));
+    });
+  });
+
+  group('隐私：行级错误与 CSV 表头不再回显原文', () {
+    const personName = '张三';
+    const studentId = '00000000';
+    const sheetName = '占位姓名_00000000';
+    const title = '2026 秋季课表 张三 00000000';
+
+    const weekdayError = '「星期」看不懂，请检查这一列。';
+    const weekError = '「周次」看不懂，请检查这一列。';
+    const periodError = '「节次」看不懂，请检查这一列。';
+    const periodRangeError = '「节次」超出范围，请检查这一列。';
+
+    /// 错误与日志里都不能出现：占位姓名/学号、敏感表名、A1 标题原文、
+    /// 中文左双引号（旧文案的回显标记）、「当前表头」与敏感表名日志格式。
+    void expectNoRaw(String text) {
+      for (final forbidden in [
+        personName,
+        studentId,
+        sheetName,
+        title,
+        '2026 秋季课表',
+        '“',
+        '当前表头',
+        '工作表「',
+      ]) {
+        expect(text, isNot(contains(forbidden)), reason: forbidden);
+      }
+    }
+
+    test('xlsx 坏行：坏格放姓名/学号，错误只报行号+字段名，日志不含表名/A1', () {
+      List<int> book(List<String?> row) => _buildXlsx([
+            (
+              name: sheetName,
+              rows: [
+                [title],
+                ['课程名称', '星期', '节次', '周次', '教室'],
+                row,
+              ],
+            ),
+          ]);
+
+      final cases = <({List<String?> row, String expected})>[
+        (
+          row: ['高数', personName, '1-2', '1-16', studentId],
+          expected: '第 3 行$weekdayError',
+        ),
+        (
+          row: ['高数', '周一', '1-2', personName, studentId],
+          expected: '第 3 行$weekError',
+        ),
+        (
+          row: ['高数', '周一', personName, '1-16', studentId],
+          expected: '第 3 行$periodError',
+        ),
+        (
+          row: ['高数', '周一', '13', '1-16', '$personName$studentId'],
+          expected: '第 3 行$periodRangeError',
+        ),
+      ];
+      for (final c in cases) {
+        final result = _errorAndLogs(
+          (log) => parseXlsxTimetable(book(c.row), log: log),
+        );
+        expect(result.message, c.expected);
+        expectNoRaw(result.message);
+        expectNoRaw(result.logs.join('\n'));
+        expect(result.logs, contains('使用第 1 个工作表的表头（第 2 行）'));
+      }
+
+      // 解析成功时，日志同样不回声敏感工作表名与 A1 标题。
+      final logs = <String>[];
+      final table = parseXlsxTimetable(
+        _buildXlsx([
+          (
+            name: sheetName,
+            rows: [
+              [title],
+              ['课程名称', '星期', '节次', '周次', '教室'],
+              ['高数', '周一', '1-2', '1-16', 'A101'],
+            ],
+          ),
+        ]),
+        log: logs.add,
+      );
+      expect(_courseNotes(table), ['1 高数']);
+      expect(logs, contains('使用第 1 个工作表的表头（第 2 行）'));
+      expectNoRaw(logs.join('\n'));
+    });
+
+    test('CSV 坏行：坏格放姓名/学号，错误只报行号+字段名，表头日志不含原文', () {
+      const header = '课程名称,星期,节次,周次,教室';
+      String csv(List<String> row) => '$title\r\n$header\r\n${row.join(',')}\r\n';
+
+      final cases = <({List<String> row, String expected})>[
+        (
+          row: ['高数', personName, '1-2', '1-16', studentId],
+          expected: '第 3 行$weekdayError',
+        ),
+        (
+          row: ['高数', '周一', '1-2', personName, studentId],
+          expected: '第 3 行$weekError',
+        ),
+        (
+          row: ['高数', '周一', studentId, '1-16', personName],
+          expected: '第 3 行$periodError',
+        ),
+        (
+          row: ['高数', '周一', '13', '1-16', '$personName$studentId'],
+          expected: '第 3 行$periodRangeError',
+        ),
+      ];
+      for (final c in cases) {
+        final result = _errorAndLogs(
+          (log) => parseCsvTimetable(csv(c.row), log: log),
+        );
+        expect(result.message, c.expected);
+        expectNoRaw(result.message);
+        expectNoRaw(result.logs.join('\n'));
+        expect(result.logs, ['CSV 表头在第 2 行']);
+      }
+    });
+
+    test('CSV 坏表头：不回显第一行标题/当前表头，日志为空', () {
+      final result = _errorAndLogs(
+        (log) => parseCsvTimetable(
+          '$title\r\n姓名,学号,备注\r\n$personName,$studentId,说明第 1 行\r\n',
+          log: log,
+        ),
+      );
+      expect(
+        result.message,
+        '没认出 CSV 的表头（前 10 个非空行里要有 课程名称 / 课程 / 课名 / 名称、'
+        '星期 / 周几、节次 / 节次范围、周次 / 上课周次 这类列名，缺「课名」列）。',
+      );
+      expect(result.message, isNot(contains('说明第 1 行')));
+      expectNoRaw(result.message);
+      expect(result.logs, isEmpty);
+    });
+
+    test('CSV 表头日志只报行号，不回显标题/表头原文', () {
+      final logs = <String>[];
+      final table = parseCsvTimetable(
+        '$title\r\n课程名称,星期,节次,周次,教室\r\n高数,周一,1-2,1-16,$studentId\r\n',
+        log: logs.add,
+      );
+      expect(_courseNotes(table), ['1 高数']);
+      expect(logs, ['CSV 表头在第 2 行', '解析到 1 门课、1 行数据、16 个教学周']);
+      expectNoRaw(logs.join('\n'));
     });
   });
 }

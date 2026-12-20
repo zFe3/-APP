@@ -33,6 +33,7 @@ class TodoRepository {
   Future<int> add({
     required String title,
     String? note,
+    int? startAt,
     int? dueAt,
     String? dueLabel,
     int priority = 1,
@@ -45,6 +46,7 @@ class TodoRepository {
           TodosCompanion.insert(
             title: cleanTitle,
             note: Value(_cleanOptional(note)),
+            startAt: Value(startAt),
             dueAt: Value(dueAt),
             dueLabel: Value(_cleanOptional(dueLabel)),
             priority: Value(cleanPriority),
@@ -54,11 +56,12 @@ class TodoRepository {
         );
   }
 
-  /// 改标题/备注/优先级/截止；不碰完成状态与创建时间。
+  /// 改标题/备注/优先级/起止；不碰完成状态与创建时间。
   Future<void> update(
     int id, {
     required String title,
     String? note,
+    int? startAt,
     int? dueAt,
     String? dueLabel,
     required int priority,
@@ -69,6 +72,7 @@ class TodoRepository {
       TodosCompanion(
         title: Value(cleanTitle),
         note: Value(_cleanOptional(note)),
+        startAt: Value(startAt),
         dueAt: Value(dueAt),
         dueLabel: Value(_cleanOptional(dueLabel)),
         priority: Value(cleanPriority),

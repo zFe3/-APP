@@ -9478,6 +9478,17 @@ class $TodosTable extends Todos with TableInfo<$TodosTable, Todo> {
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _startAtMeta = const VerificationMeta(
+    'startAt',
+  );
+  @override
+  late final GeneratedColumn<int> startAt = GeneratedColumn<int>(
+    'start_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -9489,6 +9500,7 @@ class $TodosTable extends Todos with TableInfo<$TodosTable, Todo> {
     done,
     doneAt,
     createdAt,
+    startAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -9557,6 +9569,12 @@ class $TodosTable extends Todos with TableInfo<$TodosTable, Todo> {
     } else if (isInserting) {
       context.missing(_createdAtMeta);
     }
+    if (data.containsKey('start_at')) {
+      context.handle(
+        _startAtMeta,
+        startAt.isAcceptableOrUnknown(data['start_at']!, _startAtMeta),
+      );
+    }
     return context;
   }
 
@@ -9602,6 +9620,10 @@ class $TodosTable extends Todos with TableInfo<$TodosTable, Todo> {
         DriftSqlType.int,
         data['${effectivePrefix}created_at'],
       )!,
+      startAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}start_at'],
+      ),
     );
   }
 
@@ -9621,6 +9643,7 @@ class Todo extends DataClass implements Insertable<Todo> {
   final bool done;
   final int? doneAt;
   final int createdAt;
+  final int? startAt;
   const Todo({
     required this.id,
     required this.title,
@@ -9631,6 +9654,7 @@ class Todo extends DataClass implements Insertable<Todo> {
     required this.done,
     this.doneAt,
     required this.createdAt,
+    this.startAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -9652,6 +9676,9 @@ class Todo extends DataClass implements Insertable<Todo> {
       map['done_at'] = Variable<int>(doneAt);
     }
     map['created_at'] = Variable<int>(createdAt);
+    if (!nullToAbsent || startAt != null) {
+      map['start_at'] = Variable<int>(startAt);
+    }
     return map;
   }
 
@@ -9672,6 +9699,9 @@ class Todo extends DataClass implements Insertable<Todo> {
           ? const Value.absent()
           : Value(doneAt),
       createdAt: Value(createdAt),
+      startAt: startAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(startAt),
     );
   }
 
@@ -9690,6 +9720,7 @@ class Todo extends DataClass implements Insertable<Todo> {
       done: serializer.fromJson<bool>(json['done']),
       doneAt: serializer.fromJson<int?>(json['doneAt']),
       createdAt: serializer.fromJson<int>(json['createdAt']),
+      startAt: serializer.fromJson<int?>(json['startAt']),
     );
   }
   @override
@@ -9705,6 +9736,7 @@ class Todo extends DataClass implements Insertable<Todo> {
       'done': serializer.toJson<bool>(done),
       'doneAt': serializer.toJson<int?>(doneAt),
       'createdAt': serializer.toJson<int>(createdAt),
+      'startAt': serializer.toJson<int?>(startAt),
     };
   }
 
@@ -9718,6 +9750,7 @@ class Todo extends DataClass implements Insertable<Todo> {
     bool? done,
     Value<int?> doneAt = const Value.absent(),
     int? createdAt,
+    Value<int?> startAt = const Value.absent(),
   }) => Todo(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -9728,6 +9761,7 @@ class Todo extends DataClass implements Insertable<Todo> {
     done: done ?? this.done,
     doneAt: doneAt.present ? doneAt.value : this.doneAt,
     createdAt: createdAt ?? this.createdAt,
+    startAt: startAt.present ? startAt.value : this.startAt,
   );
   Todo copyWithCompanion(TodosCompanion data) {
     return Todo(
@@ -9740,6 +9774,7 @@ class Todo extends DataClass implements Insertable<Todo> {
       done: data.done.present ? data.done.value : this.done,
       doneAt: data.doneAt.present ? data.doneAt.value : this.doneAt,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      startAt: data.startAt.present ? data.startAt.value : this.startAt,
     );
   }
 
@@ -9754,7 +9789,8 @@ class Todo extends DataClass implements Insertable<Todo> {
           ..write('priority: $priority, ')
           ..write('done: $done, ')
           ..write('doneAt: $doneAt, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('startAt: $startAt')
           ..write(')'))
         .toString();
   }
@@ -9770,6 +9806,7 @@ class Todo extends DataClass implements Insertable<Todo> {
     done,
     doneAt,
     createdAt,
+    startAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -9783,7 +9820,8 @@ class Todo extends DataClass implements Insertable<Todo> {
           other.priority == this.priority &&
           other.done == this.done &&
           other.doneAt == this.doneAt &&
-          other.createdAt == this.createdAt);
+          other.createdAt == this.createdAt &&
+          other.startAt == this.startAt);
 }
 
 class TodosCompanion extends UpdateCompanion<Todo> {
@@ -9796,6 +9834,7 @@ class TodosCompanion extends UpdateCompanion<Todo> {
   final Value<bool> done;
   final Value<int?> doneAt;
   final Value<int> createdAt;
+  final Value<int?> startAt;
   const TodosCompanion({
     this.id = const Value.absent(),
     this.title = const Value.absent(),
@@ -9806,6 +9845,7 @@ class TodosCompanion extends UpdateCompanion<Todo> {
     this.done = const Value.absent(),
     this.doneAt = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.startAt = const Value.absent(),
   });
   TodosCompanion.insert({
     this.id = const Value.absent(),
@@ -9817,6 +9857,7 @@ class TodosCompanion extends UpdateCompanion<Todo> {
     this.done = const Value.absent(),
     this.doneAt = const Value.absent(),
     required int createdAt,
+    this.startAt = const Value.absent(),
   }) : title = Value(title),
        createdAt = Value(createdAt);
   static Insertable<Todo> custom({
@@ -9829,6 +9870,7 @@ class TodosCompanion extends UpdateCompanion<Todo> {
     Expression<bool>? done,
     Expression<int>? doneAt,
     Expression<int>? createdAt,
+    Expression<int>? startAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -9840,6 +9882,7 @@ class TodosCompanion extends UpdateCompanion<Todo> {
       if (done != null) 'done': done,
       if (doneAt != null) 'done_at': doneAt,
       if (createdAt != null) 'created_at': createdAt,
+      if (startAt != null) 'start_at': startAt,
     });
   }
 
@@ -9853,6 +9896,7 @@ class TodosCompanion extends UpdateCompanion<Todo> {
     Value<bool>? done,
     Value<int?>? doneAt,
     Value<int>? createdAt,
+    Value<int?>? startAt,
   }) {
     return TodosCompanion(
       id: id ?? this.id,
@@ -9864,6 +9908,7 @@ class TodosCompanion extends UpdateCompanion<Todo> {
       done: done ?? this.done,
       doneAt: doneAt ?? this.doneAt,
       createdAt: createdAt ?? this.createdAt,
+      startAt: startAt ?? this.startAt,
     );
   }
 
@@ -9897,6 +9942,9 @@ class TodosCompanion extends UpdateCompanion<Todo> {
     if (createdAt.present) {
       map['created_at'] = Variable<int>(createdAt.value);
     }
+    if (startAt.present) {
+      map['start_at'] = Variable<int>(startAt.value);
+    }
     return map;
   }
 
@@ -9911,7 +9959,8 @@ class TodosCompanion extends UpdateCompanion<Todo> {
           ..write('priority: $priority, ')
           ..write('done: $done, ')
           ..write('doneAt: $doneAt, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('startAt: $startAt')
           ..write(')'))
         .toString();
   }
@@ -17169,6 +17218,7 @@ typedef $$TodosTableCreateCompanionBuilder = TodosCompanion Function({
   Value<bool> done,
   Value<int?> doneAt,
   required int createdAt,
+  Value<int?> startAt,
 });
 typedef $$TodosTableUpdateCompanionBuilder = TodosCompanion Function({
   Value<int> id,
@@ -17180,6 +17230,7 @@ typedef $$TodosTableUpdateCompanionBuilder = TodosCompanion Function({
   Value<bool> done,
   Value<int?> doneAt,
   Value<int> createdAt,
+  Value<int?> startAt,
 });
 
 class $$TodosTableFilterComposer extends Composer<_$AppDatabase, $TodosTable> {
@@ -17232,6 +17283,11 @@ class $$TodosTableFilterComposer extends Composer<_$AppDatabase, $TodosTable> {
 
   ColumnFilters<int> get createdAt => $composableBuilder(
     column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get startAt => $composableBuilder(
+    column: $table.startAt,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -17289,6 +17345,11 @@ class $$TodosTableOrderingComposer
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get startAt => $composableBuilder(
+    column: $table.startAt,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$TodosTableAnnotationComposer
@@ -17326,6 +17387,9 @@ class $$TodosTableAnnotationComposer
 
   GeneratedColumn<int> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<int> get startAt =>
+      $composableBuilder(column: $table.startAt, builder: (column) => column);
 }
 
 class $$TodosTableTableManager
@@ -17365,6 +17429,7 @@ class $$TodosTableTableManager
                 Value<bool> done = const Value.absent(),
                 Value<int?> doneAt = const Value.absent(),
                 Value<int> createdAt = const Value.absent(),
+                Value<int?> startAt = const Value.absent(),
               }) => TodosCompanion(
                 id: id,
                 title: title,
@@ -17375,6 +17440,7 @@ class $$TodosTableTableManager
                 done: done,
                 doneAt: doneAt,
                 createdAt: createdAt,
+                startAt: startAt,
               ),
           createCompanionCallback:
               ({
@@ -17387,6 +17453,7 @@ class $$TodosTableTableManager
                 Value<bool> done = const Value.absent(),
                 Value<int?> doneAt = const Value.absent(),
                 required int createdAt,
+                Value<int?> startAt = const Value.absent(),
               }) => TodosCompanion.insert(
                 id: id,
                 title: title,
@@ -17397,6 +17464,7 @@ class $$TodosTableTableManager
                 done: done,
                 doneAt: doneAt,
                 createdAt: createdAt,
+                startAt: startAt,
               ),
           withReferenceMapper: (p0) => p0
               .map(

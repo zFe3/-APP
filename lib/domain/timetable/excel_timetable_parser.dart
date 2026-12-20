@@ -7,7 +7,8 @@
 // 同名课合并成同一门 PdfCourse；(星期, 节次起, 节次止, 教室) 相同的行合并周次并集。
 //
 // 隐私：不读 A1 标题（姓名/学号）与打印人行；日志不输出姓名/学号；
-// Excel 的「没认出表头」错误不回显工作表名、A1 标题或任何单元格原文。
+// 行级错误只报行号 + 字段名，不回显单元格原文；
+// Excel 的「没认出表头」与 CSV 表头错误也不回显工作表名、A1 标题或任何单元格/表头原文。
 
 import 'dart:convert';
 
@@ -24,6 +25,11 @@ const String _kTooManyRowsMessage = '表格行数太多（超过 200 行），�
 const String _kNoCourseRowsMessage = '表格里只有表头，没有课程行。';
 const String _kAmbiguousWeekMessage =
     '表头里的「周」分不清是星期还是周次：请把列名写成「星期」和「周次」（如 星期 / 周几 和 周次 / 上课周次）。';
+
+// CSV 表头识别失败时只给通用说明，不回显首个非空行（表头）原文。
+const String _kNoCsvHeaderMessage =
+    '没认出 CSV 的表头（前 10 个非空行里要有 课程名称 / 课程 / 课名 / 名称、'
+    '星期 / 周几、节次 / 节次范围、周次 / 上课周次 这类列名，缺「课名」列）。';
 
 // Excel 表头识别失败时只给通用说明，不回声工作表名、A1 标题或单元格原文。
 const String _kNoHeaderNote =
@@ -211,14 +217,10 @@ PdfTimetable parseCsvTimetable(
   final rows = _parseCsvRows(source, delimiter);
   final header = _findHeader(rows);
   if (header == null) {
-    final firstRow = _firstNonEmptyRow(rows);
-    final headerText = firstRow == null ? '（空）' : _rowText(firstRow.cells);
-    throw FormatException('没认出 CSV 的表头（前 10 个非空行里要有 课程名称 / 课程 / 课名 / 名称、'
-        '星期 / 周几、节次 / 节次范围、周次 / 上课周次 这类列名，缺「课名」列）。'
-        '当前表头：$headerText。');
+    throw const FormatException(_kNoCsvHeaderMessage);
   }
 
-  log?.call('CSV 表头在第 ${header.rowNumber} 行：${header.headerText}');
+  log?.call('CSV 表头在第 ${header.rowNumber} 行');
   final columns = _resolveColumns(header);
   return _buildTimetable(
     columns: columns,
@@ -289,7 +291,6 @@ class _HeaderMatch {
     required this.rowIndex,
     required this.rowNumber,
     required this.columns,
-    required this.rawNames,
     required this.weekColumns,
   });
 
@@ -300,9 +301,6 @@ class _HeaderMatch {
   /// 按别名认出的列（同名列取最左一列）。
   final Map<_Field, int> columns;
 
-  /// 表头行里所有非空单元格原文，报错时告诉用户「当前表头」是什么。
-  final List<String> rawNames;
-
   /// 表头里所有只写「周」的列下标（星期/周次歧义，稍后决定归属）。
   final List<int> weekColumns;
 
@@ -311,8 +309,6 @@ class _HeaderMatch {
   /// 认出的字段数：显式别名各算一个，至少有一个「周」也算一个。
   int get recognizedCount =>
       columns.length + (weekColumns.isNotEmpty ? 1 : 0);
-
-  String get headerText => rawNames.isEmpty ? '（空表头）' : rawNames.join(' / ');
 }
 
 /// 解析出一行里最终要用的列下标。
@@ -443,21 +439,12 @@ String _normalizeHeaderName(String text) =>
 
 bool _isEmptyRow(List<String> cells) => cells.every((cell) => cell.isEmpty);
 
-/// 第一行非空行（没有则返回 null）；没认出表头时拿它当「当前表头」提示给用户。
+/// 第一行非空行（没有则返回 null）；用来区分空表与「有内容但没认出表头」。
 _Row? _firstNonEmptyRow(List<_Row> rows) {
   for (final row in rows) {
     if (!_isEmptyRow(row.cells)) return row;
   }
   return null;
-}
-
-/// 一行非空单元格拼成 `A / B / C`，用于报错里的「当前表头」。
-String _rowText(List<String> cells) {
-  final parts = [
-    for (final cell in cells)
-      if (cell.trim().isNotEmpty) cell.trim(),
-  ];
-  return parts.isEmpty ? '（空）' : parts.join(' / ');
 }
 
 /// 在前 10 个非空行里找第一个「认出至少 2 个字段」的行当候选表头。
@@ -477,11 +464,9 @@ _HeaderMatch? _findHeader(List<_Row> rows) {
 _HeaderMatch? _matchHeaderRow(List<String> cells, int rowIndex, int rowNumber) {
   final columns = <_Field, int>{};
   final weekColumns = <int>[];
-  final rawNames = <String>[];
   for (var i = 0; i < cells.length; i++) {
     final raw = cells[i].trim();
     if (raw.isEmpty) continue;
-    rawNames.add(raw);
     final name = _normalizeHeaderName(raw);
     if (name == _kWeekAlias) {
       weekColumns.add(i);
@@ -497,7 +482,6 @@ _HeaderMatch? _matchHeaderRow(List<String> cells, int rowIndex, int rowNumber) {
     rowIndex: rowIndex,
     rowNumber: rowNumber,
     columns: columns,
-    rawNames: rawNames,
     weekColumns: weekColumns,
   );
 }
@@ -801,11 +785,11 @@ String _normalizePeriodText(String raw) {
   return s;
 }
 
-FormatException _badPeriodError(int rowNumber, String raw) => FormatException(
-    '第 $rowNumber 行「节次」看不懂：“$raw”（写成 1-2、5~6、第3,4节 这样）。');
+FormatException _badPeriodError(int rowNumber) => FormatException(
+    '第 $rowNumber 行「节次」看不懂，请检查这一列。');
 
-FormatException _periodOutOfRangeError(int rowNumber, String raw) =>
-    FormatException('第 $rowNumber 行「节次」超出范围：“$raw”（只支持 1–12 节）。');
+FormatException _periodOutOfRangeError(int rowNumber) =>
+    FormatException('第 $rowNumber 行「节次」超出范围，请检查这一列。');
 
 /// 解析单列「节次」：`1-2`、`5~6`、`5～6`、`5至6`、`第3,4节`、`3,4`、`第3-4节`、`3`、`第3节`、`3-4`。
 ///
@@ -834,15 +818,15 @@ FormatException _periodOutOfRangeError(int rowNumber, String raw) =>
       }
     }
   }
-  if (!ok) throw _badPeriodError(rowNumber, raw);
+  if (!ok) throw _badPeriodError(rowNumber);
   for (final v in values) {
     if (v < 1 || v > _kMaxPeriod) {
-      throw _periodOutOfRangeError(rowNumber, raw);
+      throw _periodOutOfRangeError(rowNumber);
     }
   }
   final sorted = values.toSet().toList()..sort();
   for (var i = 1; i < sorted.length; i++) {
-    if (sorted[i] != sorted[i - 1] + 1) throw _badPeriodError(rowNumber, raw);
+    if (sorted[i] != sorted[i - 1] + 1) throw _badPeriodError(rowNumber);
   }
   return (from: sorted.first, to: sorted.last);
 }
@@ -851,9 +835,9 @@ FormatException _periodOutOfRangeError(int rowNumber, String raw) =>
 int _parsePeriodNumber(String raw, int rowNumber) {
   final s = _normalizePeriodText(raw);
   final value = RegExp(r'^\d{1,2}$').hasMatch(s) ? int.parse(s) : null;
-  if (value == null) throw _badPeriodError(rowNumber, raw);
+  if (value == null) throw _badPeriodError(rowNumber);
   if (value < 1 || value > _kMaxPeriod) {
-    throw _periodOutOfRangeError(rowNumber, raw);
+    throw _periodOutOfRangeError(rowNumber);
   }
   return value;
 }
@@ -1380,7 +1364,7 @@ PdfTimetable _buildTimetable({
     final day = _parseWeekday(dayText);
     if (day == null) {
       throw FormatException(
-          '第 $rowNumber 行「星期」看不懂：“$dayText”（写成 周一 / 星期一 / 1 这样）。');
+          '第 $rowNumber 行「星期」看不懂，请检查这一列。');
     }
 
     final ({int from, int to}) span;
@@ -1398,7 +1382,7 @@ PdfTimetable _buildTimetable({
     final weeks = _parseWeeksCell(weekText);
     if (weeks == null) {
       throw FormatException(
-          '第 $rowNumber 行「周次」看不懂：“$weekText”（写成 1-16、1-16 单周、4-15 周 这样）。');
+          '第 $rowNumber 行「周次」看不懂，请检查这一列。');
     }
 
     // 教室可选：列不存在或格子为空都记空串；教师列不读。

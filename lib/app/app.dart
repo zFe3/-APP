@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../features/home/home_page.dart';
 import '../features/onboarding/onboarding_page.dart';
 import 'providers.dart';
+import 'route_observer.dart';
 
 /// 强调色沿用晨报 PDF 的 #D2503C，保持跨端识别度
 const _seed = Color(0xFFD2503C);
@@ -72,6 +73,7 @@ class _StudentOverviewAppState extends ConsumerState<StudentOverviewApp>
     return MaterialApp(
       title: '学生每日总览',
       debugShowCheckedModeBanner: false,
+      navigatorObservers: [appRouteObserver],
       // 中文界面（通知时间选择器、系统返回/对话框按钮等也用中文）。
       locale: const Locale('zh', 'CN'),
       supportedLocales: const [Locale('zh', 'CN')],

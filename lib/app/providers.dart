@@ -84,6 +84,7 @@ class TodosController extends AsyncNotifier<List<Todo>> {
   Future<void> add({
     required String title,
     String? note,
+    int? startAt,
     int? dueAt,
     String? dueLabel,
     int priority = 1,
@@ -91,6 +92,7 @@ class TodosController extends AsyncNotifier<List<Todo>> {
     await _repo.add(
       title: title,
       note: note,
+      startAt: startAt,
       dueAt: dueAt,
       dueLabel: dueLabel,
       priority: priority,
@@ -102,6 +104,7 @@ class TodosController extends AsyncNotifier<List<Todo>> {
     int id, {
     required String title,
     String? note,
+    int? startAt,
     int? dueAt,
     String? dueLabel,
     required int priority,
@@ -110,6 +113,7 @@ class TodosController extends AsyncNotifier<List<Todo>> {
       id,
       title: title,
       note: note,
+      startAt: startAt,
       dueAt: dueAt,
       dueLabel: dueLabel,
       priority: priority,

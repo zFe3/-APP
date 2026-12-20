@@ -837,4 +837,143 @@ void main() {
       await expectLater(platform.ensureReady(), completes);
     });
   });
+
+  group('预约时间向上取整（R15：预约时刻不早于 endAt）', () {
+    late _FakeAndroidNotifications android;
+    late PluginFocusAlertPlatform platform;
+
+    setUp(() {
+      android = _FakeAndroidNotifications();
+      platform = PluginFocusAlertPlatform(android: android);
+    });
+
+    /// 排一次预约并返回传给插件的 `scheduledDate`；精确闹钟必须成功。
+    Future<tz.TZDateTime> scheduledDateFor(
+      DateTime at, {
+      int id = kFocusEndNotificationId,
+    }) async {
+      final exact = await platform.scheduleAlarm(
+        id: id,
+        at: at,
+        title: focusEndTitle(),
+        body: focusEndBody(5),
+      );
+      expect(exact, isTrue);
+      return android.scheduled.single.scheduledDate;
+    }
+
+    test('带毫秒的 at 向上取整到下一秒：10:48:37.200 → 10:48:38.000', () async {
+      final at = DateTime(2026, 12, 21, 10, 48, 37, 200);
+      final scheduled = await scheduledDateFor(at);
+
+      // 精确 ceil：下一秒整点，毫秒/微秒清零。
+      expect(
+        scheduled.millisecondsSinceEpoch,
+        DateTime(2026, 12, 21, 10, 48, 38).millisecondsSinceEpoch,
+      );
+      expect(scheduled.millisecondsSinceEpoch,
+          greaterThanOrEqualTo(at.millisecondsSinceEpoch));
+      expect(scheduled.millisecond, 0);
+      expect(scheduled.microsecond, 0);
+      expect(scheduled.second, 38);
+      // 只晚 800ms（< 1 秒），且仍换算到插件本地时区 Asia/Shanghai。
+      expect(scheduled.difference(at), const Duration(milliseconds: 800));
+      expect(scheduled.location.name, 'Asia/Shanghai');
+    });
+
+    test('亚秒边界：+1ms 与 +999ms 都进到下一秒整点', () async {
+      final plusOneMs = DateTime(2026, 12, 21, 10, 48, 37, 1);
+      final scheduled1 = await scheduledDateFor(plusOneMs);
+      expect(
+        scheduled1.millisecondsSinceEpoch,
+        DateTime(2026, 12, 21, 10, 48, 38).millisecondsSinceEpoch,
+      );
+      expect(scheduled1.millisecondsSinceEpoch, greaterThan(plusOneMs.millisecondsSinceEpoch));
+      expect(scheduled1.difference(plusOneMs), const Duration(milliseconds: 999));
+
+      android.scheduled.clear();
+      final plus999Ms = DateTime(2026, 12, 21, 10, 48, 37, 999);
+      final scheduled999 = await scheduledDateFor(
+        plus999Ms,
+        id: kRestEndNotificationId,
+      );
+      expect(
+        scheduled999.millisecondsSinceEpoch,
+        DateTime(2026, 12, 21, 10, 48, 38).millisecondsSinceEpoch,
+      );
+      expect(scheduled999.difference(plus999Ms), const Duration(milliseconds: 1));
+    });
+
+    test('整秒 at 不推迟：仍等于 at（既有 0 秒偏差边界）', () async {
+      final at = DateTime(2026, 12, 21, 10, 48, 37);
+      final scheduled = await scheduledDateFor(at);
+
+      expect(scheduled.millisecondsSinceEpoch, at.millisecondsSinceEpoch);
+      expect(scheduled.second, 37);
+      expect(scheduled.millisecond, 0);
+      expect(scheduled.difference(at), Duration.zero);
+      // 整秒时不得额外 +1s：预约时刻必须仍是 endAt 同一瞬间。
+      expect(scheduled.millisecondsSinceEpoch, isNot(at.millisecondsSinceEpoch + 1000));
+    });
+
+    test('只有微秒的亚秒 at 也进到下一秒整点；整秒不推迟', () async {
+      final micro = DateTime(2026, 12, 21, 10, 48, 37, 0, 1);
+      final scheduled = await scheduledDateFor(micro);
+      expect(
+        scheduled.millisecondsSinceEpoch,
+        DateTime(2026, 12, 21, 10, 48, 38).millisecondsSinceEpoch,
+      );
+      expect(scheduled.microsecond, 0);
+      expect(scheduled.millisecondsSinceEpoch, greaterThan(micro.millisecondsSinceEpoch));
+      expect(scheduled.difference(micro), const Duration(microseconds: 999999));
+
+      android.scheduled.clear();
+      final whole = DateTime(2026, 12, 21, 10, 48, 37);
+      final scheduledWhole = await scheduledDateFor(whole);
+      expect(scheduledWhole.millisecondsSinceEpoch, whole.millisecondsSinceEpoch);
+      expect(scheduledWhole.difference(whole), Duration.zero);
+    });
+
+    test('UTC 的 at 按同一瞬间取整，再换算到本地时区墙钟', () async {
+      // 2026-12-21 02:48:37.200Z == 10:48:37.200 Asia/Shanghai → 10:48:38.000。
+      final at = DateTime.utc(2026, 12, 21, 2, 48, 37, 200);
+      final scheduled = await scheduledDateFor(at);
+
+      expect(
+        scheduled.millisecondsSinceEpoch,
+        DateTime.utc(2026, 12, 21, 2, 48, 38).millisecondsSinceEpoch,
+      );
+      expect(
+        scheduled.millisecondsSinceEpoch,
+        DateTime(2026, 12, 21, 10, 48, 38).millisecondsSinceEpoch,
+      );
+      expect(scheduled.second, 38);
+      expect(scheduled.millisecond, 0);
+      expect(scheduled.location.name, 'Asia/Shanghai');
+      expect(scheduled.difference(at), const Duration(milliseconds: 800));
+    });
+
+    test('精确闹钟被拒降级 inexact 时，同样使用向上取整后的预约时刻', () async {
+      android.rejectExact = true;
+      final at = DateTime(2026, 12, 21, 10, 48, 37, 200);
+      final exact = await platform.scheduleAlarm(
+        id: kRestEndNotificationId,
+        at: at,
+        title: kRestEndTitle,
+        body: kRestEndBody,
+      );
+
+      expect(exact, isFalse);
+      final call = android.scheduled.single;
+      expect(call.mode, AndroidScheduleMode.inexactAllowWhileIdle);
+      expect(
+        call.scheduledDate.millisecondsSinceEpoch,
+        DateTime(2026, 12, 21, 10, 48, 38).millisecondsSinceEpoch,
+      );
+      expect(
+        call.scheduledDate.millisecondsSinceEpoch,
+        greaterThanOrEqualTo(at.millisecondsSinceEpoch),
+      );
+    });
+  });
 }

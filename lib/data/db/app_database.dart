@@ -57,8 +57,10 @@ class AppDatabase extends _$AppDatabase {
   /// v4 → v5：新增 `todos` 待办表；**v5 不可降级**，升级前会备份 v4 库。
   /// v5 → v6：新增 `focus_sessions`（专注记录）与 `focus_prefs`（专注/休息时长
   /// 偏好单行表）；**v6 不可降级**，升级前会备份 v5 库（`app.db.v5.bak`）。
+  /// v6 → v7：`todos` 加 `start_at`（可空，NULL = 立即生效；旧数据不回填）；
+  /// **v7 不可降级**，升级前会备份 v6 库（`app.db.v6.bak`）。
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -91,6 +93,11 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(focusSessions);
             await m.createTable(focusPrefs);
           }
+          // 更老的库没有 todos 表，v5 这一步会按当前表结构建表（已含 start_at），
+          // 不能再 addColumn；只有原本已有 todos 的 v5/v6 库才需要补这一列。
+          if (from >= 5 && from < 7 && to >= 7) {
+            await m.addColumn(todos, todos.startAt);
+          }
         },
         beforeOpen: (details) async {
           // PRAGMA 是连接级的，必须每次打开都设，建表处的声明不管用
@@ -114,12 +121,12 @@ QueryExecutor _openConnection() => driftDatabase(
 /// 迁移前按旧库的 `user_version` 复制成 `app.db.v{N}.bak`（每个版本只备份一次）。
 ///
 /// 直接读 SQLite 文件头 offset 60 的 user_version，避免打开数据库触发迁移。
-/// 例如 v5 → v6 升级前生成 `app.db.v5.bak`；v4 → v5 仍是 `app.db.v4.bak`。
+/// 例如 v6 → v7 升级前生成 `app.db.v6.bak`；v4 → v5 仍是 `app.db.v4.bak`。
 /// 备份失败不阻断打开；升级失败时用户仍可按「清数据重导」处理。
 Future<void> backupDatabaseBeforeMigration(
   File dbFile,
   String dirPath, {
-  int targetVersion = 6,
+  int targetVersion = 7,
 }) async {
   try {
     if (!await dbFile.exists()) return;

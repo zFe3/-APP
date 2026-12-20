@@ -86,6 +86,21 @@ String friendlyOtherImportError(Object error) {
   return '这个文件打不开或不是课表文件。换一个文件再试。';
 }
 
+/// 文件导入失败的日志脱敏：只写安全摘要 + 堆栈，不把用户表格原文写进日志。
+///
+/// - [FormatException]：解析器给的面向用户的中文原因（已保证不含单元格/表头原文）；
+/// - 其他异常：只记 runtimeType，不记 `toString()`（可能夹带文件内容、路径或原生错误原文）。
+void _logFileImportFailure(Object error, StackTrace stack) {
+  final String detail;
+  if (error is FormatException) {
+    final message = error.message.trim();
+    detail = message.isEmpty ? 'FormatException' : 'FormatException：$message';
+  } else {
+    detail = error.runtimeType.toString();
+  }
+  debugPrint('文件导入失败：$detail\n$stack');
+}
+
 /// 取路径里的扩展名（小写、不含点）；没有扩展名返回空串。
 String fileExtensionOf(String path) {
   final name = path.replaceAll('\\', '/').split('/').last;
@@ -905,7 +920,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
         );
       }
     } catch (e, stack) {
-      debugPrint('文件导入失败：$e\n$stack');
+      _logFileImportFailure(e, stack);
       if (mounted) {
         setState(
           () => _error = ext == 'pdf'

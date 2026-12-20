@@ -60,8 +60,10 @@ class TodoBoard {
     done: [],
   );
 
-  /// 未完成且今天到期或已经逾期的待办：逾期在前、今天在后。
+  /// 今天该做的未完成待办：逾期在前、今天在后。
   ///
+  /// 「今天」= 未完成且已开始（`start_at` 为空或开始日期 ≤ 今天），
+  /// 包含已开始但截止在未来的任务（下节课前/长期）；未来才开始的不在其中。
   /// 首页「今天」卡与每日总览通知都用这一份口径。
   List<Todo> get todayAndOverdue => [...overdue, ...today];
 
@@ -97,14 +99,37 @@ bool todoDueHasTime(int? dueAt) {
   return d.hour != 0 || d.minute != 0 || d.second != 0 || d.millisecond != 0;
 }
 
+/// 待办是否已开始：`start_at` 为空（立即生效）或开始日期 ≤ [now] 的本地日期。
+bool todoStarted(Todo todo, DateTime now) {
+  final start = todo.startAt;
+  if (start == null) return true;
+  return !todoDateOnly(todoFromMs(start)).isAfter(todoDateOnly(now));
+}
+
 /// 一组待办相对 [now] 落在哪一组。
+///
+/// 新口径（R15）：
+/// - 逾期 = 未完成 && 截止非空且已过（无论起点，永远排最前）；
+/// - 已开始（`start_at` 非空且开始日期 ≤ 今天）= 今天，即使截止在未来或无截止；
+/// - 未来才开始（开始日期 > 今天）= 以后；
+/// - 旧数据 `start_at IS NULL` 不回填，保持 R12 的按截止日分组（含无日期组），
+///   因此旧待办的行为不变。
 TodoGroup todoGroupOf(Todo todo, DateTime now) {
   if (todo.done) return TodoGroup.done;
-  final due = todo.dueAt;
-  if (due == null) return TodoGroup.noDate;
   final today = todoDateOnly(now);
-  final dueDay = todoDateOnly(todoFromMs(due));
-  if (dueDay.isBefore(today)) return TodoGroup.overdue;
+  final due = todo.dueAt;
+  final dueDay = due == null ? null : todoDateOnly(todoFromMs(due));
+  if (dueDay != null && dueDay.isBefore(today)) return TodoGroup.overdue;
+
+  final start = todo.startAt;
+  if (start != null) {
+    final startDay = todoDateOnly(todoFromMs(start));
+    if (startDay.isAfter(today)) return TodoGroup.later;
+    return TodoGroup.today;
+  }
+
+  // 旧数据（start_at 为空）：保持 R12 口径，以免升级后旧待办换组。
+  if (dueDay == null) return TodoGroup.noDate;
   if (dueDay == today) return TodoGroup.today;
   final tomorrow = DateTime(today.year, today.month, today.day + 1);
   if (dueDay == tomorrow) return TodoGroup.tomorrow;
@@ -151,7 +176,8 @@ TodoBoard groupTodos(List<Todo> todos, DateTime now) {
   );
 }
 
-/// 每日总览通知的待办口径：截至 [targetDay] 的逾期 + 当天到期，仅未完成。
+/// 每日总览通知的待办口径：与首页「今天」卡同源——截至 [targetDay] 的
+/// 逾期 + 当天（已开始且未完成），含已开始但截止在未来的任务。
 ({int total, int overdue}) todoBriefCounts(
   List<Todo> todos,
   DateTime targetDay,
