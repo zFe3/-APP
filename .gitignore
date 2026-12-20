@@ -70,3 +70,6 @@ batch.txt
 
 # 本地协作约定/笔记，不入库（R11 W4）
 AGENTS.md
+
+# Gradle/Kotlin 构建缓存（R14 本地出包产生）
+/android/.kotlin/
