@@ -10,6 +10,11 @@
     <!-- R14 专注钟：到点通知走「专注计时」渠道（系统默认提示音 + 震动）。
          震动权限 FLN 也会 merge，这里显式写清方便审计。 -->
     <uses-permission android:name="android.permission.VIBRATE"/>
+    <!-- R18 定位：设置页「使用当前位置」需要前台定位权限（仅前台取坐标用于
+         最近城市名，不申请后台定位、不做地图 SDK）。拒绝时保留原城市并引导
+         到系统设置；不声明 ACCESS_BACKGROUND_LOCATION。 -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <application
         android:label="student_overview"
         android:name="${applicationName}"

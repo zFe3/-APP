@@ -4,6 +4,7 @@ import '../../../core/constants/enums.dart';
 import '../../../domain/laundry.dart';
 import '../../../domain/outfit_view.dart';
 import 'outfit_mannequin.dart';
+import 'weather_now_row.dart';
 
 /// 今日穿搭卡：标题行（含锁定按钮）+ 人体模型 + 明细/提示 + 操作行。
 ///
@@ -162,6 +163,13 @@ class OutfitCard extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 8),
+            if (view.weatherNow != null) ...[
+              WeatherNowRow(
+                key: const Key('outfit-weather-now'),
+                now: view.weatherNow!,
+              ),
+              const SizedBox(height: 8),
+            ],
             Center(
               child: OutfitMannequin(
                 view: view,

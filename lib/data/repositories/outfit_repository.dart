@@ -6,6 +6,7 @@ import '../../core/constants/enums.dart';
 import '../../domain/models.dart';
 import '../../domain/outfit_service.dart';
 import '../../domain/outfit_view.dart';
+import '../../domain/weather_condition.dart';
 import '../../domain/weather_digest.dart';
 import '../db/app_database.dart';
 
@@ -168,7 +169,11 @@ class OutfitRepository {
   ///
   /// 只要有一件进了脏衣篓/归档/被删，就返回 null，让调用方回到推荐入口重算；
   /// 这样未锁定时「拖走即剔除重算补位」的 0.3.5 行为在手动方案上也成立。
-  Future<OutfitView?> manualView(DateTime day, {WeatherDigest? digest}) async {
+  Future<OutfitView?> manualView(
+    DateTime day, {
+    WeatherDigest? digest,
+    WeatherNow? weatherNow,
+  }) async {
     final key = _dateKey(day);
     final row =
         await (db.select(db.outfits)
@@ -354,6 +359,9 @@ class OutfitRepository {
       rNeed: row.rNeed,
       rWear: row.rWear,
       score: row.score,
+      weatherLabel: weatherNow?.phenomenon,
+      currentTempC: weatherNow?.tempC,
+      currentFeelsC: weatherNow?.feelsC,
     );
   }
 

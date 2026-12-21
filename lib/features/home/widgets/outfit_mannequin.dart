@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/outfit_candidates.dart';
 import '../../../domain/outfit_view.dart';
 
 /// 人体模型上的一件衣物 / 配件画成什么样式。
@@ -575,7 +576,10 @@ class OutfitMannequin extends StatelessWidget {
   /// 长按模型上的某件时回调；锁定时仍回调，由外层给中文提示。
   final ValueChanged<OutfitPartView>? onPartLongPress;
 
-  /// 把备选拖到对应部位松手时回调（松手在别处不触发）。
+  /// 把备选拖到可接收部位松手时回调（松手在别处不触发）。
+  ///
+  /// 非上身只认同一件；上身允许拖到同层任一部位，此时 [target] 是落点部件，
+  /// 真正要替换的是 `candidate.targetPartId`（候选所属槽位）。
   final void Function(OutfitPartView target, OutfitCandidate candidate)?
       onCandidateAccepted;
 
@@ -890,6 +894,11 @@ class OutfitMannequin extends StatelessWidget {
 }
 
 /// 一个部件上的长按 / 拖入热区：透明（拖到上方时略微高亮），但完整可命中。
+///
+/// 接收规则：未锁定时，备选拖到「它要替换的那一件」上，或者上身同层的
+/// 任一部位上（内层候选 → 内层区、外层候选 → 外层区）都算接收；松手后由
+/// 外层按候选所属槽位替换（同层内落点可以不是候选原来指向的那一件）。
+/// 非上身部位仍只认 `targetPartId == part.id`；锁定一律不接受。
 class _PartHitTarget extends StatelessWidget {
   const _PartHitTarget({
     required this.part,
@@ -909,13 +918,15 @@ class _PartHitTarget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final label = '${outfitPartSlotLabel(part.slot)}：${part.name}';
+    bool accepts(OutfitCandidate candidate) =>
+        !locked &&
+        (candidate.targetPartId == part.id ||
+            sameUpperLayer(candidate.part.slot, part.slot));
     return DragTarget<OutfitCandidate>(
       key: Key('mannequin-target-${part.id}'),
-      onWillAcceptWithDetails: (details) =>
-          !locked && details.data.targetPartId == part.id,
+      onWillAcceptWithDetails: (details) => accepts(details.data),
       onAcceptWithDetails: (details) {
-        if (locked) return;
-        if (details.data.targetPartId != part.id) return;
+        if (!accepts(details.data)) return;
         onCandidateAccepted?.call(part, details.data);
       },
       builder: (context, candidateData, rejectedData) {

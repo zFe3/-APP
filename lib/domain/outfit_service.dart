@@ -4,6 +4,7 @@ import 'outfit_engine.dart';
 import 'shoe_selector.dart';
 import 'thermal_model.dart';
 import 'weather_context.dart';
+import 'weather_condition.dart';
 import 'weather_digest.dart';
 
 /// 一次完整的推荐结果：衣服组合 + 鞋 + 需要的提示
@@ -14,6 +15,7 @@ class OutfitRecommendation {
     required this.digest,
     required this.rainNeedsGear,
     this.timeline = const [],
+    this.weatherNow,
   });
 
   final OutfitSolution solution;
@@ -25,6 +27,10 @@ class OutfitRecommendation {
 
   /// 一天里的穿脱时间线：体育课是「热身 / 运动中」，平时是「中午 / 傍晚」。
   final List<OutfitPhase> timeline;
+
+  /// R18：当前整点天气现象 + 当前气温/体感（由同一份合并天气取最近整点）。
+  /// 只用于展示，不参与任何穿搭公式；null 时穿搭卡不显示天气行。
+  final WeatherNow? weatherNow;
 
   List<String> get warnings => [
         ...solution.warnings,
@@ -105,6 +111,7 @@ class OutfitService {
     double zoneFeelsDelta = 0,
     int zoneWindDelta = 0,
     double rBias = 0,
+    WeatherNow? weatherNow,
   }) {
     final weather = _input(
       digest: digest,
@@ -125,6 +132,7 @@ class OutfitService {
       shoes: shoes,
       activity: activity,
       weather: weather,
+      weatherNow: weatherNow,
     );
   }
 
@@ -140,6 +148,7 @@ class OutfitService {
     int zoneWindDelta = 0,
     int limit = 6,
     double rBias = 0,
+    WeatherNow? weatherNow,
   }) {
     final weather = _input(
       digest: digest,
@@ -162,6 +171,7 @@ class OutfitService {
           shoes: shoes,
           activity: activity,
           weather: weather,
+          weatherNow: weatherNow,
         ),
     ];
   }
@@ -193,6 +203,7 @@ class OutfitService {
     required List<ShoeItem> shoes,
     required Activity activity,
     required WeatherInput weather,
+    WeatherNow? weatherNow,
   }) {
     return OutfitRecommendation(
       solution: solution,
@@ -204,6 +215,7 @@ class OutfitService {
       timeline: solution.phases.isNotEmpty
           ? solution.phases
           : _dayPhases(digest, wardrobe, activity, solution),
+      weatherNow: weatherNow,
     );
   }
 

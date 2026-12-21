@@ -1,19 +1,21 @@
 import 'dart:async';
 
-import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/city_providers.dart';
 import '../../app/providers.dart';
 import '../../core/constants/city_presets.dart';
 import '../../data/datasources/weather/weather_clients.dart';
 import '../../data/datasources/weather/weather_exception.dart';
 import '../../data/db/app_database.dart';
+import '../../data/location/location_service.dart';
 import '../../data/reminders/reminder_platform.dart';
 import '../../domain/reminder_settings.dart';
 import '../../domain/reminder_time.dart';
 import '../timetable/semester_settings_dialog.dart';
 import '../timetable/timetable_page.dart';
+import 'city_search_dialog.dart';
 
 /// 设置页：补/改/清和风 Key，切换城市。
 ///
@@ -30,7 +32,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
     with WidgetsBindingObserver {
   final _hostCtrl = TextEditingController();
   final _keyCtrl = TextEditingController();
-  int _cityIndex = 0;
+  int? _cityIndex = 0;
+  City? _currentCity;
+  bool _presetDirty = false;
+  bool _locating = false;
   bool _loading = true;
   bool _saving = false;
   bool _testing = false;
@@ -83,14 +88,44 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       _hostCtrl.text = creds?.host ?? '';
       _keyCtrl.text = creds?.apiKey ?? '';
       final idx = kCityPresets.indexWhere((p) => p.name == city?.name);
-      _cityIndex = idx >= 0 ? idx : 0;
+      // 有默认城市但不在预设里（GPS/搜索选定）时不高亮任何预设 chip；
+      // 还没有城市时默认选第 0 个（保持首启「保存即写大连·凌水」的旧语义）。
+      _cityIndex = idx >= 0 ? idx : (city == null ? 0 : null);
+      _currentCity = city;
+      _presetDirty = false;
       _reminder = reminder;
       _reminderPermissions = permissions;
       _loading = false;
     });
   }
 
-  CityPreset get _preset => kCityPresets[_cityIndex];
+  /// 「测试连接」用的坐标：优先当前选中的预设；没有预设时用当前城市，
+  /// 再没有就退回第 0 个预设。
+  ({String name, double latitude, double longitude}) _testTarget() {
+    final idx = _cityIndex;
+    if (idx != null) {
+      final preset = kCityPresets[idx];
+      return (
+        name: preset.name,
+        latitude: preset.latitude,
+        longitude: preset.longitude,
+      );
+    }
+    final city = _currentCity;
+    if (city != null) {
+      return (
+        name: city.name,
+        latitude: city.latitude,
+        longitude: city.longitude,
+      );
+    }
+    final preset = kCityPresets.first;
+    return (
+      name: preset.name,
+      latitude: preset.latitude,
+      longitude: preset.longitude,
+    );
+  }
 
   Future<void> _test() async {
     final creds = WeatherCredentials(
@@ -109,9 +144,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       _message = null;
     });
     try {
+      final target = _testTarget();
       final hours = await QWeatherClient(credentials: creds).fetchHourly(
-        latitude: _preset.latitude,
-        longitude: _preset.longitude,
+        latitude: target.latitude,
+        longitude: target.longitude,
         hours: 1,
       );
       if (!mounted) return;
@@ -119,7 +155,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
         _messageOk = hours.isNotEmpty;
         _message = hours.isEmpty
             ? '连接成功，但没有返回数据'
-            : '连接成功：${_preset.name} ${hours.first.tempC.toStringAsFixed(1)}℃';
+            : '连接成功：${target.name} ${hours.first.tempC.toStringAsFixed(1)}℃';
       });
     } on WeatherException catch (e) {
       if (!mounted) return;
@@ -333,6 +369,147 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
     ref.invalidate(weatherProvider);
   }
 
+  /// GPS/搜索选定城市后的统一收尾：作废当天天气缓存、刷新城市/天气/穿搭
+  /// providers，并重排每日通知。通知排程失败不影响选城市本身。
+  Future<void> _applySelectedCity(City city) async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    try {
+      await ref
+          .read(weatherRepositoryProvider)
+          .invalidateCache(city.id, DateTime.now());
+    } catch (_) {
+      // 缓存作废失败不阻塞选城市；weatherProvider 仍会按新城市重新取数。
+    }
+    container.invalidate(profileProvider);
+    container.invalidate(defaultCityProvider);
+    container.invalidate(weatherProvider);
+    // 穿搭系（outfitDeck/outfit/todayOutfit/manual）依赖 weatherProvider，
+    // 随上面的 invalidate 自动重算；每日通知用最新缓存内容重排一次。
+    try {
+      await container
+          .read(dailyReminderServiceProvider)
+          .syncFromCache(forceWorkReschedule: false);
+    } catch (_) {
+      // 通知排程失败不阻塞选城市。
+    }
+  }
+
+  /// 使用当前位置：权限/定位/逆地理 → 写库设默认 → 刷新 → 提示。
+  Future<void> _useCurrentLocation() async {
+    if (_locating) return;
+    setState(() => _locating = true);
+    try {
+      final outcome = await ref.read(cityServiceProvider).useCurrentLocation();
+      if (!mounted) return;
+      final city = outcome.city;
+      if (outcome.ok && city != null) {
+        await _applySelectedCity(city);
+        if (!mounted) return;
+        setState(() {
+          _currentCity = city;
+          _presetDirty = false;
+          final idx = kCityPresets.indexWhere((p) => p.name == city.name);
+          _cityIndex = idx >= 0 ? idx : null;
+        });
+        _snack(outcome.message);
+        return;
+      }
+      switch (outcome.failure) {
+        case LocationFailureKind.denied:
+        case LocationFailureKind.deniedForever:
+          await _showLocationPermissionDialog(outcome.message);
+        case LocationFailureKind.serviceDisabled:
+          await _showLocationSettingsDialog(outcome.message);
+        default:
+          _snack(
+            outcome.message.isEmpty ? LocationMessages.failed : outcome.message,
+          );
+      }
+    } catch (_) {
+      if (mounted) _snack(LocationMessages.failed);
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
+
+  /// 权限被拒/永久拒绝：中文说明 + 引导去系统设置开定位权限。
+  Future<void> _showLocationPermissionDialog(String message) async {
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const ValueKey('city-location-denied-dialog'),
+        title: const Text('无法使用当前位置'),
+        content: Text(message.isEmpty ? LocationMessages.denied : message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            key: const ValueKey('city-open-app-settings'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('去设置'),
+          ),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return;
+    final ok = await ref.read(locationServiceProvider).openAppSettings();
+    if (!mounted) return;
+    if (!ok) _snack('没能打开系统设置，请到系统设置里手动开启定位权限');
+  }
+
+  /// 定位服务关闭：中文说明 + 引导去打开系统定位。
+  Future<void> _showLocationSettingsDialog(String message) async {
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const ValueKey('city-location-settings-off-dialog'),
+        title: const Text('定位服务未开启'),
+        content: Text(
+          message.isEmpty ? LocationMessages.serviceDisabled : message,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            key: const ValueKey('city-open-location-settings'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('去开启'),
+          ),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return;
+    final ok = await ref.read(locationServiceProvider).openLocationSettings();
+    if (!mounted) return;
+    if (!ok) _snack('没能打开定位设置，请到系统设置里手动打开定位');
+  }
+
+  /// 打开「搜索城市」对话框；选中后立即写库设默认并刷新。
+  Future<void> _openCitySearch() async {
+    if (_locating) return;
+    final picked = await showCitySearchDialog(context);
+    if (picked == null || !mounted) return;
+    try {
+      final city =
+          await ref.read(cityServiceProvider).selectSearchResult(picked);
+      await _applySelectedCity(city);
+      if (!mounted) return;
+      setState(() {
+        _currentCity = city;
+        _presetDirty = false;
+        final idx = kCityPresets.indexWhere((p) => p.name == city.name);
+        _cityIndex = idx >= 0 ? idx : null;
+      });
+      _snack('已切换到：${city.name}');
+    } catch (_) {
+      if (mounted) _snack('保存城市失败，请重试');
+    }
+  }
+
   Future<void> _save() async {
     final host = _hostCtrl.text.trim();
     final key = _keyCtrl.text.trim();
@@ -356,45 +533,40 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       await store.save(WeatherCredentials(host: host, apiKey: key));
     }
 
-    final db = ref.read(dbProvider);
-    final now = DateTime.now();
-    final existing = await (db.select(db.cities)
-          ..where((t) => t.name.equals(_preset.name)))
-        .getSingleOrNull();
-    final cityId = existing?.id ??
-        await db.into(db.cities).insert(CitiesCompanion.insert(
-              name: _preset.name,
-              admArea: Value(_preset.admArea),
-              latitude: _preset.latitude,
-              longitude: _preset.longitude,
-              createdAt: now,
-            ));
-
-    final profile = await db.select(db.userProfiles).getSingleOrNull();
-    if (profile == null) {
-      await db.into(db.userProfiles).insert(UserProfilesCompanion.insert(
-            id: const Value(1),
-            defaultCityId: Value(cityId),
-            createdAt: now,
-            updatedAt: now,
-          ));
+    final repo = ref.read(cityRepositoryProvider);
+    final existing = await repo.defaultCity();
+    // 预设 chip 是「待保存」的：只有用户重新点了预设，或当前根本没有默认
+    // 城市（首启/老流程）时，保存才写预设城市。GPS/搜索选定立即生效，之后
+    // 按「保存」不得把它覆盖回预设。
+    final writePreset = _presetDirty || existing == null;
+    City? targetCity;
+    var wrotePreset = false;
+    if (writePreset) {
+      final preset = kCityPresets[_cityIndex ?? 0];
+      targetCity = await ref.read(cityServiceProvider).selectPreset(preset);
+      wrotePreset = true;
     } else {
-      await (db.update(db.userProfiles)..where((t) => t.id.equals(1))).write(
-        UserProfilesCompanion(
-          defaultCityId: Value(cityId),
-          updatedAt: Value(now),
-        ),
-      );
+      targetCity = existing;
     }
+    final city = targetCity;
 
     // 关键：改了 Key/城市必须让今天的缓存失效，否则 TTL 内还是旧数据
-    await ref.read(weatherRepositoryProvider).invalidateCache(cityId, now);
+    await ref.read(weatherRepositoryProvider).invalidateCache(
+          city.id,
+          DateTime.now(),
+        );
     ref.invalidate(credentialsProvider);
     ref.invalidate(profileProvider);
     ref.invalidate(defaultCityProvider);
     ref.invalidate(weatherProvider);
 
     if (!mounted) return;
+    if (wrotePreset) {
+      setState(() {
+        _currentCity = city;
+        _presetDirty = false;
+      });
+    }
     Navigator.of(context).maybePop();
   }
 
@@ -551,6 +723,106 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
     );
   }
 
+  /// 「所在城市」卡片：当前城市 + 使用当前位置 + 8 预设 + 搜索城市入口。
+  ///
+  /// 预设 chip 仍是「待保存」（点底部保存才写库）；「使用当前位置」与
+  /// 「搜索城市」选定后立即写库并设默认，之后按保存不会覆盖回预设。
+  Widget _buildCityCard(ThemeData theme) {
+    final currentName = _currentCity?.name;
+    return Card(
+      key: const ValueKey('city-card'),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text('所在城市', style: theme.textTheme.titleSmall),
+                ),
+                Icon(
+                  Icons.location_on_outlined,
+                  size: 20,
+                  color: theme.colorScheme.primary,
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              currentName == null ? '当前城市：未选择' : '当前城市：$currentName',
+              key: const ValueKey('city-current-label'),
+              style: theme.textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '切城市会重新取数，缓存同时作废。',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.tonalIcon(
+                  key: const ValueKey('city-use-current-location'),
+                  onPressed: _locating ? null : _useCurrentLocation,
+                  icon: _locating
+                      ? const SizedBox(
+                          key: ValueKey('city-location-progress'),
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.my_location, size: 18),
+                  label: Text(_locating ? '定位中…' : '使用当前位置'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (var i = 0; i < kCityPresets.length; i++)
+                  ChoiceChip(
+                    label: Text(kCityPresets[i].name),
+                    selected: i == _cityIndex,
+                    onSelected: _locating
+                        ? null
+                        : (_) => setState(() {
+                              _cityIndex = i;
+                              _presetDirty = true;
+                            }),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  key: const ValueKey('city-search-open'),
+                  onPressed: _locating ? null : _openCitySearch,
+                  icon: const Icon(Icons.search, size: 18),
+                  label: const Text('搜索城市'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '预设城市点「保存」生效；定位或搜索选城市会立即生效。'
+              '搜索只输入城市名（中文或拼音）。',
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -678,37 +950,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                 ),
                 const SizedBox(height: 12),
                 _buildReminderCard(theme),
-                Card(
-                  margin: EdgeInsets.zero,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('所在城市', style: theme.textTheme.titleSmall),
-                        const SizedBox(height: 4),
-                        Text(
-                          '切城市会重新取数，缓存同时作废。',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 4,
-                          children: [
-                            for (var i = 0; i < kCityPresets.length; i++)
-                              ChoiceChip(
-                                label: Text(kCityPresets[i].name),
-                                selected: i == _cityIndex,
-                                onSelected: (_) =>
-                                    setState(() => _cityIndex = i),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                _buildCityCard(theme),
               ],
             ),
       bottomNavigationBar: _loading

@@ -24,6 +24,8 @@ class OpenMeteoMapper {
     final winds = _list(hourly['wind_speed_10m']);
     final hums = _list(hourly['relative_humidity_2m']);
     final pops = _list(hourly['precipitation_probability']);
+    // R18：WMO 天气现象码（0 晴 / 3 阴 / 61 雨 …），旧缓存没有该字段时为 null。
+    final codes = _list(hourly['weather_code']);
 
     final out = <HourlyPoint>[];
     for (var i = 0; i < times.length; i++) {
@@ -39,6 +41,7 @@ class OpenMeteoMapper {
         windScale: beaufort(wind),
         windSpeedMs: wind,
         precipProbPct: _num(pops, i) ?? 0,
+        weatherCode: _num(codes, i)?.round(),
       ));
     }
     return out;

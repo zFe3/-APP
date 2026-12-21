@@ -21,6 +21,8 @@ class HomePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final weather = ref.watch(weatherProvider);
     final city = ref.watch(defaultCityProvider).value;
+    // 与穿搭卡同一个"现在"：天气卡当前天气现象/气温/体感与穿搭卡对齐。
+    final now = ref.watch(outfitClockProvider)();
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -74,6 +76,7 @@ class HomePage extends ConsumerWidget {
                   result: result,
                   cityName: city?.name ?? '当前城市',
                   onRetry: () => ref.invalidate(weatherProvider),
+                  now: now,
                 );
               },
             ),

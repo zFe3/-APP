@@ -1,6 +1,7 @@
 import '../core/constants/enums.dart';
 import 'models.dart';
 import 'outfit_service.dart';
+import 'weather_condition.dart';
 
 /// 手动替换后的固定提示：不拦用户，只提醒这套已经偏离算法推荐。
 const String kManualOutfitHint = '这套和推荐不太一样，可能不够暖，注意看体感';
@@ -240,6 +241,9 @@ class OutfitView {
     this.rNeed,
     this.rWear,
     this.score,
+    this.weatherLabel,
+    this.currentTempC,
+    this.currentFeelsC,
   });
 
   final List<OutfitPartView> parts;
@@ -267,6 +271,22 @@ class OutfitView {
   final double? rNeed;
   final double? rWear;
   final double? score;
+
+  /// R18：当前天气现象（晴 / 多云 / 阴 / …）；空 = 没有天气现象数据，不显示。
+  final String? weatherLabel;
+
+  /// R18：当前整点气温 / 体感（℃）；随锁定快照一起保存，锁定时不随刷新变。
+  final double? currentTempC;
+  final double? currentFeelsC;
+
+  /// 天气行展示数据；没有天气现象时不显示（不硬编"未知"占位）。
+  WeatherNow? get weatherNow => weatherLabel == null
+      ? null
+      : WeatherNow(
+          phenomenon: weatherLabel!,
+          tempC: currentTempC,
+          feelsC: currentFeelsC,
+        );
 
   OutfitPartView? partById(String id) {
     for (final p in parts) {
@@ -343,6 +363,9 @@ class OutfitView {
       rNeed: rNeed,
       rWear: rWear,
       score: score,
+      weatherLabel: weatherLabel,
+      currentTempC: currentTempC,
+      currentFeelsC: currentFeelsC,
     );
   }
 
@@ -402,6 +425,7 @@ class OutfitView {
     if (shoe != null) {
       parts.add(outfitPartFromShoe(shoe));
     }
+    final weatherNow = rec.weatherNow;
 
     return OutfitView(
       parts: parts,
@@ -432,6 +456,9 @@ class OutfitView {
       rNeed: s.rNeed,
       rWear: s.rWear,
       score: s.score,
+      weatherLabel: weatherNow?.phenomenon,
+      currentTempC: weatherNow?.tempC,
+      currentFeelsC: weatherNow?.feelsC,
     );
   }
 
@@ -458,6 +485,9 @@ class OutfitView {
     if (rNeed != null) 'rNeed': rNeed,
     if (rWear != null) 'rWear': rWear,
     if (score != null) 'score': score,
+    if (weatherLabel != null) 'weatherLabel': weatherLabel,
+    if (currentTempC != null) 'currentTempC': currentTempC,
+    if (currentFeelsC != null) 'currentFeelsC': currentFeelsC,
   };
 
   /// 宽松解析：缺字段降级为空/默认值，不抛异常；整体损坏由调用方吞掉。
@@ -508,6 +538,9 @@ class OutfitView {
       rNeed: d(json['rNeed']),
       rWear: d(json['rWear']),
       score: d(json['score']),
+      weatherLabel: json['weatherLabel'] as String?,
+      currentTempC: d(json['currentTempC']),
+      currentFeelsC: d(json['currentFeelsC']),
     );
   }
 }

@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/weather_repository.dart';
+import '../../../domain/weather_condition.dart';
 import '../../../domain/weather_digest.dart';
+import 'weather_now_row.dart';
 
 /// 天气卡片。**纯展示组件**：只吃一个 [WeatherLoadResult]，
 /// 不碰 IO、不碰 Provider，所以五种状态都能用 widget test 直接验。
@@ -11,11 +13,15 @@ class WeatherCard extends StatelessWidget {
     required this.result,
     required this.cityName,
     this.onRetry,
+    this.now,
   });
 
   final WeatherLoadResult result;
   final String cityName;
   final VoidCallback? onRetry;
+
+  /// "当前"时钟（测试可注入；默认本机时间）。只影响当前天气现象行。
+  final DateTime? now;
 
   @override
   Widget build(BuildContext context) {
@@ -31,6 +37,8 @@ class WeatherCard extends StatelessWidget {
     final tempHigh = digest.tempHigh;
     final peakWind = weather.hours.isEmpty ? null : digest.windScale;
     final peakPop = weather.hours.isEmpty ? null : digest.precipProb;
+    // R18：当前整点天气现象 + 当前气温/体感（与穿搭卡同一口径、同一组件）。
+    final nowWeather = weatherNowOf(weather.hours, now ?? DateTime.now());
 
     // 刚取到的缓存（分钟级）不值得提示，否则每次冷启动都跳一条黄条
     final showBadge = result.status != WeatherLoadStatus.fresh &&
@@ -61,6 +69,13 @@ class WeatherCard extends StatelessWidget {
                   _Badge(text: result.badge, tone: _Tone.neutral),
               ],
             ),
+            if (nowWeather != null) ...[
+              const SizedBox(height: 10),
+              WeatherNowRow(
+                key: const Key('weather-now'),
+                now: nowWeather,
+              ),
+            ],
             const SizedBox(height: 16),
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,

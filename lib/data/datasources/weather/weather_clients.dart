@@ -99,7 +99,7 @@ class OpenMeteoClient {
       // 关键：不指定就是 km/h，会让体感对比全是噪声
       'wind_speed_unit': 'ms',
       'hourly': 'temperature_2m,apparent_temperature,wind_speed_10m,'
-          'precipitation_probability,relative_humidity_2m',
+          'precipitation_probability,relative_humidity_2m,weather_code',
     });
 
     late http.Response resp;

@@ -23,6 +23,7 @@ import '../domain/outfit_view.dart';
 import '../domain/todo.dart';
 import '../domain/timetable/period_times.dart';
 import '../domain/timetable/week_mask.dart';
+import '../domain/weather_condition.dart';
 import '../domain/weather_digest.dart';
 
 final dbProvider = Provider<AppDatabase>((ref) {
@@ -346,6 +347,8 @@ final outfitDeckProvider = FutureProvider<List<OutfitRecommendation>>((
   final digest = WeatherDigest.from(result.weather!);
   final repo = ref.watch(outfitRepositoryProvider);
   final now = ref.watch(outfitClockProvider)();
+  // R18：当前整点天气现象/气温/体感随推荐一起带出，穿搭卡与天气卡共用同源。
+  final weatherNow = weatherNowOf(result.weather!.hours, now);
   // 个体偏置：老说冷就把需求整体抬一点。读不到就当 0，不影响出方案。
   var bias = 0.0;
   try {
@@ -361,6 +364,7 @@ final outfitDeckProvider = FutureProvider<List<OutfitRecommendation>>((
     activity: peVenue == null ? Activity.lesson : Activity.pe,
     peVenue: peVenue,
     rBias: bias,
+    weatherNow: weatherNow,
   );
 
   // 落库：不是为了历史，是为了让「今天这身怎么样」这条反馈有个落点。
@@ -412,15 +416,19 @@ final manualOutfitProvider = FutureProvider<OutfitView?>((ref) async {
   await ref.watch(shoeRowsProvider.future);
   final now = ref.watch(outfitClockProvider)();
   WeatherDigest? digest;
+  WeatherNow? weatherNow;
   try {
     final result = await ref.watch(weatherProvider.future);
     if (result != null && result.hasData) {
       digest = WeatherDigest.from(result.weather!);
+      weatherNow = weatherNowOf(result.weather!.hours, now);
     }
   } catch (_) {
     // 没天气也能显示手动那套；只隐藏天气行。
   }
-  return ref.watch(outfitRepositoryProvider).manualView(now, digest: digest);
+  return ref
+      .watch(outfitRepositoryProvider)
+      .manualView(now, digest: digest, weatherNow: weatherNow);
 });
 
 /// 「今天这身穿着怎么样」——一次点击写进 `calibration_bins`，并**立刻**重算。

@@ -182,11 +182,16 @@ class WeatherMerger {
           feelsC: (a.feelsC! + b.feelsC!) / 2,
           // 降水概率取较大者：漏报的代价远高于多带一把伞
           precipProbPct: _max(b.precipProbPct, a.precipProbPct),
+          // 天气现象跟着逐小时配对走：WMO 码优先参考源，和风文本兜底。
+          weatherCode: a.weatherCode ?? b.weatherCode,
+          condition: b.condition ?? a.condition,
         ));
       } else {
         hours.add(b.copyWith(
           feelsC: b.feelsC ?? a.feelsC,
           precipProbPct: _max(b.precipProbPct, a.precipProbPct),
+          weatherCode: a.weatherCode ?? b.weatherCode,
+          condition: b.condition ?? a.condition,
         ));
       }
     }

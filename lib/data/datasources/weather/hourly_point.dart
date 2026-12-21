@@ -9,6 +9,7 @@ class HourlyPoint {
     required this.precipProbPct,
     this.feelsC,
     this.condition,
+    this.weatherCode,
   });
 
   /// 本地时间，精确到小时（配对键 = 前 13 位字符）
@@ -24,6 +25,10 @@ class HourlyPoint {
   final double precipProbPct;
   final String? condition;
 
+  /// WMO 天气现象码（Open-Meteo `weather_code`；和风没有该码，保持 null，
+  /// 由 `condition` 文本兜底归一到同一组天气现象词）。
+  final int? weatherCode;
+
   String get key =>
       '${localTime.year.toString().padLeft(4, '0')}-'
       '${localTime.month.toString().padLeft(2, '0')}-'
@@ -32,7 +37,13 @@ class HourlyPoint {
 
   int get hour => localTime.hour;
 
-  HourlyPoint copyWith({double? feelsC, double? precipProbPct}) => HourlyPoint(
+  HourlyPoint copyWith({
+    double? feelsC,
+    double? precipProbPct,
+    int? weatherCode,
+    String? condition,
+  }) =>
+      HourlyPoint(
         localTime: localTime,
         tempC: tempC,
         feelsC: feelsC ?? this.feelsC,
@@ -41,6 +52,7 @@ class HourlyPoint {
         windSpeedMs: windSpeedMs,
         precipProbPct: precipProbPct ?? this.precipProbPct,
         condition: condition,
+        weatherCode: weatherCode ?? this.weatherCode,
       );
 
   @override
@@ -58,6 +70,7 @@ class HourlyPoint {
         'wms': windSpeedMs,
         'pop': precipProbPct,
         if (condition != null) 'cond': condition,
+        if (weatherCode != null) 'wc': weatherCode,
       };
 
   factory HourlyPoint.fromJson(Map<String, dynamic> json) => HourlyPoint(
@@ -69,5 +82,6 @@ class HourlyPoint {
         windSpeedMs: (json['wms'] as num?)?.toDouble() ?? 0,
         precipProbPct: (json['pop'] as num?)?.toDouble() ?? 0,
         condition: json['cond'] as String?,
+        weatherCode: (json['wc'] as num?)?.toInt(),
       );
 }
