@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/enums.dart';
+import '../../../domain/laundry.dart';
 import '../../../domain/models.dart';
 import '../../../domain/outfit_service.dart';
 
@@ -42,12 +43,12 @@ class OutfitCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final s = rec.solution;
-    final outerLayers = [
-      if (s.outer != null) s.outer!.name,
-      if (s.shell != null) s.shell!.name,
+    final outerLayers = <ClothingItem>[
+      if (s.outer != null) s.outer!,
+      if (s.shell != null) s.shell!,
     ];
-    final accessories = s.accessories.map((a) => a.name).toList();
-    final optional = s.optionalAccessories.map((a) => a.name).toList();
+    final accessories = s.accessories;
+    final optional = s.optionalAccessories;
 
     return Card(
       margin: EdgeInsets.zero,
@@ -81,40 +82,64 @@ class OutfitCard extends StatelessWidget {
             const SizedBox(height: 14),
             _Line(
               label: '上身',
-              value: [s.base.name, if (s.mid != null) s.mid!.name].join(' + '),
+              value: _WornParts(
+                entries: [
+                  _WornEntry.of(s.base),
+                  if (s.mid != null) _WornEntry.of(s.mid!),
+                ],
+              ),
               icon: Icons.checkroom,
             ),
             if (outerLayers.isNotEmpty)
               _Line(
                 label: '外层',
-                value: outerLayers.join(' + '),
+                value: _WornParts(
+                  entries: [for (final c in outerLayers) _WornEntry.of(c)],
+                ),
                 icon: Icons.ac_unit,
               ),
             // 连体衣自带下摆，没有下装那一行
             if (s.bottom != null || s.bottomInner != null)
               _Line(
                 label: '下装',
-                value: [
-                  if (s.bottomInner != null) s.bottomInner!.name,
-                  if (s.bottom != null) s.bottom!.name,
-                ].join(' + '),
+                value: _WornParts(
+                  entries: [
+                    if (s.bottomInner != null) _WornEntry.of(s.bottomInner!),
+                    if (s.bottom != null) _WornEntry.of(s.bottom!),
+                  ],
+                ),
                 icon: Icons.accessibility_new,
               ),
             _Line(
               label: '鞋',
-              value: rec.shoes.shoe?.name ?? '—',
+              value: rec.shoes.shoe == null
+                  ? Text('—', style: theme.textTheme.bodyMedium)
+                  : _WornParts(
+                      entries: [
+                        _WornEntry(
+                          id: rec.shoes.shoe!.id,
+                          name: rec.shoes.shoe!.name,
+                        ),
+                      ],
+                    ),
               icon: Icons.do_not_step_outlined,
             ),
             if (accessories.isNotEmpty)
               _Line(
                 label: '配件',
-                value: '${accessories.join(" · ")}（参与保暖计算）',
+                value: _WornParts(
+                  entries: [for (final a in accessories) _WornEntry.of(a)],
+                  note: '（参与保暖计算）',
+                ),
                 icon: Icons.watch,
               ),
             if (optional.isNotEmpty)
               _Line(
                 label: '可选',
-                value: '${optional.join(" · ")}（不影响保暖，按需自取）',
+                value: _WornParts(
+                  entries: [for (final a in optional) _WornEntry.of(a)],
+                  note: '（不影响保暖，按需自取）',
+                ),
                 icon: Icons.lightbulb_outline,
               ),
             const SizedBox(height: 12),
@@ -273,7 +298,7 @@ class _Line extends StatelessWidget {
   const _Line({required this.label, required this.value, required this.icon});
 
   final String label;
-  final String value;
+  final Widget value;
   final IconData icon;
 
   @override
@@ -291,9 +316,145 @@ class _Line extends StatelessWidget {
             child: Text(label, style: theme.textTheme.bodySmall),
           ),
           Expanded(
-            child: Text(value, style: theme.textTheme.bodyMedium),
+            child: value,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 今日穿搭里的一件「部件」。id 是领域 id（`c12` / `s3` / `acc-*`）。
+class _WornEntry {
+  const _WornEntry({required this.id, required this.name});
+
+  factory _WornEntry.of(ClothingItem item) =>
+      _WornEntry(id: item.id, name: item.name);
+
+  final String id;
+  final String name;
+}
+
+/// 一行里的部件：落库的衣/鞋可长按拖到脏衣篓；内置配件（无数据库行）只展示。
+class _WornParts extends StatelessWidget {
+  const _WornParts({required this.entries, this.note});
+
+  final List<_WornEntry> entries;
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Wrap(
+      spacing: 4,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (var i = 0; i < entries.length; i++) ...[
+          if (i > 0) Text('+', style: theme.textTheme.bodySmall),
+          _DraggableWornPart(entry: entries[i]),
+        ],
+        if (note != null) Text(note!, style: theme.textTheme.bodySmall),
+      ],
+    );
+  }
+}
+
+class _DraggableWornPart extends StatelessWidget {
+  const _DraggableWornPart({required this.entry});
+
+  final _WornEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final ref = laundryRefFromWornId(entry.id, entry.name);
+    final chip = _PartChip(name: entry.name, draggable: ref != null);
+    if (ref == null) return chip;
+    return LongPressDraggable<LaundryRef>(
+      key: Key('outfit-drag-${ref.kind.name}-${ref.id}'),
+      data: ref,
+      rootOverlay: true,
+      feedback: _DragFeedback(name: entry.name),
+      childWhenDragging: Opacity(opacity: 0.35, child: chip),
+      child: chip,
+    );
+  }
+}
+
+class _PartChip extends StatelessWidget {
+  const _PartChip({required this.name, required this.draggable});
+
+  final String name;
+  final bool draggable;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: draggable ? theme.colorScheme.surfaceContainerHighest : null,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (draggable) ...[
+            Icon(
+              Icons.drag_indicator,
+              size: 12,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 2),
+          ],
+          Flexible(
+            child: Text(
+              name,
+              style: theme.textTheme.bodyMedium,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 拖拽时跟随手指的提示：告诉用户松手会放进脏衣篓。
+class _DragFeedback extends StatelessWidget {
+  const _DragFeedback({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: Colors.transparent,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.primary,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.shopping_basket_outlined,
+              size: 16,
+              color: theme.colorScheme.onPrimary,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              '$name → 脏衣篓',
+              style: TextStyle(
+                color: theme.colorScheme.onPrimary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

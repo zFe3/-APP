@@ -56,10 +56,20 @@ void main() {
     expect(await File('${dir.path}/app.db.v5.bak').exists(), isFalse);
   });
 
-  test('已是 v7 不备份；备份已存在时不覆盖', () async {
-    final v7 = await makeDb(7);
-    await backupDatabaseBeforeMigration(v7, dir.path);
-    expect(await File('${dir.path}/app.db.v7.bak').exists(), isFalse);
+  test('v7 库打开前复制为 app.db.v7.bak，内容一致（R16 v8 迁移用）', () async {
+    final file = await makeDb(7);
+    await backupDatabaseBeforeMigration(file, dir.path);
+
+    final bak = File('${dir.path}/app.db.v7.bak');
+    expect(await bak.exists(), isTrue);
+    expect(await bak.readAsBytes(), await file.readAsBytes());
+    expect(await File('${dir.path}/app.db.v6.bak').exists(), isFalse);
+  });
+
+  test('已是 v8 不备份；备份已存在时不覆盖', () async {
+    final v8 = await makeDb(8);
+    await backupDatabaseBeforeMigration(v8, dir.path);
+    expect(await File('${dir.path}/app.db.v8.bak').exists(), isFalse);
 
     final sentinel = File('${dir.path}/app.db.v4.bak');
     await sentinel.writeAsString('old-backup');

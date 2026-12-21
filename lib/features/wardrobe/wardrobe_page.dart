@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,15 +7,38 @@ import '../../app/providers.dart';
 import '../../core/constants/enums.dart';
 import '../../data/db/app_database.dart';
 import '../../domain/demo_wardrobe.dart';
+import '../../domain/laundry.dart';
 import '../../domain/models.dart';
 import 'item_form.dart';
 
 /// 衣柜页：自己录入 / 从常用清单批量添加 / 编辑 / 归档。
-class WardrobePage extends ConsumerWidget {
+class WardrobePage extends ConsumerStatefulWidget {
   const WardrobePage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<WardrobePage> createState() => _WardrobePageState();
+}
+
+class _WardrobePageState extends ConsumerState<WardrobePage> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_settleOnOpen());
+    });
+  }
+
+  /// 打开衣柜时先结算到期晾晒；到期的回到可穿，同时刷新推荐/脏衣篓入口。
+  Future<void> _settleOnOpen() async {
+    try {
+      await ref.read(laundryProvider.notifier).reload();
+    } catch (e) {
+      debugPrint('[R16] wardrobe settlement failed: $e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final rows = ref.watch(wardrobeRowsProvider);
     final shoes = ref.watch(shoeRowsProvider);
 
@@ -52,15 +77,18 @@ class WardrobePage extends ConsumerWidget {
                     subtitle: Text('保暖 ${s.warmth} · 透气 ${s.breathability}'
                         '${s.waterproof ? " · 防水" : ""}'),
                     onTap: () => _openEditShoe(context, s),
-                    trailing: IconButton(
-                      tooltip: '移除',
-                      icon: const Icon(Icons.remove_circle_outline),
-                      onPressed: () async {
-                        await ref
-                            .read(wardrobeRepositoryProvider)
-                            .archiveShoe(s.id);
-                        ref.invalidate(shoeRowsProvider);
-                      },
+                    trailing: _rowMenu(
+                      context,
+                      key: Key('wardrobe-menu-shoe-${s.id}'),
+                      onLaundry: () => _moveToLaundry(
+                        context,
+                        LaundryRef(
+                          kind: LaundryKind.shoe,
+                          id: s.id,
+                          name: s.name,
+                        ),
+                      ),
+                      onArchive: () => _archiveShoe(s.id),
                     ),
                   ),
               ],
@@ -112,18 +140,97 @@ class WardrobePage extends ConsumerWidget {
             if (c.waterproof) '防水',
           ].join(' · ')),
           onTap: () => _openEdit(context, c),
-          trailing: IconButton(
-            tooltip: '移除',
-            icon: const Icon(Icons.remove_circle_outline),
-            onPressed: () async {
-              await ref.read(wardrobeRepositoryProvider).archiveClothing(c.id);
-              ref.invalidate(wardrobeRowsProvider);
-            },
+          trailing: _rowMenu(
+            context,
+            key: Key('wardrobe-menu-clothing-${c.id}'),
+            onLaundry: () => _moveToLaundry(
+              context,
+              LaundryRef(
+                kind: LaundryKind.clothing,
+                id: c.id,
+                name: c.name,
+              ),
+            ),
+            onArchive: () => _archiveClothing(c.id),
           ),
         ));
       }
     }
     return widgets;
+  }
+
+  Widget _rowMenu(
+    BuildContext context, {
+    required Key key,
+    required VoidCallback onLaundry,
+    required VoidCallback onArchive,
+  }) {
+    return PopupMenuButton<String>(
+      key: key,
+      tooltip: '更多',
+      onSelected: (action) {
+        if (action == 'laundry') {
+          onLaundry();
+        } else if (action == 'archive') {
+          onArchive();
+        }
+      },
+      itemBuilder: (_) => const [
+        PopupMenuItem<String>(
+          value: 'laundry',
+          child: Row(
+            children: [
+              Icon(Icons.shopping_basket_outlined, size: 20),
+              SizedBox(width: 8),
+              Text('放进脏衣篓'),
+            ],
+          ),
+        ),
+        PopupMenuItem<String>(
+          value: 'archive',
+          child: Row(
+            children: [
+              Icon(Icons.remove_circle_outline, size: 20),
+              SizedBox(width: 8),
+              Text('移除'),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _moveToLaundry(BuildContext context, LaundryRef item) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      final changed =
+          await ref.read(laundryProvider.notifier).sendToLaundry(item);
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(
+            changed == 0
+                ? '${item.name} 已经不在可穿衣柜里'
+                : '${item.name} 已放进脏衣篓（清洗中）',
+          ),
+        ),
+      );
+    } catch (_) {
+      messenger?.showSnackBar(
+        const SnackBar(content: Text('放进脏衣篓失败，请再试一次')),
+      );
+    }
+  }
+
+  Future<void> _archiveClothing(int id) async {
+    await ref.read(wardrobeRepositoryProvider).archiveClothing(id);
+    ref.invalidate(wardrobeRowsProvider);
+    ref.invalidate(outfitProvider);
+  }
+
+  Future<void> _archiveShoe(int id) async {
+    await ref.read(wardrobeRepositoryProvider).archiveShoe(id);
+    ref.invalidate(shoeRowsProvider);
+    ref.invalidate(outfitProvider);
   }
 
   Future<void> _openAdd(BuildContext context, WidgetRef ref) async {

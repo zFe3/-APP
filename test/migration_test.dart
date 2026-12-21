@@ -1,10 +1,11 @@
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNull;
 import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:student_overview/core/constants/enums.dart';
 import 'package:student_overview/data/db/app_database.dart';
 import 'package:student_overview/data/repositories/focus_repository.dart';
 import 'package:student_overview/data/repositories/todo_repository.dart';
+import 'package:student_overview/data/repositories/wardrobe_repository.dart';
 import 'package:student_overview/domain/todo.dart';
 
 import 'generated/schema.dart';
@@ -43,9 +44,9 @@ void main() {
           ),
         );
 
-    // 3. 升级到最新结构并校验（原来这里验证到 v2；schema 升到 v7 后
+    // 3. 升级到最新结构并校验（原来这里验证到 v2；schema 升到 v8 后
     // 旧断言（老数据还在、新表可用）保持不变，只把目标版本换成最新）
-    await verifier.migrateAndValidate(db, 7);
+    await verifier.migrateAndValidate(db, 8);
 
     // 4. 老数据还在，新表可用
     final snapshots = await db.select(db.weatherSnapshots).get();
@@ -84,7 +85,9 @@ void main() {
       "VALUES (1, '[]', 1)",
     );
 
-    await verifier.migrateAndValidate(db, 4);
+    // 旧断言（旧课表保留、周次位图归零、节次号留空）不变；schema 升到 v8 后
+    // 校验目标一并迁到最新。
+    await verifier.migrateAndValidate(db, 8);
 
     final rows = await db.select(db.scheduleSlots).get();
     expect(rows, hasLength(1));
@@ -155,7 +158,7 @@ void main() {
     );
 
     final db = AppDatabase.forTesting(schema.newConnection());
-    await verifier.migrateAndValidate(db, 7);
+    await verifier.migrateAndValidate(db, 8);
 
     final profile = await db.select(db.userProfiles).getSingle();
     expect(profile.notifyEnabled, isTrue, reason: '提醒设置不能因迁移丢失');
@@ -375,6 +378,79 @@ void main() {
     final connection = await verifier.startAt(7);
     final db = AppDatabase.forTesting(connection);
     await verifier.migrateAndValidate(db, 7);
+    await db.close();
+  });
+
+  test('v7 → v8：旧衣柜/鞋数据保留，两个洗衣列均为 NULL；升级后可写入', () async {
+    final schema = await verifier.schemaAt(7);
+    final raw = schema.rawDatabase;
+    raw.execute(
+      'INSERT INTO clothings '
+      '(id, name, layer_role, warmth, status, created_at, updated_at) '
+      "VALUES (1, '羽绒服', 'insulation', 9, 'available', 1797000000, 1797000000)",
+    );
+    raw.execute(
+      'INSERT INTO clothings '
+      '(id, name, layer_role, warmth, status, created_at, updated_at) '
+      "VALUES (2, '旧在洗外套', 'shell', 6, 'laundry', 1797000000, 1797000000)",
+    );
+    raw.execute(
+      'INSERT INTO shoes '
+      '(id, name, warmth, created_at, updated_at) '
+      "VALUES (1, '运动鞋', 4, 1797000000, 1797000000)",
+    );
+
+    final db = AppDatabase.forTesting(schema.newConnection());
+    await verifier.migrateAndValidate(db, 8);
+
+    final clothings = await db.select(db.clothings).get();
+    final shoes = await db.select(db.shoes).get();
+    expect(clothings, hasLength(2));
+    expect(shoes, hasLength(1));
+    expect(clothings.map((c) => c.name), containsAll(['羽绒服', '旧在洗外套']));
+    expect(clothings.any((c) => c.status == WearStatus.laundry), isTrue,
+        reason: '旧 status 原样保留');
+    expect(clothings.every((c) => c.laundryDoneAt == null), isTrue,
+        reason: '旧数据 laundry_done_at 留空 = 清洗中');
+    expect(clothings.every((c) => c.dryDays == null), isTrue,
+        reason: '旧数据 dry_days 留空 = 默认 2 天');
+    expect(shoes.single.laundryDoneAt, isNull);
+    expect(shoes.single.dryDays, isNull);
+
+    // 升级后新列可写：把旧的「在洗」外套一键洗完，记下洗完时刻。
+    final now = DateTime(2026, 12, 21, 20);
+    final repo = WardrobeRepository(db, clock: () => now);
+    expect(await repo.washAll(), 1);
+    final washed = await (db.select(db.clothings)
+          ..where((t) => t.id.equals(2)))
+        .getSingle();
+    expect(washed.laundryDoneAt, now);
+    expect(washed.dryDays, isNull);
+
+    // 洗完日 +2 天当天可穿；提前一天仍在晾晒。
+    expect(await repo.settleLaundry(DateTime(2026, 12, 22, 23, 59)), 0);
+    expect(
+      await (db.select(db.clothings)..where((t) => t.id.equals(2)))
+          .getSingle()
+          .then((c) => c.status),
+      WearStatus.laundry,
+    );
+    expect(await repo.settleLaundry(DateTime(2026, 12, 23)), 1);
+    final settled = await (db.select(db.clothings)
+          ..where((t) => t.id.equals(2)))
+        .getSingle();
+    expect(settled.status, WearStatus.available);
+    expect(settled.laundryDoneAt, isNull);
+    expect(settled.dryDays, isNull);
+    expect(await repo.rows(), hasLength(2));
+
+    await db.close();
+  });
+
+  test('v8 全新建库结构正确', () async {
+    final connection = await verifier.startAt(8);
+    final db = AppDatabase.forTesting(connection);
+    await verifier.migrateAndValidate(db, 8);
     await db.close();
   });
 }

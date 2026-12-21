@@ -165,6 +165,29 @@ class $ClothingsTable extends Clothings
         requiredDuringInsert: false,
         defaultValue: const Constant('available'),
       ).withConverter<WearStatus>($ClothingsTable.$converterstatus);
+  static const VerificationMeta _laundryDoneAtMeta = const VerificationMeta(
+    'laundryDoneAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> laundryDoneAt =
+      GeneratedColumn<DateTime>(
+        'laundry_done_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _dryDaysMeta = const VerificationMeta(
+    'dryDays',
+  );
+  @override
+  late final GeneratedColumn<int> dryDays = GeneratedColumn<int>(
+    'dry_days',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _isFavoriteMeta = const VerificationMeta(
     'isFavorite',
   );
@@ -261,6 +284,8 @@ class $ClothingsTable extends Clothings
     formality,
     activityTags,
     status,
+    laundryDoneAt,
+    dryDays,
     isFavorite,
     lastWornAt,
     wornCount,
@@ -349,6 +374,21 @@ class $ClothingsTable extends Clothings
           data['activity_tags']!,
           _activityTagsMeta,
         ),
+      );
+    }
+    if (data.containsKey('laundry_done_at')) {
+      context.handle(
+        _laundryDoneAtMeta,
+        laundryDoneAt.isAcceptableOrUnknown(
+          data['laundry_done_at']!,
+          _laundryDoneAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('dry_days')) {
+      context.handle(
+        _dryDaysMeta,
+        dryDays.isAcceptableOrUnknown(data['dry_days']!, _dryDaysMeta),
       );
     }
     if (data.containsKey('is_favorite')) {
@@ -471,6 +511,14 @@ class $ClothingsTable extends Clothings
           data['${effectivePrefix}status'],
         )!,
       ),
+      laundryDoneAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}laundry_done_at'],
+      ),
+      dryDays: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}dry_days'],
+      ),
       isFavorite: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}is_favorite'],
@@ -534,6 +582,14 @@ class Clothing extends DataClass implements Insertable<Clothing> {
   final int formality;
   final String activityTags;
   final WearStatus status;
+
+  /// 洗衣时刻：NULL = 还在脏衣篓「清洗中」；非空 = 已洗完、正在晾晒。
+  ///
+  /// 只与 `status=laundry` 搭配使用；到期结算后清回 NULL，回到可穿。
+  final DateTime? laundryDoneAt;
+
+  /// 该件晾干天数；NULL = 默认 2 天。
+  final int? dryDays;
   final bool isFavorite;
   final DateTime? lastWornAt;
   final int wornCount;
@@ -556,6 +612,8 @@ class Clothing extends DataClass implements Insertable<Clothing> {
     required this.formality,
     required this.activityTags,
     required this.status,
+    this.laundryDoneAt,
+    this.dryDays,
     required this.isFavorite,
     this.lastWornAt,
     required this.wornCount,
@@ -599,6 +657,12 @@ class Clothing extends DataClass implements Insertable<Clothing> {
         $ClothingsTable.$converterstatus.toSql(status),
       );
     }
+    if (!nullToAbsent || laundryDoneAt != null) {
+      map['laundry_done_at'] = Variable<DateTime>(laundryDoneAt);
+    }
+    if (!nullToAbsent || dryDays != null) {
+      map['dry_days'] = Variable<int>(dryDays);
+    }
     map['is_favorite'] = Variable<bool>(isFavorite);
     if (!nullToAbsent || lastWornAt != null) {
       map['last_worn_at'] = Variable<DateTime>(lastWornAt);
@@ -637,6 +701,12 @@ class Clothing extends DataClass implements Insertable<Clothing> {
       formality: Value(formality),
       activityTags: Value(activityTags),
       status: Value(status),
+      laundryDoneAt: laundryDoneAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(laundryDoneAt),
+      dryDays: dryDays == null && nullToAbsent
+          ? const Value.absent()
+          : Value(dryDays),
       isFavorite: Value(isFavorite),
       lastWornAt: lastWornAt == null && nullToAbsent
           ? const Value.absent()
@@ -677,6 +747,8 @@ class Clothing extends DataClass implements Insertable<Clothing> {
       status: $ClothingsTable.$converterstatus.fromJson(
         serializer.fromJson<String>(json['status']),
       ),
+      laundryDoneAt: serializer.fromJson<DateTime?>(json['laundryDoneAt']),
+      dryDays: serializer.fromJson<int?>(json['dryDays']),
       isFavorite: serializer.fromJson<bool>(json['isFavorite']),
       lastWornAt: serializer.fromJson<DateTime?>(json['lastWornAt']),
       wornCount: serializer.fromJson<int>(json['wornCount']),
@@ -710,6 +782,8 @@ class Clothing extends DataClass implements Insertable<Clothing> {
       'status': serializer.toJson<String>(
         $ClothingsTable.$converterstatus.toJson(status),
       ),
+      'laundryDoneAt': serializer.toJson<DateTime?>(laundryDoneAt),
+      'dryDays': serializer.toJson<int?>(dryDays),
       'isFavorite': serializer.toJson<bool>(isFavorite),
       'lastWornAt': serializer.toJson<DateTime?>(lastWornAt),
       'wornCount': serializer.toJson<int>(wornCount),
@@ -735,6 +809,8 @@ class Clothing extends DataClass implements Insertable<Clothing> {
     int? formality,
     String? activityTags,
     WearStatus? status,
+    Value<DateTime?> laundryDoneAt = const Value.absent(),
+    Value<int?> dryDays = const Value.absent(),
     bool? isFavorite,
     Value<DateTime?> lastWornAt = const Value.absent(),
     int? wornCount,
@@ -757,6 +833,10 @@ class Clothing extends DataClass implements Insertable<Clothing> {
     formality: formality ?? this.formality,
     activityTags: activityTags ?? this.activityTags,
     status: status ?? this.status,
+    laundryDoneAt: laundryDoneAt.present
+        ? laundryDoneAt.value
+        : this.laundryDoneAt,
+    dryDays: dryDays.present ? dryDays.value : this.dryDays,
     isFavorite: isFavorite ?? this.isFavorite,
     lastWornAt: lastWornAt.present ? lastWornAt.value : this.lastWornAt,
     wornCount: wornCount ?? this.wornCount,
@@ -785,6 +865,10 @@ class Clothing extends DataClass implements Insertable<Clothing> {
           ? data.activityTags.value
           : this.activityTags,
       status: data.status.present ? data.status.value : this.status,
+      laundryDoneAt: data.laundryDoneAt.present
+          ? data.laundryDoneAt.value
+          : this.laundryDoneAt,
+      dryDays: data.dryDays.present ? data.dryDays.value : this.dryDays,
       isFavorite: data.isFavorite.present
           ? data.isFavorite.value
           : this.isFavorite,
@@ -816,6 +900,8 @@ class Clothing extends DataClass implements Insertable<Clothing> {
           ..write('formality: $formality, ')
           ..write('activityTags: $activityTags, ')
           ..write('status: $status, ')
+          ..write('laundryDoneAt: $laundryDoneAt, ')
+          ..write('dryDays: $dryDays, ')
           ..write('isFavorite: $isFavorite, ')
           ..write('lastWornAt: $lastWornAt, ')
           ..write('wornCount: $wornCount, ')
@@ -843,6 +929,8 @@ class Clothing extends DataClass implements Insertable<Clothing> {
     formality,
     activityTags,
     status,
+    laundryDoneAt,
+    dryDays,
     isFavorite,
     lastWornAt,
     wornCount,
@@ -869,6 +957,8 @@ class Clothing extends DataClass implements Insertable<Clothing> {
           other.formality == this.formality &&
           other.activityTags == this.activityTags &&
           other.status == this.status &&
+          other.laundryDoneAt == this.laundryDoneAt &&
+          other.dryDays == this.dryDays &&
           other.isFavorite == this.isFavorite &&
           other.lastWornAt == this.lastWornAt &&
           other.wornCount == this.wornCount &&
@@ -893,6 +983,8 @@ class ClothingsCompanion extends UpdateCompanion<Clothing> {
   final Value<int> formality;
   final Value<String> activityTags;
   final Value<WearStatus> status;
+  final Value<DateTime?> laundryDoneAt;
+  final Value<int?> dryDays;
   final Value<bool> isFavorite;
   final Value<DateTime?> lastWornAt;
   final Value<int> wornCount;
@@ -915,6 +1007,8 @@ class ClothingsCompanion extends UpdateCompanion<Clothing> {
     this.formality = const Value.absent(),
     this.activityTags = const Value.absent(),
     this.status = const Value.absent(),
+    this.laundryDoneAt = const Value.absent(),
+    this.dryDays = const Value.absent(),
     this.isFavorite = const Value.absent(),
     this.lastWornAt = const Value.absent(),
     this.wornCount = const Value.absent(),
@@ -938,6 +1032,8 @@ class ClothingsCompanion extends UpdateCompanion<Clothing> {
     this.formality = const Value.absent(),
     this.activityTags = const Value.absent(),
     this.status = const Value.absent(),
+    this.laundryDoneAt = const Value.absent(),
+    this.dryDays = const Value.absent(),
     this.isFavorite = const Value.absent(),
     this.lastWornAt = const Value.absent(),
     this.wornCount = const Value.absent(),
@@ -965,6 +1061,8 @@ class ClothingsCompanion extends UpdateCompanion<Clothing> {
     Expression<int>? formality,
     Expression<String>? activityTags,
     Expression<String>? status,
+    Expression<DateTime>? laundryDoneAt,
+    Expression<int>? dryDays,
     Expression<bool>? isFavorite,
     Expression<DateTime>? lastWornAt,
     Expression<int>? wornCount,
@@ -988,6 +1086,8 @@ class ClothingsCompanion extends UpdateCompanion<Clothing> {
       if (formality != null) 'formality': formality,
       if (activityTags != null) 'activity_tags': activityTags,
       if (status != null) 'status': status,
+      if (laundryDoneAt != null) 'laundry_done_at': laundryDoneAt,
+      if (dryDays != null) 'dry_days': dryDays,
       if (isFavorite != null) 'is_favorite': isFavorite,
       if (lastWornAt != null) 'last_worn_at': lastWornAt,
       if (wornCount != null) 'worn_count': wornCount,
@@ -1013,6 +1113,8 @@ class ClothingsCompanion extends UpdateCompanion<Clothing> {
     Value<int>? formality,
     Value<String>? activityTags,
     Value<WearStatus>? status,
+    Value<DateTime?>? laundryDoneAt,
+    Value<int?>? dryDays,
     Value<bool>? isFavorite,
     Value<DateTime?>? lastWornAt,
     Value<int>? wornCount,
@@ -1036,6 +1138,8 @@ class ClothingsCompanion extends UpdateCompanion<Clothing> {
       formality: formality ?? this.formality,
       activityTags: activityTags ?? this.activityTags,
       status: status ?? this.status,
+      laundryDoneAt: laundryDoneAt ?? this.laundryDoneAt,
+      dryDays: dryDays ?? this.dryDays,
       isFavorite: isFavorite ?? this.isFavorite,
       lastWornAt: lastWornAt ?? this.lastWornAt,
       wornCount: wornCount ?? this.wornCount,
@@ -1097,6 +1201,12 @@ class ClothingsCompanion extends UpdateCompanion<Clothing> {
         $ClothingsTable.$converterstatus.toSql(status.value),
       );
     }
+    if (laundryDoneAt.present) {
+      map['laundry_done_at'] = Variable<DateTime>(laundryDoneAt.value);
+    }
+    if (dryDays.present) {
+      map['dry_days'] = Variable<int>(dryDays.value);
+    }
     if (isFavorite.present) {
       map['is_favorite'] = Variable<bool>(isFavorite.value);
     }
@@ -1138,6 +1248,8 @@ class ClothingsCompanion extends UpdateCompanion<Clothing> {
           ..write('formality: $formality, ')
           ..write('activityTags: $activityTags, ')
           ..write('status: $status, ')
+          ..write('laundryDoneAt: $laundryDoneAt, ')
+          ..write('dryDays: $dryDays, ')
           ..write('isFavorite: $isFavorite, ')
           ..write('lastWornAt: $lastWornAt, ')
           ..write('wornCount: $wornCount, ')
@@ -1285,6 +1397,29 @@ class $ShoesTable extends Shoes with TableInfo<$ShoesTable, Shoe> {
         requiredDuringInsert: false,
         defaultValue: const Constant('available'),
       ).withConverter<WearStatus>($ShoesTable.$converterstatus);
+  static const VerificationMeta _laundryDoneAtMeta = const VerificationMeta(
+    'laundryDoneAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> laundryDoneAt =
+      GeneratedColumn<DateTime>(
+        'laundry_done_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _dryDaysMeta = const VerificationMeta(
+    'dryDays',
+  );
+  @override
+  late final GeneratedColumn<int> dryDays = GeneratedColumn<int>(
+    'dry_days',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _lastWornAtMeta = const VerificationMeta(
     'lastWornAt',
   );
@@ -1343,6 +1478,8 @@ class $ShoesTable extends Shoes with TableInfo<$ShoesTable, Shoe> {
     activityTags,
     imagePath,
     status,
+    laundryDoneAt,
+    dryDays,
     lastWornAt,
     wornCount,
     createdAt,
@@ -1417,6 +1554,21 @@ class $ShoesTable extends Shoes with TableInfo<$ShoesTable, Shoe> {
       context.handle(
         _imagePathMeta,
         imagePath.isAcceptableOrUnknown(data['image_path']!, _imagePathMeta),
+      );
+    }
+    if (data.containsKey('laundry_done_at')) {
+      context.handle(
+        _laundryDoneAtMeta,
+        laundryDoneAt.isAcceptableOrUnknown(
+          data['laundry_done_at']!,
+          _laundryDoneAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('dry_days')) {
+      context.handle(
+        _dryDaysMeta,
+        dryDays.isAcceptableOrUnknown(data['dry_days']!, _dryDaysMeta),
       );
     }
     if (data.containsKey('last_worn_at')) {
@@ -1507,6 +1659,14 @@ class $ShoesTable extends Shoes with TableInfo<$ShoesTable, Shoe> {
           data['${effectivePrefix}status'],
         )!,
       ),
+      laundryDoneAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}laundry_done_at'],
+      ),
+      dryDays: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}dry_days'],
+      ),
       lastWornAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}last_worn_at'],
@@ -1549,6 +1709,8 @@ class Shoe extends DataClass implements Insertable<Shoe> {
   final String activityTags;
   final String? imagePath;
   final WearStatus status;
+  final DateTime? laundryDoneAt;
+  final int? dryDays;
   final DateTime? lastWornAt;
   final int wornCount;
   final DateTime createdAt;
@@ -1565,6 +1727,8 @@ class Shoe extends DataClass implements Insertable<Shoe> {
     required this.activityTags,
     this.imagePath,
     required this.status,
+    this.laundryDoneAt,
+    this.dryDays,
     this.lastWornAt,
     required this.wornCount,
     required this.createdAt,
@@ -1594,6 +1758,12 @@ class Shoe extends DataClass implements Insertable<Shoe> {
         $ShoesTable.$converterstatus.toSql(status),
       );
     }
+    if (!nullToAbsent || laundryDoneAt != null) {
+      map['laundry_done_at'] = Variable<DateTime>(laundryDoneAt);
+    }
+    if (!nullToAbsent || dryDays != null) {
+      map['dry_days'] = Variable<int>(dryDays);
+    }
     if (!nullToAbsent || lastWornAt != null) {
       map['last_worn_at'] = Variable<DateTime>(lastWornAt);
     }
@@ -1618,6 +1788,12 @@ class Shoe extends DataClass implements Insertable<Shoe> {
           ? const Value.absent()
           : Value(imagePath),
       status: Value(status),
+      laundryDoneAt: laundryDoneAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(laundryDoneAt),
+      dryDays: dryDays == null && nullToAbsent
+          ? const Value.absent()
+          : Value(dryDays),
       lastWornAt: lastWornAt == null && nullToAbsent
           ? const Value.absent()
           : Value(lastWornAt),
@@ -1648,6 +1824,8 @@ class Shoe extends DataClass implements Insertable<Shoe> {
       status: $ShoesTable.$converterstatus.fromJson(
         serializer.fromJson<String>(json['status']),
       ),
+      laundryDoneAt: serializer.fromJson<DateTime?>(json['laundryDoneAt']),
+      dryDays: serializer.fromJson<int?>(json['dryDays']),
       lastWornAt: serializer.fromJson<DateTime?>(json['lastWornAt']),
       wornCount: serializer.fromJson<int>(json['wornCount']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
@@ -1673,6 +1851,8 @@ class Shoe extends DataClass implements Insertable<Shoe> {
       'status': serializer.toJson<String>(
         $ShoesTable.$converterstatus.toJson(status),
       ),
+      'laundryDoneAt': serializer.toJson<DateTime?>(laundryDoneAt),
+      'dryDays': serializer.toJson<int?>(dryDays),
       'lastWornAt': serializer.toJson<DateTime?>(lastWornAt),
       'wornCount': serializer.toJson<int>(wornCount),
       'createdAt': serializer.toJson<DateTime>(createdAt),
@@ -1692,6 +1872,8 @@ class Shoe extends DataClass implements Insertable<Shoe> {
     String? activityTags,
     Value<String?> imagePath = const Value.absent(),
     WearStatus? status,
+    Value<DateTime?> laundryDoneAt = const Value.absent(),
+    Value<int?> dryDays = const Value.absent(),
     Value<DateTime?> lastWornAt = const Value.absent(),
     int? wornCount,
     DateTime? createdAt,
@@ -1708,6 +1890,10 @@ class Shoe extends DataClass implements Insertable<Shoe> {
     activityTags: activityTags ?? this.activityTags,
     imagePath: imagePath.present ? imagePath.value : this.imagePath,
     status: status ?? this.status,
+    laundryDoneAt: laundryDoneAt.present
+        ? laundryDoneAt.value
+        : this.laundryDoneAt,
+    dryDays: dryDays.present ? dryDays.value : this.dryDays,
     lastWornAt: lastWornAt.present ? lastWornAt.value : this.lastWornAt,
     wornCount: wornCount ?? this.wornCount,
     createdAt: createdAt ?? this.createdAt,
@@ -1732,6 +1918,10 @@ class Shoe extends DataClass implements Insertable<Shoe> {
           : this.activityTags,
       imagePath: data.imagePath.present ? data.imagePath.value : this.imagePath,
       status: data.status.present ? data.status.value : this.status,
+      laundryDoneAt: data.laundryDoneAt.present
+          ? data.laundryDoneAt.value
+          : this.laundryDoneAt,
+      dryDays: data.dryDays.present ? data.dryDays.value : this.dryDays,
       lastWornAt: data.lastWornAt.present
           ? data.lastWornAt.value
           : this.lastWornAt,
@@ -1755,6 +1945,8 @@ class Shoe extends DataClass implements Insertable<Shoe> {
           ..write('activityTags: $activityTags, ')
           ..write('imagePath: $imagePath, ')
           ..write('status: $status, ')
+          ..write('laundryDoneAt: $laundryDoneAt, ')
+          ..write('dryDays: $dryDays, ')
           ..write('lastWornAt: $lastWornAt, ')
           ..write('wornCount: $wornCount, ')
           ..write('createdAt: $createdAt, ')
@@ -1776,6 +1968,8 @@ class Shoe extends DataClass implements Insertable<Shoe> {
     activityTags,
     imagePath,
     status,
+    laundryDoneAt,
+    dryDays,
     lastWornAt,
     wornCount,
     createdAt,
@@ -1796,6 +1990,8 @@ class Shoe extends DataClass implements Insertable<Shoe> {
           other.activityTags == this.activityTags &&
           other.imagePath == this.imagePath &&
           other.status == this.status &&
+          other.laundryDoneAt == this.laundryDoneAt &&
+          other.dryDays == this.dryDays &&
           other.lastWornAt == this.lastWornAt &&
           other.wornCount == this.wornCount &&
           other.createdAt == this.createdAt &&
@@ -1814,6 +2010,8 @@ class ShoesCompanion extends UpdateCompanion<Shoe> {
   final Value<String> activityTags;
   final Value<String?> imagePath;
   final Value<WearStatus> status;
+  final Value<DateTime?> laundryDoneAt;
+  final Value<int?> dryDays;
   final Value<DateTime?> lastWornAt;
   final Value<int> wornCount;
   final Value<DateTime> createdAt;
@@ -1830,6 +2028,8 @@ class ShoesCompanion extends UpdateCompanion<Shoe> {
     this.activityTags = const Value.absent(),
     this.imagePath = const Value.absent(),
     this.status = const Value.absent(),
+    this.laundryDoneAt = const Value.absent(),
+    this.dryDays = const Value.absent(),
     this.lastWornAt = const Value.absent(),
     this.wornCount = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -1847,6 +2047,8 @@ class ShoesCompanion extends UpdateCompanion<Shoe> {
     this.activityTags = const Value.absent(),
     this.imagePath = const Value.absent(),
     this.status = const Value.absent(),
+    this.laundryDoneAt = const Value.absent(),
+    this.dryDays = const Value.absent(),
     this.lastWornAt = const Value.absent(),
     this.wornCount = const Value.absent(),
     required DateTime createdAt,
@@ -1866,6 +2068,8 @@ class ShoesCompanion extends UpdateCompanion<Shoe> {
     Expression<String>? activityTags,
     Expression<String>? imagePath,
     Expression<String>? status,
+    Expression<DateTime>? laundryDoneAt,
+    Expression<int>? dryDays,
     Expression<DateTime>? lastWornAt,
     Expression<int>? wornCount,
     Expression<DateTime>? createdAt,
@@ -1883,6 +2087,8 @@ class ShoesCompanion extends UpdateCompanion<Shoe> {
       if (activityTags != null) 'activity_tags': activityTags,
       if (imagePath != null) 'image_path': imagePath,
       if (status != null) 'status': status,
+      if (laundryDoneAt != null) 'laundry_done_at': laundryDoneAt,
+      if (dryDays != null) 'dry_days': dryDays,
       if (lastWornAt != null) 'last_worn_at': lastWornAt,
       if (wornCount != null) 'worn_count': wornCount,
       if (createdAt != null) 'created_at': createdAt,
@@ -1902,6 +2108,8 @@ class ShoesCompanion extends UpdateCompanion<Shoe> {
     Value<String>? activityTags,
     Value<String?>? imagePath,
     Value<WearStatus>? status,
+    Value<DateTime?>? laundryDoneAt,
+    Value<int?>? dryDays,
     Value<DateTime?>? lastWornAt,
     Value<int>? wornCount,
     Value<DateTime>? createdAt,
@@ -1919,6 +2127,8 @@ class ShoesCompanion extends UpdateCompanion<Shoe> {
       activityTags: activityTags ?? this.activityTags,
       imagePath: imagePath ?? this.imagePath,
       status: status ?? this.status,
+      laundryDoneAt: laundryDoneAt ?? this.laundryDoneAt,
+      dryDays: dryDays ?? this.dryDays,
       lastWornAt: lastWornAt ?? this.lastWornAt,
       wornCount: wornCount ?? this.wornCount,
       createdAt: createdAt ?? this.createdAt,
@@ -1966,6 +2176,12 @@ class ShoesCompanion extends UpdateCompanion<Shoe> {
         $ShoesTable.$converterstatus.toSql(status.value),
       );
     }
+    if (laundryDoneAt.present) {
+      map['laundry_done_at'] = Variable<DateTime>(laundryDoneAt.value);
+    }
+    if (dryDays.present) {
+      map['dry_days'] = Variable<int>(dryDays.value);
+    }
     if (lastWornAt.present) {
       map['last_worn_at'] = Variable<DateTime>(lastWornAt.value);
     }
@@ -1995,6 +2211,8 @@ class ShoesCompanion extends UpdateCompanion<Shoe> {
           ..write('activityTags: $activityTags, ')
           ..write('imagePath: $imagePath, ')
           ..write('status: $status, ')
+          ..write('laundryDoneAt: $laundryDoneAt, ')
+          ..write('dryDays: $dryDays, ')
           ..write('lastWornAt: $lastWornAt, ')
           ..write('wornCount: $wornCount, ')
           ..write('createdAt: $createdAt, ')
@@ -10816,6 +11034,8 @@ typedef $$ClothingsTableCreateCompanionBuilder = ClothingsCompanion Function({
   Value<int> formality,
   Value<String> activityTags,
   Value<WearStatus> status,
+  Value<DateTime?> laundryDoneAt,
+  Value<int?> dryDays,
   Value<bool> isFavorite,
   Value<DateTime?> lastWornAt,
   Value<int> wornCount,
@@ -10839,6 +11059,8 @@ typedef $$ClothingsTableUpdateCompanionBuilder = ClothingsCompanion Function({
   Value<int> formality,
   Value<String> activityTags,
   Value<WearStatus> status,
+  Value<DateTime?> laundryDoneAt,
+  Value<int?> dryDays,
   Value<bool> isFavorite,
   Value<DateTime?> lastWornAt,
   Value<int> wornCount,
@@ -10952,6 +11174,16 @@ class $$ClothingsTableFilterComposer
         column: $table.status,
         builder: (column) => ColumnWithTypeConverterFilters(column),
       );
+
+  ColumnFilters<DateTime> get laundryDoneAt => $composableBuilder(
+    column: $table.laundryDoneAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get dryDays => $composableBuilder(
+    column: $table.dryDays,
+    builder: (column) => ColumnFilters(column),
+  );
 
   ColumnFilters<bool> get isFavorite => $composableBuilder(
     column: $table.isFavorite,
@@ -11093,6 +11325,16 @@ class $$ClothingsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get laundryDoneAt => $composableBuilder(
+    column: $table.laundryDoneAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get dryDays => $composableBuilder(
+    column: $table.dryDays,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get isFavorite => $composableBuilder(
     column: $table.isFavorite,
     builder: (column) => ColumnOrderings(column),
@@ -11183,6 +11425,14 @@ class $$ClothingsTableAnnotationComposer
 
   GeneratedColumnWithTypeConverter<WearStatus, String> get status =>
       $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get laundryDoneAt => $composableBuilder(
+    column: $table.laundryDoneAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get dryDays =>
+      $composableBuilder(column: $table.dryDays, builder: (column) => column);
 
   GeneratedColumn<bool> get isFavorite => $composableBuilder(
     column: $table.isFavorite,
@@ -11277,6 +11527,8 @@ class $$ClothingsTableTableManager
                 Value<int> formality = const Value.absent(),
                 Value<String> activityTags = const Value.absent(),
                 Value<WearStatus> status = const Value.absent(),
+                Value<DateTime?> laundryDoneAt = const Value.absent(),
+                Value<int?> dryDays = const Value.absent(),
                 Value<bool> isFavorite = const Value.absent(),
                 Value<DateTime?> lastWornAt = const Value.absent(),
                 Value<int> wornCount = const Value.absent(),
@@ -11299,6 +11551,8 @@ class $$ClothingsTableTableManager
                 formality: formality,
                 activityTags: activityTags,
                 status: status,
+                laundryDoneAt: laundryDoneAt,
+                dryDays: dryDays,
                 isFavorite: isFavorite,
                 lastWornAt: lastWornAt,
                 wornCount: wornCount,
@@ -11323,6 +11577,8 @@ class $$ClothingsTableTableManager
                 Value<int> formality = const Value.absent(),
                 Value<String> activityTags = const Value.absent(),
                 Value<WearStatus> status = const Value.absent(),
+                Value<DateTime?> laundryDoneAt = const Value.absent(),
+                Value<int?> dryDays = const Value.absent(),
                 Value<bool> isFavorite = const Value.absent(),
                 Value<DateTime?> lastWornAt = const Value.absent(),
                 Value<int> wornCount = const Value.absent(),
@@ -11345,6 +11601,8 @@ class $$ClothingsTableTableManager
                 formality: formality,
                 activityTags: activityTags,
                 status: status,
+                laundryDoneAt: laundryDoneAt,
+                dryDays: dryDays,
                 isFavorite: isFavorite,
                 lastWornAt: lastWornAt,
                 wornCount: wornCount,
@@ -11422,6 +11680,8 @@ typedef $$ShoesTableCreateCompanionBuilder = ShoesCompanion Function({
   Value<String> activityTags,
   Value<String?> imagePath,
   Value<WearStatus> status,
+  Value<DateTime?> laundryDoneAt,
+  Value<int?> dryDays,
   Value<DateTime?> lastWornAt,
   Value<int> wornCount,
   required DateTime createdAt,
@@ -11439,6 +11699,8 @@ typedef $$ShoesTableUpdateCompanionBuilder = ShoesCompanion Function({
   Value<String> activityTags,
   Value<String?> imagePath,
   Value<WearStatus> status,
+  Value<DateTime?> laundryDoneAt,
+  Value<int?> dryDays,
   Value<DateTime?> lastWornAt,
   Value<int> wornCount,
   Value<DateTime> createdAt,
@@ -11532,6 +11794,16 @@ class $$ShoesTableFilterComposer extends Composer<_$AppDatabase, $ShoesTable> {
         column: $table.status,
         builder: (column) => ColumnWithTypeConverterFilters(column),
       );
+
+  ColumnFilters<DateTime> get laundryDoneAt => $composableBuilder(
+    column: $table.laundryDoneAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get dryDays => $composableBuilder(
+    column: $table.dryDays,
+    builder: (column) => ColumnFilters(column),
+  );
 
   ColumnFilters<DateTime> get lastWornAt => $composableBuilder(
     column: $table.lastWornAt,
@@ -11643,6 +11915,16 @@ class $$ShoesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get laundryDoneAt => $composableBuilder(
+    column: $table.laundryDoneAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get dryDays => $composableBuilder(
+    column: $table.dryDays,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get lastWornAt => $composableBuilder(
     column: $table.lastWornAt,
     builder: (column) => ColumnOrderings(column),
@@ -11711,6 +11993,14 @@ class $$ShoesTableAnnotationComposer
 
   GeneratedColumnWithTypeConverter<WearStatus, String> get status =>
       $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get laundryDoneAt => $composableBuilder(
+    column: $table.laundryDoneAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get dryDays =>
+      $composableBuilder(column: $table.dryDays, builder: (column) => column);
 
   GeneratedColumn<DateTime> get lastWornAt => $composableBuilder(
     column: $table.lastWornAt,
@@ -11791,6 +12081,8 @@ class $$ShoesTableTableManager
                 Value<String> activityTags = const Value.absent(),
                 Value<String?> imagePath = const Value.absent(),
                 Value<WearStatus> status = const Value.absent(),
+                Value<DateTime?> laundryDoneAt = const Value.absent(),
+                Value<int?> dryDays = const Value.absent(),
                 Value<DateTime?> lastWornAt = const Value.absent(),
                 Value<int> wornCount = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -11807,6 +12099,8 @@ class $$ShoesTableTableManager
                 activityTags: activityTags,
                 imagePath: imagePath,
                 status: status,
+                laundryDoneAt: laundryDoneAt,
+                dryDays: dryDays,
                 lastWornAt: lastWornAt,
                 wornCount: wornCount,
                 createdAt: createdAt,
@@ -11825,6 +12119,8 @@ class $$ShoesTableTableManager
                 Value<String> activityTags = const Value.absent(),
                 Value<String?> imagePath = const Value.absent(),
                 Value<WearStatus> status = const Value.absent(),
+                Value<DateTime?> laundryDoneAt = const Value.absent(),
+                Value<int?> dryDays = const Value.absent(),
                 Value<DateTime?> lastWornAt = const Value.absent(),
                 Value<int> wornCount = const Value.absent(),
                 required DateTime createdAt,
@@ -11841,6 +12137,8 @@ class $$ShoesTableTableManager
                 activityTags: activityTags,
                 imagePath: imagePath,
                 status: status,
+                laundryDoneAt: laundryDoneAt,
+                dryDays: dryDays,
                 lastWornAt: lastWornAt,
                 wornCount: wornCount,
                 createdAt: createdAt,

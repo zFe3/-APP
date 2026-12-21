@@ -28,7 +28,10 @@ class _StudentOverviewAppState extends ConsumerState<StudentOverviewApp>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_syncReminderOnOpen(isResume: false));
+      if (mounted) {
+        unawaited(_settleLaundryOnOpen());
+        unawaited(_syncReminderOnOpen(isResume: false));
+      }
     });
   }
 
@@ -42,7 +45,18 @@ class _StudentOverviewAppState extends ConsumerState<StudentOverviewApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // 首次 resumed 由上面的 post-frame 统一处理；之后每次回到前台再检查缓存日期。
     if (state == AppLifecycleState.resumed && _firstOpenHandled) {
+      unawaited(_settleLaundryOnOpen());
       unawaited(_syncReminderOnOpen(isResume: true));
+    }
+  }
+
+  /// 打开 App / 回前台时结算到期晾晒：按天，到期自动回可穿；
+  /// 同时刷新推荐/衣柜/脏衣篓入口，避免停在昨天的状态。
+  Future<void> _settleLaundryOnOpen() async {
+    try {
+      await ref.read(laundryProvider.notifier).reload();
+    } catch (e, st) {
+      debugPrint('[R16] laundry settlement failed: $e\n$st');
     }
   }
 

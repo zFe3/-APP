@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart' hide Feedback;
 import '../../app/providers.dart';
 import '../../core/constants/enums.dart';
 import '../../domain/outfit_service.dart';
+import '../laundry/laundry_basket_button.dart';
 import '../settings/settings_page.dart';
 import '../todo/todo_page.dart';
 import '../wardrobe/wardrobe_page.dart';
@@ -81,6 +82,10 @@ class HomePage extends ConsumerWidget {
             const SizedBox(height: 12),
             const _PeSelector(),
             const SizedBox(height: 10),
+            _LaundryEntryRow(
+              showHint: (outfitDeck.value?.isNotEmpty ?? false),
+            ),
+            const SizedBox(height: 6),
             outfitDeck.when(
               loading: () => const _LoadingCard(height: 140),
               error: (e, _) => OutfitEmptyCard(
@@ -159,6 +164,36 @@ class _PeSelector extends ConsumerWidget {
               color: theme.colorScheme.primary,
             ),
           ),
+      ],
+    );
+  }
+}
+
+/// 脏衣篓入口放在穿搭推荐旁边（不在 AppBar，也不在衣柜页 AppBar）。
+///
+/// 有推荐时提示可以长按衣服拖进篮子；衣柜为空 / 全在洗时也保留入口，
+/// 否则把最后一件外套放进脏衣篓后就再也进不去洗衣服了。
+class _LaundryEntryRow extends StatelessWidget {
+  const _LaundryEntryRow({required this.showHint});
+
+  final bool showHint;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        if (showHint)
+          Text(
+            '长按衣服拖进脏衣篓',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+          ),
+        const LaundryBasketButton(),
       ],
     );
   }

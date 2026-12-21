@@ -29,6 +29,14 @@ class Clothings extends Table {
       text().withDefault(const Constant('[]'))();
   TextColumn get status =>
       textEnum<WearStatus>().withDefault(const Constant('available'))();
+
+  /// 洗衣时刻：NULL = 还在脏衣篓「清洗中」；非空 = 已洗完、正在晾晒。
+  ///
+  /// 只与 `status=laundry` 搭配使用；到期结算后清回 NULL，回到可穿。
+  DateTimeColumn get laundryDoneAt => dateTime().nullable()();
+
+  /// 该件晾干天数；NULL = 默认 2 天。
+  IntColumn get dryDays => integer().nullable()();
   BoolColumn get isFavorite => boolean().withDefault(const Constant(false))();
   DateTimeColumn get lastWornAt => dateTime().nullable()();
   IntColumn get wornCount => integer().withDefault(const Constant(0))();
@@ -60,6 +68,8 @@ class Shoes extends Table {
   TextColumn get imagePath => text().nullable()();
   TextColumn get status =>
       textEnum<WearStatus>().withDefault(const Constant('available'))();
+  DateTimeColumn get laundryDoneAt => dateTime().nullable()();
+  IntColumn get dryDays => integer().nullable()();
   DateTimeColumn get lastWornAt => dateTime().nullable()();
   IntColumn get wornCount => integer().withDefault(const Constant(0))();
   DateTimeColumn get createdAt => dateTime()();

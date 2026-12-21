@@ -17,6 +17,7 @@ import '../data/repositories/weather_repository.dart';
 import '../data/secure_key_store.dart';
 import '../data/weather_service.dart';
 import '../domain/focus_summary.dart';
+import '../domain/laundry.dart';
 import '../domain/outfit_service.dart';
 import '../domain/todo.dart';
 import '../domain/timetable/period_times.dart';
@@ -31,6 +32,9 @@ final dbProvider = Provider<AppDatabase>((ref) {
 
 /// 待办用的「现在」。单测/Widget 测试可覆盖成固定时间，避免跨天抖动。
 final todoClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+/// 洗衣/晾晒按天结算用的「现在」。单测/Widget 测试可覆盖成固定时间。
+final laundryClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 
 /// 用接口类型暴露，测试里可替换成内存实现（secure storage 在单测里没有平台通道）
 final credentialStoreProvider = Provider<CredentialStore>(
@@ -60,7 +64,10 @@ final dailyReminderServiceProvider = Provider<DailyReminderService>(
 );
 
 final wardrobeRepositoryProvider = Provider<WardrobeRepository>(
-  (ref) => WardrobeRepository(ref.watch(dbProvider)),
+  (ref) => WardrobeRepository(
+    ref.watch(dbProvider),
+    clock: ref.watch(laundryClockProvider),
+  ),
 );
 
 final todoRepositoryProvider = Provider<TodoRepository>(
@@ -172,6 +179,67 @@ final wardrobeRowsProvider = FutureProvider<List<Clothing>>(
 
 final shoeRowsProvider = FutureProvider<List<Shoe>>(
   (ref) => ref.watch(wardrobeRepositoryProvider).shoeRows(),
+);
+
+/// 脏衣篓：清洗中 + 晾晒中。构造/刷新时先结算到期项；所有写操作完成后
+/// 刷新这里并让衣柜、推荐、反馈一起重算。
+class LaundryController extends AsyncNotifier<List<LaundryItem>> {
+  @override
+  Future<List<LaundryItem>> build() =>
+      ref.watch(wardrobeRepositoryProvider).laundryItems();
+
+  WardrobeRepository get _repo => ref.read(wardrobeRepositoryProvider);
+
+  Future<int> sendToLaundry(LaundryRef item) async {
+    final changed = await _repo.sendToLaundry(item);
+    await _refresh();
+    return changed;
+  }
+
+  Future<int> washAll() async {
+    final changed = await _repo.washAll();
+    await _refresh();
+    return changed;
+  }
+
+  Future<void> setDryDays(LaundryRef item, int days) async {
+    await _repo.setDryDays(item, days);
+    await _refresh();
+  }
+
+  Future<void> markDrying(LaundryRef item) async {
+    await _repo.markDrying(item);
+    await _refresh();
+  }
+
+  Future<void> markWashing(LaundryRef item) async {
+    await _repo.markWashing(item);
+    await _refresh();
+  }
+
+  Future<void> markAvailable(LaundryRef item) async {
+    await _repo.markAvailable(item);
+    await _refresh();
+  }
+
+  /// 页面打开/回到前台时调用：先结算到期项，再刷新所有依赖视图。
+  Future<void> reload() async {
+    await _refresh();
+  }
+
+  Future<void> _refresh() async {
+    state = AsyncData(await _repo.laundryItems());
+    ref.invalidate(wardrobeRowsProvider);
+    ref.invalidate(shoeRowsProvider);
+    ref.invalidate(outfitDeckProvider);
+    ref.invalidate(outfitProvider);
+    ref.invalidate(todayOutfitProvider);
+  }
+}
+
+final laundryProvider =
+    AsyncNotifierProvider<LaundryController, List<LaundryItem>>(
+  LaundryController.new,
 );
 
 /// 今天有没有体育课、在哪上。null = 没有体育课，或者还没判断出来。
