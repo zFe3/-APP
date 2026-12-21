@@ -19,6 +19,7 @@ import '../data/weather_service.dart';
 import '../domain/focus_summary.dart';
 import '../domain/laundry.dart';
 import '../domain/outfit_service.dart';
+import '../domain/outfit_view.dart';
 import '../domain/todo.dart';
 import '../domain/timetable/period_times.dart';
 import '../domain/timetable/week_mask.dart';
@@ -34,7 +35,15 @@ final dbProvider = Provider<AppDatabase>((ref) {
 final todoClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 
 /// 洗衣/晾晒按天结算用的「现在」。单测/Widget 测试可覆盖成固定时间。
-final laundryClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+final laundryClockProvider = Provider<DateTime Function()>(
+  (ref) => DateTime.now,
+);
+
+/// 今日穿搭（锁定/手动方案/落库）用的「现在」。默认跟洗衣时钟一致，
+/// 测试覆盖 `laundryClockProvider` 即可同时固定两者。
+final outfitClockProvider = Provider<DateTime Function()>(
+  (ref) => ref.watch(laundryClockProvider),
+);
 
 /// 用接口类型暴露，测试里可替换成内存实现（secure storage 在单测里没有平台通道）
 final credentialStoreProvider = Provider<CredentialStore>(
@@ -163,7 +172,9 @@ final focusRepositoryProvider = Provider<FocusRepository>(
 
 /// 今日专注统计（来自 DB）。完成一次专注后由 FocusController invalidate；
 /// 首页卡返回时也会再 invalidate 一次，保证跨页一致。
-final focusTodaySummaryProvider = FutureProvider<FocusTodaySummary>((ref) async {
+final focusTodaySummaryProvider = FutureProvider<FocusTodaySummary>((
+  ref,
+) async {
   final now = ref.watch(focusClockProvider)();
   return ref.watch(focusRepositoryProvider).todaySummary(now);
 });
@@ -231,16 +242,17 @@ class LaundryController extends AsyncNotifier<List<LaundryItem>> {
     state = AsyncData(await _repo.laundryItems());
     ref.invalidate(wardrobeRowsProvider);
     ref.invalidate(shoeRowsProvider);
-    ref.invalidate(outfitDeckProvider);
-    ref.invalidate(outfitProvider);
-    ref.invalidate(todayOutfitProvider);
+    // 不在这里直接 invalidate outfitDeck / outfitLock / manual / today：
+    // 它们（直接或经 outfitLockProvider）依赖 laundryProvider / rows；洗衣状态
+    // 与 rows 一更新就会沿依赖图重建。若再从洗衣控制器反向 invalidate，Riverpod
+    // 会判定为「依赖自己的下游」而抛 CircularDependencyError。
   }
 }
 
 final laundryProvider =
     AsyncNotifierProvider<LaundryController, List<LaundryItem>>(
-  LaundryController.new,
-);
+      LaundryController.new,
+    );
 
 /// 今天有没有体育课、在哪上。null = 没有体育课，或者还没判断出来。
 ///
@@ -258,7 +270,8 @@ class PeToday extends Notifier<PeSelection> {
   @override
   PeSelection build() => const PeSelection();
 
-  void choose(PeVenue? venue) => state = PeSelection(overridden: true, venue: venue);
+  void choose(PeVenue? venue) =>
+      state = PeSelection(overridden: true, venue: venue);
 
   void useAuto() => state = const PeSelection();
 }
@@ -274,9 +287,10 @@ final scheduleSlotsProvider = FutureProvider<List<ScheduleSlot>>(
 );
 
 /// 学期开学日与最大周数（截图导入时可为空；PDF 导入后供周次切换用）。
-final scheduleSemesterProvider = FutureProvider<({String? start, int? maxWeek})>(
-  (ref) => ref.watch(scheduleRepositoryProvider).semesterInfo(),
-);
+final scheduleSemesterProvider =
+    FutureProvider<({String? start, int? maxWeek})>(
+      (ref) => ref.watch(scheduleRepositoryProvider).semesterInfo(),
+    );
 
 /// 没有排课时间的课程（PDF 的「未排课」页）。
 final unscheduledCoursesProvider = FutureProvider<List<UnscheduledCourse>>(
@@ -314,7 +328,13 @@ final todayPeProvider = Provider<PeVenue?>((ref) {
 ///
 /// 只保留**换了衣服**的候选：配件和鞋不算换了一套，否则按一下按钮看起来
 /// 什么都没变。
-final outfitDeckProvider = FutureProvider<List<OutfitRecommendation>>((ref) async {
+final outfitDeckProvider = FutureProvider<List<OutfitRecommendation>>((
+  ref,
+) async {
+  // 锁定时不重算、不落库：直接返回空队列，首页改读锁定快照。
+  final lock = await ref.watch(outfitLockProvider.future);
+  if (lock != null) return const [];
+
   final result = await ref.watch(weatherProvider.future);
   if (result == null || !result.hasData) return const [];
 
@@ -325,6 +345,7 @@ final outfitDeckProvider = FutureProvider<List<OutfitRecommendation>>((ref) asyn
 
   final digest = WeatherDigest.from(result.weather!);
   final repo = ref.watch(outfitRepositoryProvider);
+  final now = ref.watch(outfitClockProvider)();
   // 个体偏置：老说冷就把需求整体抬一点。读不到就当 0，不影响出方案。
   var bias = 0.0;
   try {
@@ -346,13 +367,17 @@ final outfitDeckProvider = FutureProvider<List<OutfitRecommendation>>((ref) asyn
   // 存不进去也不该让首页没穿搭，所以整段吞掉异常。
   if (deck.isNotEmpty) {
     try {
-      final city = await ref.watch(defaultCityProvider.future);
-      await repo.saveToday(
-        rec: deck.first,
-        day: DateTime.now(),
-        cityName: city?.name ?? '',
-        cityId: city?.id,
-      );
+      // 已有可穿的手动方案时不要用推荐覆盖它；重启后仍展示用户手动那套。
+      final hasManual = await repo.hasWearableManual(now);
+      if (!hasManual) {
+        final city = await ref.watch(defaultCityProvider.future);
+        await repo.saveToday(
+          rec: deck.first,
+          day: now,
+          cityName: city?.name ?? '',
+          cityId: city?.id,
+        );
+      }
     } catch (_) {
       // 忽略：只影响反馈，不影响推荐
     }
@@ -363,7 +388,39 @@ final outfitDeckProvider = FutureProvider<List<OutfitRecommendation>>((ref) asyn
 /// 今天的推荐落库记录（含已提交的反馈），给反馈条用。
 final todayOutfitProvider = FutureProvider<OutfitLog?>((ref) async {
   await ref.watch(outfitDeckProvider.future);
-  return ref.watch(outfitRepositoryProvider).today();
+  final now = ref.watch(outfitClockProvider)();
+  return ref.watch(outfitRepositoryProvider).today(outfitDateKey(now));
+});
+
+/// 今日锁定快照；null = 未锁定。锁定期间所有重算入口都改读它。
+///
+/// 依赖 `laundryProvider`：启动/回前台结算洗衣时顺带按「今天」重新判断一次，
+/// 跨天后旧快照自然失效（只认当天日期键）。
+final outfitLockProvider = FutureProvider<OutfitView?>((ref) async {
+  await ref.watch(laundryProvider.future);
+  final now = ref.watch(outfitClockProvider)();
+  return ref.watch(outfitRepositoryProvider).activeLock(now);
+});
+
+/// 今天已保存的手动方案（`is_manual=1` 且引用的衣/鞋仍可穿）；锁定时不读。
+final manualOutfitProvider = FutureProvider<OutfitView?>((ref) async {
+  final lock = await ref.watch(outfitLockProvider.future);
+  if (lock != null) return null;
+  // 衣柜/鞋柜一变（洗衣、编辑、归档）就重读手动方案：不可穿的件会让它失效，
+  // 未锁定时回到推荐入口重算补位。
+  await ref.watch(wardrobeRowsProvider.future);
+  await ref.watch(shoeRowsProvider.future);
+  final now = ref.watch(outfitClockProvider)();
+  WeatherDigest? digest;
+  try {
+    final result = await ref.watch(weatherProvider.future);
+    if (result != null && result.hasData) {
+      digest = WeatherDigest.from(result.weather!);
+    }
+  } catch (_) {
+    // 没天气也能显示手动那套；只隐藏天气行。
+  }
+  return ref.watch(outfitRepositoryProvider).manualView(now, digest: digest);
 });
 
 /// 「今天这身穿着怎么样」——一次点击写进 `calibration_bins`，并**立刻**重算。
@@ -397,6 +454,8 @@ class OutfitFeedback extends Notifier<FeedbackVote?> {
     required Feedback feedback,
   }) async {
     final repo = ref.read(outfitRepositoryProvider);
+    final now = ref.read(outfitClockProvider)();
+    if (await repo.activeLock(now) != null) return;
     final key = outfitVoteKey(rec);
 
     final result = await ref.read(weatherProvider.future);
@@ -410,7 +469,7 @@ class OutfitFeedback extends Notifier<FeedbackVote?> {
     try {
       await repo.saveToday(
         rec: rec,
-        day: DateTime.now(),
+        day: now,
         cityName: city?.name ?? '',
         cityId: city?.id,
       );
@@ -431,10 +490,32 @@ class OutfitFeedback extends Notifier<FeedbackVote?> {
     ref.invalidate(outfitDeckProvider);
     ref.invalidate(todayOutfitProvider);
   }
+
+  /// 手动方案的反馈：记到当前手动那行并写校准，但**不重算/覆盖手动方案**。
+  Future<void> submitManual({
+    required OutfitView view,
+    required Feedback feedback,
+  }) async {
+    final repo = ref.read(outfitRepositoryProvider);
+    final now = ref.read(outfitClockProvider)();
+    if (await repo.activeLock(now) != null) return;
+    final current = await repo.manualView(now);
+    if (current == null) return;
+    final log = await repo.today(outfitDateKey(now));
+    if (log == null || !log.isManual) return;
+    await repo.recordFeedback(
+      outfitId: log.id,
+      feedback: feedback,
+      feelsC: view.feels,
+    );
+    state = FeedbackVote(key: outfitViewVoteKey(view), feedback: feedback);
+    ref.invalidate(manualOutfitProvider);
+  }
 }
 
-final outfitFeedbackProvider =
-    NotifierProvider<OutfitFeedback, FeedbackVote?>(OutfitFeedback.new);
+final outfitFeedbackProvider = NotifierProvider<OutfitFeedback, FeedbackVote?>(
+  OutfitFeedback.new,
+);
 
 /// 今日穿搭；null 表示"还算不出来"（没天气或衣柜为空）
 final outfitProvider = FutureProvider<OutfitRecommendation?>((ref) async {
@@ -454,8 +535,9 @@ final defaultCityProvider = FutureProvider<City?>((ref) async {
   final cityId = profile?.defaultCityId;
   if (cityId == null) return null;
   final db = ref.watch(dbProvider);
-  return (db.select(db.cities)..where((t) => t.id.equals(cityId)))
-      .getSingleOrNull();
+  return (db.select(
+    db.cities,
+  )..where((t) => t.id.equals(cityId))).getSingleOrNull();
 });
 
 final credentialsProvider = FutureProvider<WeatherCredentials?>(

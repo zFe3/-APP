@@ -9,6 +9,7 @@ import 'tables/api_usage.dart';
 import 'tables/config.dart';
 import 'tables/focus_session.dart';
 import 'tables/outfit.dart';
+import 'tables/outfit_lock.dart';
 import 'tables/schedule.dart';
 import 'tables/todo.dart';
 import 'tables/wardrobe.dart';
@@ -27,6 +28,7 @@ part 'app_database.g.dart';
   Outfits,
   OutfitItems,
   OutfitShoes,
+  OutfitLocks,
   // 课表 / 微气候
   ScheduleSlots,
   TimetablePrefs,
@@ -62,8 +64,10 @@ class AppDatabase extends _$AppDatabase {
   /// v7 → v8：`clothings` / `shoes` 各加 `laundry_done_at`（NULL = 清洗中，
   /// 非空 = 已洗完时刻）与 `dry_days`（NULL = 默认 2 天）；旧数据两列均为
   /// NULL，**v8 不可降级**，升级前会备份 v7 库（`app.db.v7.bak`）。
+  /// v8 → v9：新增 `outfit_locks`（今日锁定快照，`brief_date` 唯一）；旧表
+  /// 结构不动，**v9 不可降级**，升级前会备份 v8 库（`app.db.v8.bak`）。
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -107,6 +111,9 @@ class AppDatabase extends _$AppDatabase {
             await m.addColumn(shoes, shoes.laundryDoneAt);
             await m.addColumn(shoes, shoes.dryDays);
           }
+          if (from < 9 && to >= 9) {
+            await m.createTable(outfitLocks);
+          }
         },
         beforeOpen: (details) async {
           // PRAGMA 是连接级的，必须每次打开都设，建表处的声明不管用
@@ -135,7 +142,7 @@ QueryExecutor _openConnection() => driftDatabase(
 Future<void> backupDatabaseBeforeMigration(
   File dbFile,
   String dirPath, {
-  int targetVersion = 8,
+  int targetVersion = 9,
 }) async {
   try {
     if (!await dbFile.exists()) return;

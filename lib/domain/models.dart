@@ -17,6 +17,7 @@ class ClothingItem {
     this.formality = 2,
     this.rOverride,
     this.category = 'other',
+    this.color,
   });
 
   final String id;
@@ -35,6 +36,9 @@ class ClothingItem {
   /// `role` 决定它怎么参与叠穿；`category` 决定它盖住哪些部位——
   /// 裙子只盖住一部分腿、连衣裙连着上身。
   final String category;
+
+  /// 衣柜里记的颜色（自由文本，可空）；只给人体模型展示用，不参与打分。
+  final String? color;
 
   /// 保暖值换算成热阻时走 `thermal_model.dart` 的 `thermalR`。
 }

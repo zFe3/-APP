@@ -84,6 +84,7 @@ class _ClothingFormPageState extends ConsumerState<ClothingFormPage> {
       windBlock: _isCoat ? _wind : 0,
       waterproof: _isCoat && _waterproof,
       category: _category,
+      color: widget.existing?.color,
       activityTags: _tags.toList()..sort(),
       formality: widget.existing?.formality ?? 2,
       // 不参与保暖的配件用 rValue = 0 标记：热阻为 0，求解器不会推荐它，

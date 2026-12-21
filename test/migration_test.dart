@@ -1,11 +1,13 @@
-import 'package:drift/drift.dart' hide isNull;
+import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:student_overview/core/constants/enums.dart';
 import 'package:student_overview/data/db/app_database.dart';
 import 'package:student_overview/data/repositories/focus_repository.dart';
+import 'package:student_overview/data/repositories/outfit_repository.dart';
 import 'package:student_overview/data/repositories/todo_repository.dart';
 import 'package:student_overview/data/repositories/wardrobe_repository.dart';
+import 'package:student_overview/domain/outfit_view.dart';
 import 'package:student_overview/domain/todo.dart';
 
 import 'generated/schema.dart';
@@ -44,9 +46,9 @@ void main() {
           ),
         );
 
-    // 3. 升级到最新结构并校验（原来这里验证到 v2；schema 升到 v8 后
+    // 3. 升级到最新结构并校验（原来这里验证到 v2；schema 升到 v9 后
     // 旧断言（老数据还在、新表可用）保持不变，只把目标版本换成最新）
-    await verifier.migrateAndValidate(db, 8);
+    await verifier.migrateAndValidate(db, 9);
 
     // 4. 老数据还在，新表可用
     final snapshots = await db.select(db.weatherSnapshots).get();
@@ -85,9 +87,9 @@ void main() {
       "VALUES (1, '[]', 1)",
     );
 
-    // 旧断言（旧课表保留、周次位图归零、节次号留空）不变；schema 升到 v8 后
+    // 旧断言（旧课表保留、周次位图归零、节次号留空）不变；schema 升到 v9 后
     // 校验目标一并迁到最新。
-    await verifier.migrateAndValidate(db, 8);
+    await verifier.migrateAndValidate(db, 9);
 
     final rows = await db.select(db.scheduleSlots).get();
     expect(rows, hasLength(1));
@@ -158,7 +160,7 @@ void main() {
     );
 
     final db = AppDatabase.forTesting(schema.newConnection());
-    await verifier.migrateAndValidate(db, 8);
+    await verifier.migrateAndValidate(db, 9);
 
     final profile = await db.select(db.userProfiles).getSingle();
     expect(profile.notifyEnabled, isTrue, reason: '提醒设置不能因迁移丢失');
@@ -451,6 +453,102 @@ void main() {
     final connection = await verifier.startAt(8);
     final db = AppDatabase.forTesting(connection);
     await verifier.migrateAndValidate(db, 8);
+    await db.close();
+  });
+
+  test('v8 → v9：旧衣柜/鞋/今日穿搭原样保留；outfit_locks 可写可读且只认当天', () async {
+    final schema = await verifier.schemaAt(8);
+    final raw = schema.rawDatabase;
+    raw.execute(
+      'INSERT INTO clothings '
+      '(id, name, layer_role, warmth, status, created_at, updated_at) '
+      "VALUES (1, '羽绒服', 'insulation', 9, 'available', 1797000000, 1797000000)",
+    );
+    raw.execute(
+      'INSERT INTO clothings '
+      '(id, name, layer_role, warmth, status, created_at, updated_at) '
+      "VALUES (2, '旧在洗外套', 'shell', 6, 'laundry', 1797000000, 1797000000)",
+    );
+    raw.execute(
+      'INSERT INTO shoes (id, name, warmth, created_at, updated_at) '
+      "VALUES (1, '运动鞋', 4, 1797000000, 1797000000)",
+    );
+    raw.execute(
+      'INSERT INTO outfits '
+      '(id, brief_date, city_name, r_need, r_wear, misfit, score, created_at) '
+      "VALUES (1, '2026-12-21', '大连', 1.2, 1.1, -0.1, 80, 1797000000)",
+    );
+    raw.execute(
+      'INSERT INTO outfit_items '
+      '(outfit_id, slot, layer, clothing_id, name_snapshot, warmth_snapshot) '
+      "VALUES (1, 'upper', 0, 1, '旧搭配内搭', 5)",
+    );
+    raw.execute(
+      'INSERT INTO outfit_shoes '
+      '(outfit_id, shoe_id, name_snapshot, category_snapshot) '
+      "VALUES (1, 1, '运动鞋', 'running')",
+    );
+
+    final db = AppDatabase.forTesting(schema.newConnection());
+    await verifier.migrateAndValidate(db, 9);
+
+    // 旧表与旧数据原样保留（outfit_locks 是新表，不碰旧表）。
+    final clothings = await db.select(db.clothings).get();
+    final shoes = await db.select(db.shoes).get();
+    expect(clothings, hasLength(2));
+    expect(clothings.map((c) => c.name), containsAll(['羽绒服', '旧在洗外套']));
+    expect(clothings.any((c) => c.status == WearStatus.laundry), isTrue);
+    expect(shoes.single.name, '运动鞋');
+    final outfit = await db.select(db.outfits).getSingle();
+    expect(outfit.briefDate, '2026-12-21');
+    expect(outfit.isManual, isFalse);
+    expect((await db.select(db.outfitItems).getSingle()).nameSnapshot, '旧搭配内搭');
+    expect((await db.select(db.outfitShoes).getSingle()).nameSnapshot, '运动鞋');
+
+    // 新表可写可读：锁定快照能落库、能按当天取回；跨天自动失效。
+    final repo = OutfitRepository(db);
+    final view = OutfitView(
+      parts: const [
+        OutfitPartView(
+          id: 'c1',
+          name: '羽绒服',
+          slot: OutfitPartSlot.upperOuter,
+          category: 'coat',
+          warmth: 9,
+        ),
+      ],
+      fitLabel: '刚刚好',
+      zoneLine: '上身 1.20/1.15',
+      windScale: 2,
+      precipProb: 0,
+      isPe: false,
+      feels: -5,
+      showFeels: false,
+      warnings: const ['注意保暖'],
+    );
+    final day = DateTime(2026, 12, 21, 20);
+    await repo.saveLock(day: day, view: view);
+    final lock = await repo.activeLock(day);
+    expect(lock, isNotNull);
+    expect(lock!.parts.single.id, 'c1');
+    expect(lock.fitLabel, '刚刚好');
+    expect(lock.warnings, ['注意保暖']);
+    expect(await repo.activeLock(DateTime(2026, 12, 22, 0, 1)), isNull,
+        reason: '锁定只认当天，跨天自动失效');
+    expect(await repo.activeLock(day), isNotNull,
+        reason: '其它日期读取不删除当天快照；跨天由日期键判断');
+
+    // 锁定不改写当天的 outfits / 明细。
+    expect((await db.select(db.outfitItems).getSingle()).nameSnapshot, '旧搭配内搭');
+    expect((await repo.today('2026-12-21'))!.isManual, isFalse);
+
+    await db.close();
+  });
+
+  test('v9 全新建库结构正确', () async {
+    final connection = await verifier.startAt(9);
+    final db = AppDatabase.forTesting(connection);
+    await verifier.migrateAndValidate(db, 9);
     await db.close();
   });
 }

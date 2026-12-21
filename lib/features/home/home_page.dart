@@ -4,14 +4,13 @@ import 'package:material_ui/material_ui.dart' hide Feedback;
 
 import '../../app/providers.dart';
 import '../../core/constants/enums.dart';
-import '../../domain/outfit_service.dart';
 import '../laundry/laundry_basket_button.dart';
 import '../settings/settings_page.dart';
 import '../todo/todo_page.dart';
 import '../wardrobe/wardrobe_page.dart';
 import 'widgets/focus_card.dart';
-import 'widgets/outfit_card.dart';
 import 'widgets/todo_card.dart';
+import 'widgets/today_outfit_section.dart';
 import 'widgets/weather_card.dart';
 
 /// 首页 = 晨报第一屏：天气 + 今天穿什么。
@@ -21,7 +20,6 @@ class HomePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final weather = ref.watch(weatherProvider);
-    final outfitDeck = ref.watch(outfitDeckProvider);
     final city = ref.watch(defaultCityProvider).value;
     final theme = Theme.of(context);
 
@@ -82,23 +80,9 @@ class HomePage extends ConsumerWidget {
             const SizedBox(height: 12),
             const _PeSelector(),
             const SizedBox(height: 10),
-            _LaundryEntryRow(
-              showHint: (outfitDeck.value?.isNotEmpty ?? false),
-            ),
+            const _LaundryEntryRow(),
             const SizedBox(height: 6),
-            outfitDeck.when(
-              loading: () => const _LoadingCard(height: 140),
-              error: (e, _) => OutfitEmptyCard(
-                reason: '穿搭计算失败：${e.runtimeType}',
-                onSetUp: () => _openWardrobe(context),
-              ),
-              data: (deck) => deck.isEmpty
-                  ? OutfitEmptyCard(onSetUp: () => _openWardrobe(context))
-                  : _OutfitPager(
-                      deck: deck,
-                      onAdjust: () => _openWardrobe(context),
-                    ),
-            ),
+            const TodayOutfitSection(),
             const SizedBox(height: 12),
             const HomeTodoCard(),
             const SizedBox(height: 12),
@@ -117,9 +101,8 @@ class HomePage extends ConsumerWidget {
   }
 
   void _openWardrobe(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const WardrobePage()),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const WardrobePage()));
   }
 }
 
@@ -141,9 +124,8 @@ class _PeSelector extends ConsumerWidget {
         selected: selected,
         visualDensity: VisualDensity.compact,
         labelStyle: theme.textTheme.bodySmall,
-        onSelected: (_) => ref
-            .read(peTodayProvider.notifier)
-            .choose(selected ? null : value),
+        onSelected: (_) =>
+            ref.read(peTodayProvider.notifier).choose(selected ? null : value),
       );
     }
 
@@ -152,8 +134,11 @@ class _PeSelector extends ConsumerWidget {
       runSpacing: 6,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Icon(Icons.school_outlined,
-            size: 16, color: theme.colorScheme.onSurfaceVariant),
+        Icon(
+          Icons.school_outlined,
+          size: 16,
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
         chip('今天没体育课', null),
         chip('体育课 · 室内', PeVenue.indoor),
         chip('体育课 · 室外', PeVenue.outdoor),
@@ -173,13 +158,14 @@ class _PeSelector extends ConsumerWidget {
 ///
 /// 有推荐时提示可以长按衣服拖进篮子；衣柜为空 / 全在洗时也保留入口，
 /// 否则把最后一件外套放进脏衣篓后就再也进不去洗衣服了。
-class _LaundryEntryRow extends StatelessWidget {
-  const _LaundryEntryRow({required this.showHint});
-
-  final bool showHint;
+class _LaundryEntryRow extends ConsumerWidget {
+  const _LaundryEntryRow();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final locked = ref.watch(outfitLockProvider).value != null;
+    final deck = ref.watch(outfitDeckProvider).value;
+    final showHint = locked || (deck?.isNotEmpty ?? false);
     return Wrap(
       alignment: WrapAlignment.end,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -190,8 +176,8 @@ class _LaundryEntryRow extends StatelessWidget {
           Text(
             '长按衣服拖进脏衣篓',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         const LaundryBasketButton(),
       ],
@@ -199,126 +185,17 @@ class _LaundryEntryRow extends StatelessWidget {
   }
 }
 
-/// 穿搭卡 + 「换一套」分页。
-///
-/// 候选一变（换城市、切体育课、改了衣柜）就回到第一套——否则用户会停在
-/// 上一座城市的第三套方案上，看着像新城市的推荐。
-class _OutfitPager extends StatefulWidget {
-  const _OutfitPager({required this.deck, this.onAdjust});
-
-  final List<OutfitRecommendation> deck;
-  final VoidCallback? onAdjust;
-
-  @override
-  State<_OutfitPager> createState() => _OutfitPagerState();
-}
-
-class _OutfitPagerState extends State<_OutfitPager> {
-  int _index = 0;
-
-  @override
-  void didUpdateWidget(_OutfitPager oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final before = oldWidget.deck.first.solution.garmentSignature;
-    final now = widget.deck.first.solution.garmentSignature;
-    if (before != now) _index = 0;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final deck = widget.deck;
-    final i = _index < deck.length ? _index : 0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        OutfitCard(
-          rec: deck[i],
-          onAdjust: widget.onAdjust,
-          onShuffle: deck.length > 1
-              ? () => setState(() => _index = (i + 1) % deck.length)
-              : null,
-          shuffleHint: deck.length > 1 ? '${i + 1}/${deck.length}' : null,
-        ),
-        const SizedBox(height: 10),
-        _FeedbackBar(rec: deck[i]),
-      ],
-    );
-  }
-}
-
-/// 一句话反馈。只有三个选项，因为用户早上没耐心点五星量表；
-/// 「刚刚好」也要记——不记就不知道哪些温度段是准的。
-///
-/// 评价是**针对某一件穿搭**的：换一套之后评价跟着那一套走，不会串。
-class _FeedbackBar extends ConsumerWidget {
-  const _FeedbackBar({required this.rec});
-
-  final OutfitRecommendation rec;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final vote = ref.watch(outfitFeedbackProvider);
-    final mine = vote != null && vote.key == outfitVoteKey(rec);
-
-    return Column(
-      children: [
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 8,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text('这身怎么样？', style: theme.textTheme.bodySmall),
-            for (final f in const [
-              Feedback.slightlyCold,
-              Feedback.justRight,
-              Feedback.slightlyHot,
-            ])
-              ActionChip(
-                label: Text(_feedbackLabel(f)),
-                onPressed: () => ref
-                    .read(outfitFeedbackProvider.notifier)
-                    .submit(rec: rec, feedback: f),
-              ),
-          ],
-        ),
-        if (mine)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              '已记下：${_feedbackLabel(vote.feedback)}，按这个重新算了一版',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.primary,
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  String _feedbackLabel(Feedback f) => switch (f) {
-        Feedback.veryCold => '很冷',
-        Feedback.slightlyCold => '有点冷',
-        Feedback.justRight => '正好',
-        Feedback.slightlyHot => '有点热',
-        Feedback.veryHot => '很热',
-      };
-}
-
 class _LoadingCard extends StatelessWidget {
-  const _LoadingCard({this.height = 180});
-
-  final double height;
+  const _LoadingCard();
 
   @override
   Widget build(BuildContext context) => Card(
-        margin: EdgeInsets.zero,
-        child: SizedBox(
-          height: height,
-          child: const Center(child: CircularProgressIndicator()),
-        ),
-      );
+      margin: EdgeInsets.zero,
+      child: SizedBox(
+        height: 180,
+      child: const Center(child: CircularProgressIndicator()),
+    ),
+  );
 }
 
 class _ErrorCard extends StatelessWidget {
@@ -329,18 +206,18 @@ class _ErrorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            children: [
-              Text(message, style: Theme.of(context).textTheme.titleSmall),
-              if (onRetry != null) ...[
-                const SizedBox(height: 12),
-                OutlinedButton(onPressed: onRetry, child: const Text('重试')),
-              ],
-            ],
-          ),
-        ),
-      );
+    margin: EdgeInsets.zero,
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        children: [
+          Text(message, style: Theme.of(context).textTheme.titleSmall),
+          if (onRetry != null) ...[
+            const SizedBox(height: 12),
+            OutlinedButton(onPressed: onRetry, child: const Text('重试')),
+          ],
+        ],
+      ),
+    ),
+  );
 }

@@ -6007,6 +6007,322 @@ class OutfitShoesCompanion extends UpdateCompanion<OutfitShoe> {
   }
 }
 
+class $OutfitLocksTable extends OutfitLocks
+    with TableInfo<$OutfitLocksTable, OutfitLock> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $OutfitLocksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _briefDateMeta = const VerificationMeta(
+    'briefDate',
+  );
+  @override
+  late final GeneratedColumn<String> briefDate = GeneratedColumn<String>(
+    'brief_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _snapshotJsonMeta = const VerificationMeta(
+    'snapshotJson',
+  );
+  @override
+  late final GeneratedColumn<String> snapshotJson = GeneratedColumn<String>(
+    'snapshot_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    briefDate,
+    snapshotJson,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'outfit_locks';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<OutfitLock> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('brief_date')) {
+      context.handle(
+        _briefDateMeta,
+        briefDate.isAcceptableOrUnknown(data['brief_date']!, _briefDateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_briefDateMeta);
+    }
+    if (data.containsKey('snapshot_json')) {
+      context.handle(
+        _snapshotJsonMeta,
+        snapshotJson.isAcceptableOrUnknown(
+          data['snapshot_json']!,
+          _snapshotJsonMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_snapshotJsonMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {briefDate},
+  ];
+  @override
+  OutfitLock map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return OutfitLock(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      briefDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}brief_date'],
+      )!,
+      snapshotJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}snapshot_json'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $OutfitLocksTable createAlias(String alias) {
+    return $OutfitLocksTable(attachedDatabase, alias);
+  }
+}
+
+class OutfitLock extends DataClass implements Insertable<OutfitLock> {
+  final int id;
+
+  /// 'YYYY-MM-DD'；只认当天，不锁未来/历史
+  final String briefDate;
+  final String snapshotJson;
+  final DateTime createdAt;
+  const OutfitLock({
+    required this.id,
+    required this.briefDate,
+    required this.snapshotJson,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['brief_date'] = Variable<String>(briefDate);
+    map['snapshot_json'] = Variable<String>(snapshotJson);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  OutfitLocksCompanion toCompanion(bool nullToAbsent) {
+    return OutfitLocksCompanion(
+      id: Value(id),
+      briefDate: Value(briefDate),
+      snapshotJson: Value(snapshotJson),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory OutfitLock.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return OutfitLock(
+      id: serializer.fromJson<int>(json['id']),
+      briefDate: serializer.fromJson<String>(json['briefDate']),
+      snapshotJson: serializer.fromJson<String>(json['snapshotJson']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'briefDate': serializer.toJson<String>(briefDate),
+      'snapshotJson': serializer.toJson<String>(snapshotJson),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  OutfitLock copyWith({
+    int? id,
+    String? briefDate,
+    String? snapshotJson,
+    DateTime? createdAt,
+  }) => OutfitLock(
+    id: id ?? this.id,
+    briefDate: briefDate ?? this.briefDate,
+    snapshotJson: snapshotJson ?? this.snapshotJson,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  OutfitLock copyWithCompanion(OutfitLocksCompanion data) {
+    return OutfitLock(
+      id: data.id.present ? data.id.value : this.id,
+      briefDate: data.briefDate.present ? data.briefDate.value : this.briefDate,
+      snapshotJson: data.snapshotJson.present
+          ? data.snapshotJson.value
+          : this.snapshotJson,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OutfitLock(')
+          ..write('id: $id, ')
+          ..write('briefDate: $briefDate, ')
+          ..write('snapshotJson: $snapshotJson, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, briefDate, snapshotJson, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is OutfitLock &&
+          other.id == this.id &&
+          other.briefDate == this.briefDate &&
+          other.snapshotJson == this.snapshotJson &&
+          other.createdAt == this.createdAt);
+}
+
+class OutfitLocksCompanion extends UpdateCompanion<OutfitLock> {
+  final Value<int> id;
+  final Value<String> briefDate;
+  final Value<String> snapshotJson;
+  final Value<DateTime> createdAt;
+  const OutfitLocksCompanion({
+    this.id = const Value.absent(),
+    this.briefDate = const Value.absent(),
+    this.snapshotJson = const Value.absent(),
+    this.createdAt = const Value.absent(),
+  });
+  OutfitLocksCompanion.insert({
+    this.id = const Value.absent(),
+    required String briefDate,
+    required String snapshotJson,
+    required DateTime createdAt,
+  }) : briefDate = Value(briefDate),
+       snapshotJson = Value(snapshotJson),
+       createdAt = Value(createdAt);
+  static Insertable<OutfitLock> custom({
+    Expression<int>? id,
+    Expression<String>? briefDate,
+    Expression<String>? snapshotJson,
+    Expression<DateTime>? createdAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (briefDate != null) 'brief_date': briefDate,
+      if (snapshotJson != null) 'snapshot_json': snapshotJson,
+      if (createdAt != null) 'created_at': createdAt,
+    });
+  }
+
+  OutfitLocksCompanion copyWith({
+    Value<int>? id,
+    Value<String>? briefDate,
+    Value<String>? snapshotJson,
+    Value<DateTime>? createdAt,
+  }) {
+    return OutfitLocksCompanion(
+      id: id ?? this.id,
+      briefDate: briefDate ?? this.briefDate,
+      snapshotJson: snapshotJson ?? this.snapshotJson,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (briefDate.present) {
+      map['brief_date'] = Variable<String>(briefDate.value);
+    }
+    if (snapshotJson.present) {
+      map['snapshot_json'] = Variable<String>(snapshotJson.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OutfitLocksCompanion(')
+          ..write('id: $id, ')
+          ..write('briefDate: $briefDate, ')
+          ..write('snapshotJson: $snapshotJson, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $MicroclimateZonesTable extends MicroclimateZones
     with TableInfo<$MicroclimateZonesTable, MicroclimateZone> {
   @override
@@ -10910,6 +11226,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $OutfitsTable outfits = $OutfitsTable(this);
   late final $OutfitItemsTable outfitItems = $OutfitItemsTable(this);
   late final $OutfitShoesTable outfitShoes = $OutfitShoesTable(this);
+  late final $OutfitLocksTable outfitLocks = $OutfitLocksTable(this);
   late final $MicroclimateZonesTable microclimateZones =
       $MicroclimateZonesTable(this);
   late final $ScheduleSlotsTable scheduleSlots = $ScheduleSlotsTable(this);
@@ -10939,6 +11256,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     outfits,
     outfitItems,
     outfitShoes,
+    outfitLocks,
     microclimateZones,
     scheduleSlots,
     timetablePrefs,
@@ -15234,6 +15552,192 @@ typedef $$OutfitShoesTableProcessedTableManager =
       OutfitShoe,
       PrefetchHooks Function({bool outfitId, bool shoeId})
     >;
+typedef $$OutfitLocksTableCreateCompanionBuilder =
+    OutfitLocksCompanion Function({
+      Value<int> id,
+      required String briefDate,
+      required String snapshotJson,
+      required DateTime createdAt,
+    });
+typedef $$OutfitLocksTableUpdateCompanionBuilder =
+    OutfitLocksCompanion Function({
+      Value<int> id,
+      Value<String> briefDate,
+      Value<String> snapshotJson,
+      Value<DateTime> createdAt,
+    });
+
+class $$OutfitLocksTableFilterComposer
+    extends Composer<_$AppDatabase, $OutfitLocksTable> {
+  $$OutfitLocksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get briefDate => $composableBuilder(
+    column: $table.briefDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get snapshotJson => $composableBuilder(
+    column: $table.snapshotJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$OutfitLocksTableOrderingComposer
+    extends Composer<_$AppDatabase, $OutfitLocksTable> {
+  $$OutfitLocksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get briefDate => $composableBuilder(
+    column: $table.briefDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get snapshotJson => $composableBuilder(
+    column: $table.snapshotJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$OutfitLocksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $OutfitLocksTable> {
+  $$OutfitLocksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get briefDate =>
+      $composableBuilder(column: $table.briefDate, builder: (column) => column);
+
+  GeneratedColumn<String> get snapshotJson => $composableBuilder(
+    column: $table.snapshotJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$OutfitLocksTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $OutfitLocksTable,
+          OutfitLock,
+          $$OutfitLocksTableFilterComposer,
+          $$OutfitLocksTableOrderingComposer,
+          $$OutfitLocksTableAnnotationComposer,
+          $$OutfitLocksTableCreateCompanionBuilder,
+          $$OutfitLocksTableUpdateCompanionBuilder,
+          (
+            OutfitLock,
+            BaseReferences<_$AppDatabase, $OutfitLocksTable, OutfitLock>,
+          ),
+          OutfitLock,
+          PrefetchHooks Function()
+        > {
+  $$OutfitLocksTableTableManager(_$AppDatabase db, $OutfitLocksTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$OutfitLocksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$OutfitLocksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$OutfitLocksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> briefDate = const Value.absent(),
+                Value<String> snapshotJson = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+              }) => OutfitLocksCompanion(
+                id: id,
+                briefDate: briefDate,
+                snapshotJson: snapshotJson,
+                createdAt: createdAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String briefDate,
+                required String snapshotJson,
+                required DateTime createdAt,
+              }) => OutfitLocksCompanion.insert(
+                id: id,
+                briefDate: briefDate,
+                snapshotJson: snapshotJson,
+                createdAt: createdAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$OutfitLocksTable, OutfitLock>(table),
+                  BaseReferences<_$AppDatabase, $OutfitLocksTable, OutfitLock>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$OutfitLocksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $OutfitLocksTable,
+      OutfitLock,
+      $$OutfitLocksTableFilterComposer,
+      $$OutfitLocksTableOrderingComposer,
+      $$OutfitLocksTableAnnotationComposer,
+      $$OutfitLocksTableCreateCompanionBuilder,
+      $$OutfitLocksTableUpdateCompanionBuilder,
+      (
+        OutfitLock,
+        BaseReferences<_$AppDatabase, $OutfitLocksTable, OutfitLock>,
+      ),
+      OutfitLock,
+      PrefetchHooks Function()
+    >;
 typedef $$MicroclimateZonesTableCreateCompanionBuilder =
     MicroclimateZonesCompanion Function({
       Value<int> id,
@@ -18220,6 +18724,8 @@ class $AppDatabaseManager {
       $$OutfitItemsTableTableManager(_db, _db.outfitItems);
   $$OutfitShoesTableTableManager get outfitShoes =>
       $$OutfitShoesTableTableManager(_db, _db.outfitShoes);
+  $$OutfitLocksTableTableManager get outfitLocks =>
+      $$OutfitLocksTableTableManager(_db, _db.outfitLocks);
   $$MicroclimateZonesTableTableManager get microclimateZones =>
       $$MicroclimateZonesTableTableManager(_db, _db.microclimateZones);
   $$ScheduleSlotsTableTableManager get scheduleSlots =>
