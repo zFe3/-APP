@@ -6,7 +6,7 @@ import 'package:student_overview/domain/todo.dart';
 ///
 /// 今天 = 未完成 &&（start_at 为空 或 开始日期 ≤ 今天）；
 /// 逾期最前、未来才开始进「以后」、无截止（已开始）一直在今天；
-/// 旧数据 start_at 为空不回填，保持旧分组。
+/// R15 补丁 B：start_at 为空（NULL）视为立即生效；旧数据不回填但进今天。
 void main() {
   final now = DateTime(2026, 12, 21, 10); // 周一
   var nextId = 1;
@@ -125,19 +125,28 @@ void main() {
       );
     });
 
-    test('旧数据 start_at 为空保持旧分组：逾期/今天/明天/以后/无日期/已完成', () {
+    test('旧数据 start_at 为空视为立即生效：逾期仍最前，其余未完成进今天；已完成不进', () {
       expect(todoGroupOf(todo(dueAt: at(12, 20, 8)), now), TodoGroup.overdue);
       expect(todoGroupOf(todo(dueAt: at(12, 21, 8)), now), TodoGroup.today);
-      expect(todoGroupOf(todo(dueAt: at(12, 22, 8)), now), TodoGroup.tomorrow);
-      expect(todoGroupOf(todo(dueAt: at(12, 25, 8)), now), TodoGroup.later);
-      expect(todoGroupOf(todo(), now), TodoGroup.noDate);
+      expect(todoGroupOf(todo(dueAt: at(12, 22, 8)), now), TodoGroup.today);
+      expect(todoGroupOf(todo(dueAt: at(12, 25, 8)), now), TodoGroup.today);
+      expect(todoGroupOf(todo(), now), TodoGroup.today);
       expect(
         todoGroupOf(todo(dueAt: at(12, 20), done: true), now),
         TodoGroup.done,
       );
+      final board = groupTodos([
+        todo(title: '旧逾期', dueAt: at(12, 20, 8)),
+        todo(title: '旧明天', dueAt: at(12, 22, 8)),
+        todo(title: '旧无截止'),
+      ], now);
+      expect(board.tomorrow, isEmpty);
+      expect(board.noDate, isEmpty);
+      expect(board.overdue.map((t) => t.title), ['旧逾期']);
+      expect(board.today.map((t) => t.title), ['旧明天', '旧无截止']);
     });
 
-    test('通知待办数 = 首页今天卡同口径：含已开始未来截止，不含未来开始/无日期/完成', () {
+    test('通知待办数 = 首页今天卡同口径：含已开始未来截止与 NULL 旧数据，不含未来开始/完成', () {
       final todos = [
         todo(title: '逾期', startAt: at(12, 19), dueAt: at(12, 20, 8)),
         todo(title: '开始今天截止后天', startAt: at(12, 21), dueAt: at(12, 23, 8)),
@@ -150,15 +159,15 @@ void main() {
       final counts = todoBriefCounts(todos, now);
       expect(counts.total, board.todayAndOverdue.length);
       expect(counts.overdue, board.overdue.length);
-      expect(counts.total, 3);
+      expect(counts.total, 4);
       expect(counts.overdue, 1);
 
-      // 明天 07:00 的总览：今天开始/无截止的仍在今天，明天才开始的那条也算「今天」。
+      // 明天 07:00 的总览：今天开始/无截止/NULL 旧无日期的仍在今天，明天才开始的那条也算「今天」。
       final tomorrow = DateTime(2026, 12, 22, 7);
       final tomorrowCounts = todoBriefCounts(todos, tomorrow);
       final tomorrowBoard = groupTodos(todos, tomorrow);
       expect(tomorrowCounts.total, tomorrowBoard.todayAndOverdue.length);
-      expect(tomorrowCounts.total, 4);
+      expect(tomorrowCounts.total, 5);
       expect(tomorrowCounts.overdue, 1);
     });
   });

@@ -23,8 +23,10 @@ enum TodoPriority {
 enum TodoGroup {
   overdue('逾期'),
   today('今天'),
+  /// 兼容保留：NULL = 立即生效后，未完成任务不再按「明天」分组。
   tomorrow('明天'),
   later('以后'),
+  /// 兼容保留：NULL = 立即生效后，无截止的未完成任务不再归「无日期」。
   noDate('无日期'),
   done('已完成');
 
@@ -87,7 +89,7 @@ class TodoBoard {
 /// 本地日期 0 点（待办只按本地日历日分组）。
 DateTime todoDateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
-/// 待办时间字段统一用 epoch 毫秒；[dueAt] 为空表示无日期。
+/// 待办时间字段统一用 epoch 毫秒；[dueAt] 为空表示无截止（已开始则留在今天）。
 int todoMs(DateTime d) => d.millisecondsSinceEpoch;
 
 DateTime todoFromMs(int ms) => DateTime.fromMillisecondsSinceEpoch(ms);
@@ -108,32 +110,27 @@ bool todoStarted(Todo todo, DateTime now) {
 
 /// 一组待办相对 [now] 落在哪一组。
 ///
-/// 新口径（R15）：
+/// R15 补丁（用户选 B）口径：
 /// - 逾期 = 未完成 && 截止非空且已过（无论起点，永远排最前）；
-/// - 已开始（`start_at` 非空且开始日期 ≤ 今天）= 今天，即使截止在未来或无截止；
-/// - 未来才开始（开始日期 > 今天）= 以后；
-/// - 旧数据 `start_at IS NULL` 不回填，保持 R12 的按截止日分组（含无日期组），
-///   因此旧待办的行为不变。
+/// - 已开始 = `start_at` 为空（NULL = 立即生效，旧数据不回填）或开始日期 ≤ 今天，
+///   都归「今天」，即使截止在未来或无截止；
+/// - 未来才开始（`start_at` 非空且开始日期 > 今天）= 以后；
+/// - 已完成 = 已完成。
+///
+/// 「明天」「无日期」两个分组为兼容旧 UI/枚举保留，新口径下不再产生任务。
 TodoGroup todoGroupOf(Todo todo, DateTime now) {
   if (todo.done) return TodoGroup.done;
   final today = todoDateOnly(now);
   final due = todo.dueAt;
-  final dueDay = due == null ? null : todoDateOnly(todoFromMs(due));
-  if (dueDay != null && dueDay.isBefore(today)) return TodoGroup.overdue;
-
-  final start = todo.startAt;
-  if (start != null) {
-    final startDay = todoDateOnly(todoFromMs(start));
-    if (startDay.isAfter(today)) return TodoGroup.later;
-    return TodoGroup.today;
+  if (due != null && todoDateOnly(todoFromMs(due)).isBefore(today)) {
+    return TodoGroup.overdue;
   }
 
-  // 旧数据（start_at 为空）：保持 R12 口径，以免升级后旧待办换组。
-  if (dueDay == null) return TodoGroup.noDate;
-  if (dueDay == today) return TodoGroup.today;
-  final tomorrow = DateTime(today.year, today.month, today.day + 1);
-  if (dueDay == tomorrow) return TodoGroup.tomorrow;
-  return TodoGroup.later;
+  final start = todo.startAt;
+  if (start != null && todoDateOnly(todoFromMs(start)).isAfter(today)) {
+    return TodoGroup.later;
+  }
+  return TodoGroup.today;
 }
 
 /// 同组排序：优先级高→低；同优先级按截止时间，其次创建时间，最后 id。

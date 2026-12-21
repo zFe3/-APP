@@ -8,8 +8,8 @@ import 'package:student_overview/data/repositories/todo_repository.dart';
 import 'package:student_overview/domain/todo.dart';
 import 'package:student_overview/features/home/widgets/todo_card.dart';
 
-/// R15 W2：首页「今天」卡也按新口径——已开始（含截止在未来/无截止）的都在今天，
-/// 明天才开始的和旧「无日期」不占今天。
+/// R15 W2 + 补丁 B：首页「今天」卡——已开始（含截止在未来/无截止/NULL 旧数据）的都在今天，
+/// 未来才开始的和已完成不占今天。
 void main() {
   late AppDatabase db;
   late DateTime clock;
@@ -23,7 +23,7 @@ void main() {
 
   tearDown(() => db.close());
 
-  testWidgets('首页卡：昨天/今天开始的未来截止与无截止都显示；明天才开始和旧无日期不显示', (tester) async {
+  testWidgets('首页卡：NULL 旧无截止与已开始的未来截止/无截止都显示；未来才开始和已完成不显示', (tester) async {
     await repo.add(
       title: '昨天开始',
       startAt: todoMs(DateTime(2026, 12, 20)),
@@ -32,11 +32,6 @@ void main() {
     await repo.add(
       title: '今天开始无截止',
       startAt: todoMs(DateTime(2026, 12, 21)),
-    );
-    await repo.add(
-      title: '今天开始后天截止',
-      startAt: todoMs(DateTime(2026, 12, 21)),
-      dueAt: todoMs(DateTime(2026, 12, 23)),
     );
     await repo.add(
       title: '明天才开始',
@@ -75,9 +70,8 @@ void main() {
 
     expect(find.text('昨天开始'), findsOneWidget);
     expect(find.text('今天开始无截止'), findsOneWidget);
-    expect(find.text('今天开始后天截止'), findsOneWidget);
+    expect(find.text('旧无日期'), findsOneWidget);
     expect(find.text('明天才开始'), findsNothing);
-    expect(find.text('旧无日期'), findsNothing);
     expect(find.text('已完成'), findsNothing);
     expect(find.byKey(const Key('home-todo-more')), findsNothing);
   });

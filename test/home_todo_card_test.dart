@@ -51,7 +51,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('今天到期 + 逾期：逾期在前，组内优先级高在前，最多 3 条 + 还有 N 条', (tester) async {
+  testWidgets('今天 + 逾期：逾期在前，组内优先级高在前，最多 3 条 + 还有 N 条；NULL 旧任务也计入', (tester) async {
     await repo.add(
       title: '逾期中',
       dueAt: todoMs(DateTime(2026, 12, 20, 9)),
@@ -77,8 +77,13 @@ void main() {
       dueAt: todoMs(DateTime(2026, 12, 21)),
       priority: 1,
     );
-    await repo.add(title: '明天不显示', dueAt: todoMs(DateTime(2026, 12, 22, 8)));
-    await repo.add(title: '无日期不显示');
+    await repo.add(title: '旧明天也进今天', dueAt: todoMs(DateTime(2026, 12, 22, 8)));
+    await repo.add(title: '旧无截止也进今天');
+    await repo.add(
+      title: '未来开始不显示',
+      startAt: todoMs(DateTime(2026, 12, 22)),
+      dueAt: todoMs(DateTime(2026, 12, 22, 8)),
+    );
     final doneId = await repo.add(
       title: '已完成不显示',
       dueAt: todoMs(DateTime(2026, 12, 21)),
@@ -96,9 +101,10 @@ void main() {
     expect(find.text('今天高'), findsNothing, reason: '前 3 条都是逾期');
     expect(find.text('今天中'), findsNothing);
     expect(find.byKey(const Key('home-todo-more')), findsOneWidget);
-    expect(find.text('还有 2 条'), findsOneWidget);
-    expect(find.text('明天不显示'), findsNothing);
-    expect(find.text('无日期不显示'), findsNothing);
+    expect(find.text('还有 4 条'), findsOneWidget);
+    expect(find.text('旧明天也进今天'), findsNothing);
+    expect(find.text('旧无截止也进今天'), findsNothing);
+    expect(find.text('未来开始不显示'), findsNothing);
     expect(find.text('已完成不显示'), findsNothing);
   });
 

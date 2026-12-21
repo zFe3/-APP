@@ -275,7 +275,7 @@ void main() {
     await db.close();
   });
 
-  test('v6 → v7：旧待办 start_at 留空不回填，旧分组行为不变；新起点可写', () async {
+  test('v6 → v7：旧待办 start_at 留空不回填，NULL 视为立即生效；新起点可写', () async {
     final schema = await verifier.schemaAt(6);
     final raw = schema.rawDatabase;
     final now = DateTime(2026, 12, 21, 10);
@@ -305,9 +305,9 @@ void main() {
     expect(rows.every((t) => t.startAt == null), isTrue, reason: '旧数据不回填');
     final oldBoard = groupTodos(rows, now);
     expect(oldBoard.overdue.map((t) => t.title), ['旧逾期']);
-    expect(oldBoard.today.map((t) => t.title), ['旧今天']);
-    expect(oldBoard.tomorrow.map((t) => t.title), ['旧明天']);
-    expect(oldBoard.noDate.map((t) => t.title), ['旧无日期']);
+    expect(oldBoard.today.map((t) => t.title), ['旧今天', '旧明天', '旧无日期']);
+    expect(oldBoard.tomorrow, isEmpty);
+    expect(oldBoard.noDate, isEmpty);
 
     // 升级后可写 start_at：从今天开始的长期任务留在今天；明天才开始的进以后。
     final repo = TodoRepository(db, clock: () => now);
@@ -324,6 +324,49 @@ void main() {
     final board = await repo.board(now);
     expect(board.today.map((t) => t.title), contains('新起点'));
     expect(board.later.map((t) => t.title), contains('未来开始'));
+
+    await db.close();
+  });
+
+  test('v6 旧待办 start_at NULL：无截止/明天到期/已逾期进今天（逾期最前），已完成不进', () async {
+    final schema = await verifier.schemaAt(6);
+    final raw = schema.rawDatabase;
+    final now = DateTime(2026, 12, 21, 10);
+    int ms(DateTime d) => d.millisecondsSinceEpoch;
+    raw.execute(
+      'INSERT INTO todos (id, title, due_at, priority, done, created_at) '
+      "VALUES (1, '旧无截止', NULL, 1, 0, ${ms(now)})",
+    );
+    raw.execute(
+      'INSERT INTO todos (id, title, due_at, priority, done, created_at) '
+      "VALUES (2, '旧明天到期', ${ms(DateTime(2026, 12, 22, 8))}, 1, 0, ${ms(now)})",
+    );
+    raw.execute(
+      'INSERT INTO todos (id, title, due_at, priority, done, created_at) '
+      "VALUES (3, '旧已逾期', ${ms(DateTime(2026, 12, 20, 8))}, 1, 0, ${ms(now)})",
+    );
+    raw.execute(
+      'INSERT INTO todos (id, title, due_at, priority, done, created_at) '
+      "VALUES (4, '旧已完成', ${ms(DateTime(2026, 12, 21, 8))}, 1, 1, ${ms(now)})",
+    );
+
+    final db = AppDatabase.forTesting(schema.newConnection());
+    await verifier.migrateAndValidate(db, 7);
+
+    final rows = await db.select(db.todos).get();
+    expect(rows, hasLength(4));
+    expect(rows.every((t) => t.startAt == null), isTrue, reason: '旧数据不回填');
+    final board = groupTodos(rows, now);
+    expect(board.overdue.map((t) => t.title), ['旧已逾期']);
+    expect(board.today.map((t) => t.title), ['旧明天到期', '旧无截止']);
+    expect(board.tomorrow, isEmpty);
+    expect(board.noDate, isEmpty);
+    expect(board.done.map((t) => t.title), ['旧已完成']);
+    expect(
+      board.todayAndOverdue.map((t) => t.title),
+      ['旧已逾期', '旧明天到期', '旧无截止'],
+      reason: 'NULL = 立即生效：未完成的前三种进今天/逾期，已完成不进',
+    );
 
     await db.close();
   });

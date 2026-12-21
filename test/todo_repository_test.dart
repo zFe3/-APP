@@ -124,7 +124,7 @@ void main() {
     );
   });
 
-  test('按分组查：逾期/今天/明天/以后/无日期/已完成，组内高优先级在前', () async {
+  test('按分组查：NULL=立即生效，逾期/今天/已完成；明天/以后/无日期不再产生', () async {
     final now = DateTime(2026, 12, 21, 10);
     await repo.add(
       title: '逾期高',
@@ -157,10 +157,10 @@ void main() {
 
     final board = await repo.board(now);
     expect(board.overdue.map((t) => t.title), ['逾期高', '逾期低']);
-    expect(board.today.map((t) => t.title), ['今天高', '今天低']);
-    expect(board.tomorrow.map((t) => t.title), ['明天']);
-    expect(board.later.map((t) => t.title), ['以后']);
-    expect(board.noDate.map((t) => t.title), ['无日期']);
+    expect(board.today.map((t) => t.title), ['今天高', '明天', '以后', '无日期', '今天低']);
+    expect(board.tomorrow, isEmpty);
+    expect(board.later, isEmpty);
+    expect(board.noDate, isEmpty);
     expect(board.done.map((t) => t.title), ['已完成']);
     expect(board.todayAndOverdue.map((t) => t.title).first, '逾期高');
   });

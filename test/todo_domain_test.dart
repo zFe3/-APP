@@ -10,6 +10,7 @@ void main() {
 
   Todo todo({
     String title = '待办',
+    int? startAt,
     int? dueAt,
     String? dueLabel,
     int priority = 1,
@@ -18,6 +19,7 @@ void main() {
   }) => Todo(
     id: nextId++,
     title: title,
+    startAt: startAt,
     dueAt: dueAt,
     dueLabel: dueLabel,
     priority: priority,
@@ -27,7 +29,7 @@ void main() {
   );
 
   group('分组与排序', () {
-    test('按本地日历日：昨天逾期，今天 0 点算今天，明天/以后/无日期/已完成', () {
+    test('NULL 视为立即生效：昨天逾期，今天/明天/以后/无截止都进今天；未来开始进以后；已完成不进', () {
       final yesterday = todoMs(DateTime(2026, 12, 20, 23, 59));
       final todayStart = todoMs(DateTime(2026, 12, 21));
       final tomorrow = todoMs(DateTime(2026, 12, 22));
@@ -35,9 +37,10 @@ void main() {
 
       expect(todoGroupOf(todo(dueAt: yesterday), now), TodoGroup.overdue);
       expect(todoGroupOf(todo(dueAt: todayStart), now), TodoGroup.today);
-      expect(todoGroupOf(todo(dueAt: tomorrow), now), TodoGroup.tomorrow);
-      expect(todoGroupOf(todo(dueAt: later), now), TodoGroup.later);
-      expect(todoGroupOf(todo(), now), TodoGroup.noDate);
+      expect(todoGroupOf(todo(dueAt: tomorrow), now), TodoGroup.today);
+      expect(todoGroupOf(todo(dueAt: later), now), TodoGroup.today);
+      expect(todoGroupOf(todo(), now), TodoGroup.today);
+      expect(todoGroupOf(todo(startAt: tomorrow), now), TodoGroup.later);
       expect(
         todoGroupOf(todo(dueAt: yesterday, done: true), now),
         TodoGroup.done,
@@ -45,7 +48,7 @@ void main() {
       );
     });
 
-    test('同组优先级高→低；同优先级按截止时间，无日期按创建时间', () {
+    test('同组优先级高→低；同优先级按截止时间，NULL 无截止按创建时间', () {
       final overdueLow = todo(
         title: '逾期低',
         dueAt: todoMs(DateTime(2026, 12, 19, 8)),
@@ -71,8 +74,8 @@ void main() {
         dueAt: todoMs(DateTime(2026, 12, 21, 9)),
         priority: 1,
       );
-      final noDateLate = todo(title: '无日期晚建', priority: 1, createdAt: 200);
-      final noDateEarly = todo(title: '无日期早建', priority: 1, createdAt: 100);
+      final noDueLate = todo(title: '无截止晚建', priority: 1, createdAt: 200);
+      final noDueEarly = todo(title: '无截止早建', priority: 1, createdAt: 100);
 
       final board = groupTodos([
         overdueLow,
@@ -80,19 +83,27 @@ void main() {
         todayMid,
         todayLateHigh,
         todayEarlyHigh,
-        noDateLate,
-        noDateEarly,
+        noDueLate,
+        noDueEarly,
       ], now);
 
       expect(board.overdue.map((t) => t.title), ['逾期高', '逾期低']);
-      expect(board.today.map((t) => t.title), ['今天早高', '今天晚高', '今天中']);
-      expect(board.noDate.map((t) => t.title), ['无日期早建', '无日期晚建']);
+      expect(board.today.map((t) => t.title), [
+        '今天早高',
+        '今天晚高',
+        '今天中',
+        '无截止早建',
+        '无截止晚建',
+      ]);
+      expect(board.noDate, isEmpty);
       expect(board.todayAndOverdue.map((t) => t.title), [
         '逾期高',
         '逾期低',
         '今天早高',
         '今天晚高',
         '今天中',
+        '无截止早建',
+        '无截止晚建',
       ], reason: '首页口径逾期永远排在今天前面');
     });
 
@@ -148,7 +159,7 @@ void main() {
   });
 
   group('每日总览待办口径', () {
-    test('只数目标日的逾期 + 当天到期，不含明天/无日期/已完成', () {
+    test('逾期 + 已开始未完成（含 NULL 旧数据）都计入，已完成不计', () {
       final todos = [
         todo(title: '逾期1', dueAt: todoMs(DateTime(2026, 12, 20))),
         todo(title: '逾期2', dueAt: todoMs(DateTime(2026, 12, 19))),
@@ -158,7 +169,7 @@ void main() {
         todo(title: '已完成今天', dueAt: todoMs(DateTime(2026, 12, 21)), done: true),
       ];
       final counts = todoBriefCounts(todos, now);
-      expect(counts.total, 3);
+      expect(counts.total, 5);
       expect(counts.overdue, 2);
     });
 

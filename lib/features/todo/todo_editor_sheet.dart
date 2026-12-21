@@ -12,8 +12,8 @@ import '../../domain/timetable/week_mask.dart';
 /// - 自定义起止：开始必选（默认今天）、截止可空（从某天起的长期）；
 /// - 无截止：开始=今天、不设截止。
 ///
-/// 旧数据 `start_at IS NULL` 不回填：编辑旧待办时保持空起点，
-/// 只有用户主动选开始日期或重建待办时才写入 `start_at`。
+/// 未写 `start_at`（NULL = 立即生效）不回填：编辑时保持空起点，
+/// 只有用户主动选开始日期时才写入；NULL 与「开始 ≤ 今天」同样进「今天」。
 enum _TimeMode { today, beforeClass, custom, none }
 
 /// 打开添加/编辑待办的底部弹层；[todo] 为空 = 添加。
@@ -42,10 +42,11 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
   late TodoPriority _priority;
   late _TimeMode _mode;
 
-  /// 原待办是旧数据（start_at 为空）。只影响回显与是否回填，不影响新待办。
-  late bool _legacyStart;
+  /// 原待办未写开始日期（start_at 为空）：按新口径 NULL = 立即生效。
+  /// 只影响回显与是否回填，不影响新待办。
+  late bool _immediateStart;
 
-  /// 开始日期（必选；旧数据未设定起点时为 null＝立即生效）。
+  /// 开始日期（新待办必选；未写开始日期时为 null＝立即生效）。
   DateTime? _startDate;
 
   /// 自定义起止的截止日期/时间；可为空。
@@ -68,7 +69,7 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
     _titleCtrl = TextEditingController(text: t?.title ?? '');
     _noteCtrl = TextEditingController(text: t?.note ?? '');
     _priority = TodoPriority.fromValue(t?.priority ?? 1);
-    _legacyStart = t != null && t.startAt == null;
+    _immediateStart = t != null && t.startAt == null;
 
     if (t == null) {
       _mode = _TimeMode.today;
@@ -161,7 +162,8 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
     return '';
   }
 
-  /// 切换起止选项。新待办的开始默认今天；旧数据保持空起点直到用户选出开始日期。
+  /// 切换起止选项。新待办的开始默认今天；未写开始日期的任务保持空起点（立即生效），
+  /// 直到用户主动选出开始日期。
   void _selectMode(_TimeMode mode) {
     if (_mode == mode) return;
     final now = ref.read(todoClockProvider)();
@@ -170,17 +172,17 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
       _mode = mode;
       _error = null;
       if (mode == _TimeMode.today) {
-        if (!_legacyStart) _startDate = today;
+        if (!_immediateStart) _startDate = today;
         _dueDate = null;
         _dueTime = null;
       } else if (mode == _TimeMode.beforeClass) {
-        if (!_legacyStart) _startDate = today;
+        if (!_immediateStart) _startDate = today;
       } else if (mode == _TimeMode.custom) {
-        if (!_legacyStart) _startDate ??= today;
+        if (!_immediateStart) _startDate ??= today;
         _dueDate = null;
         _dueTime = null;
       } else {
-        if (!_legacyStart) _startDate = today;
+        if (!_immediateStart) _startDate = today;
         _dueDate = null;
         _dueTime = null;
       }
@@ -201,7 +203,7 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
     if (picked == null || !mounted) return;
     setState(() {
       _startDate = todoDateOnly(picked);
-      _legacyStart = false;
+      _immediateStart = false;
       _error = null;
     });
   }
@@ -282,13 +284,13 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
         setState(() => _error = '请选择一门课');
         return;
       }
-      startDay = _legacyStart ? null : (_startDate ?? today);
+      startDay = _immediateStart ? null : (_startDate ?? today);
     } else if (_mode == _TimeMode.today) {
-      startDay = _legacyStart ? null : today;
+      startDay = _immediateStart ? null : today;
       dueDay = today;
       dueAt = todoMs(today);
     } else if (_mode == _TimeMode.none) {
-      startDay = _legacyStart ? null : today;
+      startDay = _immediateStart ? null : today;
       dueDay = null;
     } else {
       startDay = _startDate;
@@ -384,7 +386,7 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
 
   String _startLabel(DateTime now) {
     final start = _startDate;
-    if (start == null) return '立即生效（旧记录）';
+    if (start == null) return '立即生效';
     return _dateLabel(start, now);
   }
 
@@ -554,9 +556,7 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
               const SizedBox(height: 10),
               if (_mode == _TimeMode.today)
                 Text(
-                  _legacyStart
-                      ? '开始：立即生效（旧记录）；截止：今天。'
-                      : '开始：$startLabel；截止：今天。',
+                  '开始：$startLabel；截止：今天。',
                   key: const Key('todo-range-summary'),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
@@ -564,8 +564,8 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
                 ),
               if (_mode == _TimeMode.none)
                 Text(
-                  _legacyStart
-                      ? '不设截止日期；旧记录保持「无日期」。'
+                  _startDate == null
+                      ? '不设截止日期，立即生效，一直在「今天」。'
                       : '不设截止日期，从$startLabel起一直在「今天」。',
                   key: const Key('todo-range-summary'),
                   style: theme.textTheme.bodySmall?.copyWith(
@@ -632,7 +632,7 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
                     child: Text(
-                      '旧记录未写开始日期：保持「立即生效」；要设起点请点「开始」。',
+                      '未写开始日期：按「立即生效」处理；要指定起点请点「开始」。',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),

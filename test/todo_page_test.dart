@@ -146,7 +146,7 @@ void main() {
     expect(find.byKey(const Key('todo-section-done')), findsNothing);
   });
 
-  testWidgets('编辑：改标题/优先级、清除日期 → 落库并移到「无日期」', (tester) async {
+  testWidgets('编辑：改标题/优先级、清除日期 → 无截止，NULL=立即生效仍留「今天」', (tester) async {
     final id = await repo.add(
       title: '旧标题',
       note: '旧备注',
@@ -164,11 +164,13 @@ void main() {
           .selected,
       isTrue,
     );
+    expect(find.text('开始：立即生效'), findsOneWidget);
 
     await tester.enterText(find.byKey(const Key('todo-title-field')), '新标题');
     await tester.tap(find.byKey(const Key('todo-priority-low')));
     await tester.tap(find.byKey(const Key('todo-due-none')));
     await tester.pumpAndSettle();
+    expect(find.text('不设截止日期，立即生效，一直在「今天」。'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const Key('todo-save-button')));
     await tester.tap(find.byKey(const Key('todo-save-button')));
     await tester.pumpAndSettle();
@@ -179,9 +181,10 @@ void main() {
     expect(row.priority, 0);
     expect(row.dueAt, isNull);
     expect(row.dueLabel, isNull);
+    expect(row.startAt, isNull, reason: 'NULL = 立即生效，不回填');
     expect(find.text('新标题'), findsOneWidget);
-    expect(find.byKey(const Key('todo-section-noDate')), findsOneWidget);
-    expect(find.byKey(const Key('todo-section-today')), findsNothing);
+    expect(find.byKey(const Key('todo-section-today')), findsOneWidget);
+    expect(find.byKey(const Key('todo-section-noDate')), findsNothing);
   });
 
   testWidgets('删除：编辑弹层里删掉，空库回到空态', (tester) async {
