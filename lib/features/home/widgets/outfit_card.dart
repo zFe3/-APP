@@ -177,22 +177,15 @@ class OutfitCard extends StatelessWidget {
                   color: scheme.primaryContainer.withValues(alpha: 0.7),
                   borderRadius: AppRadius.smAll,
                 ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.lock_outline, size: 14, color: scheme.primary),
-                    const SizedBox(width: AppSpacing.xs),
-                    Expanded(
-                      child: Text(
-                        '已锁定：解锁后可换一套、反馈和替换',
-                        key: const Key('outfit-locked-hint'),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.primary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
+                // 锁定态只保留两处锁标记：卡头「已锁定」按钮 + 人形上的锁徽标；
+                // 这条提示只留文字和浅底，不再重复锁图标（用户 12-22 小修）。
+                child: Text(
+                  '已锁定：解锁后可换一套、反馈和替换',
+                  key: const Key('outfit-locked-hint'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ),

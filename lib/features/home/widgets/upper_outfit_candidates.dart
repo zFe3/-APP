@@ -78,9 +78,9 @@ class UpperCandidateTray extends StatelessWidget {
               ),
             ],
           ),
+          // 说明收成一行：按住备选拖到对应层、松手别处不变；分组标题（外层/内层）
+          // 与候选自带的槽位标签已能表达「拖到哪一层」，不再堆三行说明。
           Text('按住备选拖到模型对应层；松手别处不变', style: theme.textTheme.bodySmall),
-          Text('内层候选拖到内层区、外层候选拖到外层区', style: theme.textTheme.bodySmall),
-          Text('长按模型上身任一部件的同一面板', style: theme.textTheme.bodySmall),
           const SizedBox(height: 6),
           if (loading)
             const Padding(

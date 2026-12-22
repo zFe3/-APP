@@ -301,8 +301,9 @@ void main() {
       '上身换装',
     );
     expect(find.text('按住备选拖到模型对应层；松手别处不变'), findsOneWidget);
-    expect(find.text('长按模型上身任一部件的同一面板'), findsOneWidget);
-    expect(find.textContaining('内层候选拖到内层区、外层候选拖到外层区'), findsOneWidget);
+    // R20 小修：面板顶部三行说明收成一行，后两句不再出现（用户 12-22 批准）。
+    expect(find.text('长按模型上身任一部件的同一面板'), findsNothing);
+    expect(find.textContaining('内层候选拖到内层区、外层候选拖到外层区'), findsNothing);
     expect(find.byKey(const Key('outfit-candidate-close')), findsOneWidget);
 
     // 两组都在，外层在上、内层在下。
