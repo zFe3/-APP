@@ -251,7 +251,16 @@ class _QuickStartGuideHostState extends ConsumerState<QuickStartGuideHost> {
       fit: StackFit.expand,
       children: [
         // 整个 Navigator 在引导层之下；引导期间遮罩阻断下层点击。
-        widget.child,
+        // 锚点尺寸变化（内容异步加载/展开）时重跑一次有界测量，避免高亮洞停在旧尺寸。
+        NotificationListener<SizeChangedLayoutNotification>(
+          onNotification: (_) {
+            if (ref.read(guideControllerProvider) != null) {
+              _requestMeasure();
+            }
+            return false;
+          },
+          child: widget.child,
+        ),
         if (session != null)
           QuickStartGuideOverlay(
             stepIndex: session.stepIndex,

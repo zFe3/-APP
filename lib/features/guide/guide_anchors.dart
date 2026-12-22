@@ -41,6 +41,10 @@ class GuideAnchors {
 }
 
 /// 给目标区域挂引导锚点：只加一个 GlobalKey 的 KeyedSubtree，不改布局与交互。
+///
+/// 外面再包一层 [SizeChangedLayoutNotifier]：内容异步加载导致锚点尺寸变化时
+/// （如天气卡从加载态变成真实天气、穿搭卡出现），通知宿主重新测量高亮洞；
+/// 宿主在引导期间监听该通知并重跑有界测量，洞不会停在旧尺寸。
 class GuideAnchor extends StatelessWidget {
   const GuideAnchor({super.key, required this.id, required this.child});
 
@@ -48,6 +52,8 @@ class GuideAnchor extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) =>
-      KeyedSubtree(key: GuideAnchors.keyOf(id), child: child);
+  Widget build(BuildContext context) => KeyedSubtree(
+    key: GuideAnchors.keyOf(id),
+    child: SizeChangedLayoutNotifier(child: child),
+  );
 }
