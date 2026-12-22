@@ -485,7 +485,9 @@ class OutfitFeedback extends Notifier<FeedbackVote?> {
       // 落库失败也别拦着校准
     }
 
-    final log = await repo.today();
+    // 按注入时钟取当天行（与 saveToday 的 day: now 对齐；不传会退化成真实
+    // DateTime.now()，跨天/测试固定时钟时查不到刚写入的行，反馈与校准丢失）。
+    final log = await repo.today(outfitDateKey(now));
     if (log == null) return;
     await repo.recordFeedback(
       outfitId: log.id,
