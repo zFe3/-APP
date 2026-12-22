@@ -120,20 +120,20 @@ class _CitySearchDialogState extends ConsumerState<CitySearchDialog> {
               ],
               if (_error != null) ...[
                 const SizedBox(height: AppSpacing.md),
-                Text(
-                  _error!,
+                _inlineNotice(
                   key: const ValueKey('city-search-error'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.error,
-                  ),
+                  icon: Icons.error_outline,
+                  message: _error!,
+                  color: theme.colorScheme.error,
                 ),
               ],
               if (_searched && _results.isEmpty) ...[
                 const SizedBox(height: AppSpacing.md),
-                Text(
-                  '没有找到这个城市，换个城市名试试',
+                _inlineNotice(
                   key: const ValueKey('city-search-empty'),
-                  style: theme.textTheme.bodySmall,
+                  icon: Icons.search_off_outlined,
+                  message: '没有找到这个城市，换个城市名试试',
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
               ],
               if (_results.isNotEmpty) ...[
@@ -167,13 +167,57 @@ class _CitySearchDialogState extends ConsumerState<CitySearchDialog> {
     );
   }
 
+  /// 行内空态/错误提示：太阳底小条 + 语义图标；Key 与文案 `Text` 原样保留。
+  Widget _inlineNotice({
+    required Key key,
+    required IconData icon,
+    required String message,
+    required Color color,
+  }) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.sunkenOf(context),
+        borderRadius: AppRadius.mdAll,
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: AppSizes.iconSm, color: color),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              message,
+              key: key,
+              style: theme.textTheme.bodySmall?.copyWith(color: color),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _resultTile(int index, CitySearchResult result) {
+    final theme = Theme.of(context);
     final area = result.admArea;
     return ListTile(
       key: ValueKey('city-search-result-$index'),
       dense: true,
       contentPadding: EdgeInsets.zero,
-      leading: const Icon(Icons.location_city_outlined, size: 20),
+      leading: Container(
+        width: 32,
+        height: 32,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: AppColors.sunkenOf(context),
+          borderRadius: AppRadius.smAll,
+        ),
+        child: Icon(
+          Icons.location_city_outlined,
+          size: 18,
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
       title: Text(result.name),
       subtitle: area.isEmpty ? null : Text(area),
       trailing: const Icon(Icons.chevron_right, size: 18),

@@ -45,24 +45,27 @@ class PdfReviewPage extends StatelessWidget {
           32,
         ),
         children: [
-          Text(
-            '开学日期：$semesterStart（所在自然周算第 1 周）\n'
-            '共 ${scheduled.length} 门有排课，${unscheduled.length} 门未排课。',
-            style: theme.textTheme.bodySmall,
+          // 摘要仍是一整段单个 Text（含换行）；这里只把它放进太阳底说明块。
+          AppCard(
+            tone: AppCardTone.inset,
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Text(
+              '开学日期：$semesterStart（所在自然周算第 1 周）\n'
+              '共 ${scheduled.length} 门有排课，${unscheduled.length} 门未排课。',
+              style: theme.textTheme.bodySmall,
+            ),
           ),
           const SizedBox(height: AppSpacing.md),
           for (final c in scheduled) _ScheduledCard(course: c),
           const SizedBox(height: AppSpacing.xl),
-          Text(
-            '未排课',
-            style: theme.textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: AppSpacing.sm),
+          const SectionHeader(title: '未排课'),
           if (unscheduled.isEmpty)
-            Text('没有未排课的课程', style: theme.textTheme.bodySmall)
+            Text('没有未排课的课程', style: theme.textTheme.bodyMedium)
           else
-            _UnscheduledTable(courses: unscheduled),
+            AppCard(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: _UnscheduledTable(courses: unscheduled),
+            ),
         ],
       ),
     );
@@ -79,8 +82,8 @@ class _ScheduledCard extends StatelessWidget {
     final theme = Theme.of(context);
     return AppCard(
       key: ValueKey('pdf-course-${course.note}'),
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      padding: const EdgeInsets.all(AppSpacing.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -89,8 +92,9 @@ class _ScheduledCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   course.name,
-                  style: theme.textTheme.titleSmall
-                      ?.copyWith(fontWeight: FontWeight.w600),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               if (course.credits.isNotEmpty)
@@ -100,7 +104,7 @@ class _ScheduledCard extends StatelessWidget {
                 ),
             ],
           ),
-            const SizedBox(height: 6),
+          const SizedBox(height: AppSpacing.xs),
           for (final s in course.sessions) ...[
             Text(
               '周${'一二三四五六日'[s.day - 1]} 第 ${s.startPeriod}–${s.endPeriod} 节'
@@ -130,8 +134,9 @@ class _UnscheduledTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    TextStyle? headStyle =
-        theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600);
+    TextStyle? headStyle = theme.textTheme.labelMedium?.copyWith(
+      fontWeight: FontWeight.w600,
+    );
     return Table(
       key: const ValueKey('pdf-unscheduled-table'),
       border: TableBorder.all(color: theme.colorScheme.outlineVariant),

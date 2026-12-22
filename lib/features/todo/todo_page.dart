@@ -22,7 +22,6 @@ class TodoPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final boardAsync = ref.watch(todoBoardProvider);
     final now = ref.watch(todoClockProvider)();
-    final theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(title: const Text('待办')),
@@ -35,27 +34,13 @@ class TodoPage extends ConsumerWidget {
       body: boardAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.error_outline, size: 36),
-                const SizedBox(height: 10),
-                Text('待办加载失败', style: theme.textTheme.titleMedium),
-                const SizedBox(height: 4),
-                Text(
-                  '$e',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall,
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton(
-                  onPressed: () => ref.invalidate(todosProvider),
-                  child: const Text('重试'),
-                ),
-              ],
-            ),
+          child: EmptyState(
+            icon: Icons.error_outline_rounded,
+            title: '待办加载失败',
+            message: '$e',
+            actionLabel: '重试',
+            actionIcon: Icons.refresh_rounded,
+            onAction: () => ref.invalidate(todosProvider),
           ),
         ),
         data: (board) => board.isEmpty
@@ -74,7 +59,7 @@ class TodoPage extends ConsumerWidget {
                       _SectionHeader(group: entry.$1, count: entry.$2.length),
                       for (final todo in entry.$2)
                         _TodoRow(todo: todo, now: now),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: AppSpacing.sm),
                     ],
                 ],
               ),
@@ -101,31 +86,49 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final sem = AppSemanticColors.of(context);
+    final overdue = group == TodoGroup.overdue;
+    final accent = overdue
+        ? sem.danger
+        : group == TodoGroup.done
+        ? scheme.outline
+        : scheme.primary;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.xs,
-        AppSpacing.sm,
+        AppSpacing.md,
         AppSpacing.xs,
-        6,
+        AppSpacing.sm,
       ),
       child: Row(
         children: [
-          Text(
-            group.label,
-            key: Key('todo-section-${group.name}'),
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: group == TodoGroup.overdue
-                  ? theme.colorScheme.error
-                  : null,
+          // 左侧小色条：与 SectionHeader 的左对齐/字阶一致，过期用 danger。
+          Container(
+            width: 4,
+            height: 16,
+            decoration: BoxDecoration(
+              color: accent,
+              borderRadius: AppRadius.pillAll,
             ),
           ),
-          const SizedBox(width: 6),
-          Text(
-            '$count',
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              group.label,
+              key: Key('todo-section-${group.name}'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: overdue ? sem.danger : scheme.onSurface,
+              ),
             ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          AppBadge(
+            label: '$count',
+            tone: overdue ? AppBadgeTone.danger : AppBadgeTone.neutral,
           ),
         ],
       ),
@@ -142,10 +145,11 @@ class _TodoRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final sem = AppSemanticColors.of(context);
     final dueText = todoDueText(todo, now);
     final overdue = !todo.done && todoGroupOf(todo, now) == TodoGroup.overdue;
     final dueColor = overdue
-        ? theme.colorScheme.error
+        ? sem.danger
         : (todo.dueLabel?.trim().isNotEmpty == true
               ? theme.colorScheme.primary
               : theme.colorScheme.onSurfaceVariant);
@@ -154,22 +158,34 @@ class _TodoRow extends ConsumerWidget {
       key: Key('todo-row-${todo.id}'),
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
       padding: EdgeInsets.zero,
-      child: InkWell(
-        borderRadius: AppRadius.lgAll,
-        onTap: () => showTodoEditor(context, todo: todo),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(4, 6, 12, 6),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Checkbox(
-                key: Key('todo-check-${todo.id}'),
-                value: todo.done,
-                onChanged: (value) => _toggle(context, ref, value ?? false),
-              ),
-              Expanded(
+      // 注意：整卡**不用** AppCard(onTap) 的 0.985 按压 —— 待办勾选是 100+/天
+      // 的高频操作，不能带缩放动效；只有内容区（标题/备注/截止）用 InkWell 进编辑，
+      // Checkbox 单独走自己的勾选反馈（无位移动画）。
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.xs,
+          AppSpacing.sm,
+          AppSpacing.md,
+          AppSpacing.sm,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Checkbox(
+              key: Key('todo-check-${todo.id}'),
+              value: todo.done,
+              onChanged: (value) => _toggle(context, ref, value ?? false),
+            ),
+            Expanded(
+              child: InkWell(
+                borderRadius: AppRadius.mdAll,
+                onTap: () => showTodoEditor(context, todo: todo),
                 child: Padding(
-                  padding: const EdgeInsets.only(top: 8),
+                  padding: const EdgeInsets.only(
+                    top: AppSpacing.sm,
+                    bottom: AppSpacing.xs,
+                    right: AppSpacing.xs,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -189,7 +205,7 @@ class _TodoRow extends ConsumerWidget {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: AppSpacing.sm),
                           TodoPriorityBadge(
                             key: Key('todo-priority-${todo.id}'),
                             priority: todo.priority,
@@ -198,7 +214,7 @@ class _TodoRow extends ConsumerWidget {
                       ),
                       if (todo.note?.trim().isNotEmpty == true)
                         Padding(
-                          padding: const EdgeInsets.only(top: 4),
+                          padding: const EdgeInsets.only(top: AppSpacing.xs),
                           child: Text(
                             todo.note!.trim(),
                             maxLines: 2,
@@ -210,7 +226,7 @@ class _TodoRow extends ConsumerWidget {
                         ),
                       if (dueText.isNotEmpty)
                         Padding(
-                          padding: const EdgeInsets.only(top: 4),
+                          padding: const EdgeInsets.only(top: AppSpacing.xs),
                           child: Text(
                             dueText,
                             key: Key('todo-due-${todo.id}'),
@@ -223,12 +239,16 @@ class _TodoRow extends ConsumerWidget {
                   ),
                 ),
               ),
-              const Padding(
-                padding: EdgeInsets.only(top: 10),
-                child: Icon(Icons.chevron_right, size: 20),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.sm),
+              child: Icon(
+                Icons.chevron_right,
+                size: AppSizes.iconMd,
+                color: theme.colorScheme.onSurfaceVariant,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

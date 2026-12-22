@@ -35,10 +35,12 @@ class _SemesterSettingsDialog extends StatefulWidget {
 }
 
 class _SemesterSettingsDialogState extends State<_SemesterSettingsDialog> {
-  late final TextEditingController _start =
-      TextEditingController(text: widget.initialStart ?? '');
-  late final TextEditingController _maxWeek =
-      TextEditingController(text: '${widget.initialMaxWeek}');
+  late final TextEditingController _start = TextEditingController(
+    text: widget.initialStart ?? '',
+  );
+  late final TextEditingController _maxWeek = TextEditingController(
+    text: '${widget.initialMaxWeek}',
+  );
   String? _startError;
   String? _maxWeekError;
 
@@ -52,8 +54,7 @@ class _SemesterSettingsDialogState extends State<_SemesterSettingsDialog> {
   void _submit() {
     final parsed = parseDateOnly(_start.text);
     final maxWeek = int.tryParse(_maxWeek.text.trim());
-    final startError =
-        parsed == null ? '日期格式不对，请写成 2026-08-31 这样。' : null;
+    final startError = parsed == null ? '日期格式不对，请写成 2026-08-31 这样。' : null;
     final maxWeekError = (maxWeek == null || maxWeek < 1 || maxWeek > 53)
         ? '最大周要填 1–53 之间的整数。'
         : null;
@@ -72,6 +73,25 @@ class _SemesterSettingsDialogState extends State<_SemesterSettingsDialog> {
     final theme = Theme.of(context);
     return AlertDialog(
       title: const Text('学期设置'),
+      // 弹窗外壳统一：20 左右留白、标题与正文 8、底部按钮区 16。
+      titlePadding: const EdgeInsets.fromLTRB(
+        AppSpacing.xl,
+        AppSpacing.xl,
+        AppSpacing.xl,
+        AppSpacing.sm,
+      ),
+      contentPadding: const EdgeInsets.fromLTRB(
+        AppSpacing.xl,
+        0,
+        AppSpacing.xl,
+        AppSpacing.lg,
+      ),
+      actionsPadding: const EdgeInsets.fromLTRB(
+        AppSpacing.xl,
+        0,
+        AppSpacing.xl,
+        AppSpacing.lg,
+      ),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,

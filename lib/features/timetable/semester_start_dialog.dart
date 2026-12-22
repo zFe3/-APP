@@ -24,8 +24,9 @@ class _SemesterStartDialog extends StatefulWidget {
 }
 
 class _SemesterStartDialogState extends State<_SemesterStartDialog> {
-  late final TextEditingController _field =
-      TextEditingController(text: widget.initial ?? '');
+  late final TextEditingController _field = TextEditingController(
+    text: widget.initial ?? '',
+  );
   String? _error;
 
   @override
@@ -48,6 +49,25 @@ class _SemesterStartDialogState extends State<_SemesterStartDialog> {
     final theme = Theme.of(context);
     return AlertDialog(
       title: const Text('开学日期'),
+      // 与学期设置弹窗同一套外壳留白（标题/正文/按钮区）。
+      titlePadding: const EdgeInsets.fromLTRB(
+        AppSpacing.xl,
+        AppSpacing.xl,
+        AppSpacing.xl,
+        AppSpacing.sm,
+      ),
+      contentPadding: const EdgeInsets.fromLTRB(
+        AppSpacing.xl,
+        0,
+        AppSpacing.xl,
+        AppSpacing.lg,
+      ),
+      actionsPadding: const EdgeInsets.fromLTRB(
+        AppSpacing.xl,
+        0,
+        AppSpacing.xl,
+        AppSpacing.lg,
+      ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

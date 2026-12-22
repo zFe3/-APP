@@ -93,6 +93,7 @@ void main() {
     await pumpSettings(tester);
     expect(find.text('已配置 · 双源'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('清除凭据'));
     await tester.tap(find.text('清除凭据'));
     await tester.pumpAndSettle();
 
@@ -123,6 +124,7 @@ void main() {
     expect(find.text('学期设置'), findsOneWidget);
     expect(find.text('开学日 2026-08-31 · 最大第 19 周'), findsOneWidget);
 
+    await tester.ensureVisible(find.byKey(const ValueKey('semester-settings-entry')));
     await tester.tap(find.byKey(const ValueKey('semester-settings-entry')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('semester-settings-hint')), findsOneWidget);
@@ -145,6 +147,7 @@ void main() {
     expect(find.text('学期设置已保存'), findsOneWidget);
 
     // 再打开，取消不改库。
+    await tester.ensureVisible(find.byKey(const ValueKey('semester-settings-entry')));
     await tester.tap(find.byKey(const ValueKey('semester-settings-entry')));
     await tester.pumpAndSettle();
     await tester.enterText(

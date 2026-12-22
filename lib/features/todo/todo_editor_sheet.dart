@@ -110,7 +110,9 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
     }
     // 只有「今天到期、无具体时间、起点就是今天/立即生效」回显为「今日」；
     // 带时间、起点更早或截止在别天的，回显为「自定义起止」以免改掉原值。
-    if (dueDay == today && _dueTime == null && (_startDate == null || _startDate == today)) {
+    if (dueDay == today &&
+        _dueTime == null &&
+        (_startDate == null || _startDate == today)) {
       _mode = _TimeMode.today;
     } else {
       _mode = _TimeMode.custom;
@@ -396,6 +398,79 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
   String _clock(TimeOfDay time) =>
       '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
 
+  /// 开始/截止摘要的统一轻量信息块（太阳底 + 图标 + 文案）；Key 仍挂在 Text 上。
+  Widget _summaryBlock({
+    required Key key,
+    required IconData icon,
+    required String text,
+  }) {
+    final theme = Theme.of(context);
+    return AppCard(
+      tone: AppCardTone.inset,
+      radius: AppRadius.md,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            icon,
+            size: AppSizes.iconSm,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              text,
+              key: key,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 弹层内校验/保存错误：danger 容器 + 图标，Key 仍在错误文案 Text 上。
+  Widget _errorBlock(String error) {
+    final theme = Theme.of(context);
+    final sem = AppSemanticColors.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: sem.dangerContainer,
+        borderRadius: AppRadius.mdAll,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.error_outline_rounded,
+            size: AppSizes.iconSm,
+            color: sem.danger,
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              error,
+              key: const Key('todo-editor-error'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: sem.onDangerContainer,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -456,7 +531,9 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
                   Expanded(
                     child: Text(
                       _editing ? '编辑待办' : '添加待办',
-                      style: theme.textTheme.titleLarge,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                   IconButton(
@@ -466,7 +543,7 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
                   ),
                 ],
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: AppSpacing.sm),
               TextFormField(
                 key: const Key('todo-title-field'),
                 controller: _titleCtrl,
@@ -484,21 +561,24 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
                   return null;
                 },
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               TextFormField(
                 key: const Key('todo-note-field'),
                 controller: _noteCtrl,
                 minLines: 1,
                 maxLines: 2,
-                decoration: const InputDecoration(
-                  labelText: '备注（可选）',
+                decoration: const InputDecoration(labelText: '备注（可选）'),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              Text(
+                '优先级',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
-              const SizedBox(height: 16),
-              Text('优先级', style: theme.textTheme.titleSmall),
-              const SizedBox(height: 6),
+              const SizedBox(height: AppSpacing.sm),
               Wrap(
-                spacing: 8,
+                spacing: AppSpacing.sm,
                 children: [
                   for (final p in const [
                     TodoPriority.high,
@@ -513,12 +593,17 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
                     ),
                 ],
               ),
-              const SizedBox(height: 16),
-              Text('起止', style: theme.textTheme.titleSmall),
-              const SizedBox(height: 6),
+              const SizedBox(height: AppSpacing.lg),
+              Text(
+                '起止',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
               Wrap(
-                spacing: 8,
-                runSpacing: 6,
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
                 children: [
                   ChoiceChip(
                     key: const Key('todo-due-today'),
@@ -550,7 +635,7 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
               ),
               if (!canBeforeClass && hint.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.only(top: 6),
+                  padding: const EdgeInsets.only(top: AppSpacing.sm),
                   child: Text(
                     hint,
                     key: const Key('todo-before-class-hint'),
@@ -559,29 +644,25 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
                     ),
                   ),
                 ),
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.md),
               if (_mode == _TimeMode.today)
-                Text(
-                  '开始：$startLabel；截止：今天。',
+                _summaryBlock(
                   key: const Key('todo-range-summary'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+                  icon: Icons.today_outlined,
+                  text: '开始：$startLabel；截止：今天。',
                 ),
               if (_mode == _TimeMode.none)
-                Text(
-                  _startDate == null
+                _summaryBlock(
+                  key: const Key('todo-range-summary'),
+                  icon: Icons.event_busy_outlined,
+                  text: _startDate == null
                       ? '不设截止日期，立即生效，一直在「今天」。'
                       : '不设截止日期，从$startLabel起一直在「今天」。',
-                  key: const Key('todo-range-summary'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
                 ),
               if (_mode == _TimeMode.custom) ...[
                 Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     OutlinedButton.icon(
@@ -602,9 +683,7 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
                         key: const Key('todo-pick-date'),
                         onPressed: _pickDueDate,
                         icon: const Icon(Icons.event_outlined, size: 18),
-                        label: Text(
-                          '截止：${_dateLabel(_dueDate!, now)}',
-                        ),
+                        label: Text('截止：${_dateLabel(_dueDate!, now)}'),
                       ),
                       OutlinedButton.icon(
                         key: const Key('todo-pick-time'),
@@ -636,7 +715,7 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
                 ),
                 if (_startDate == null)
                   Padding(
-                    padding: const EdgeInsets.only(top: 6),
+                    padding: const EdgeInsets.only(top: AppSpacing.sm),
                     child: Text(
                       '未写开始日期：按「立即生效」处理；要指定起点请点「开始」。',
                       style: theme.textTheme.bodySmall?.copyWith(
@@ -646,14 +725,12 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
                   ),
               ],
               if (_mode == _TimeMode.beforeClass) ...[
-                Text(
-                  '开始：$startLabel',
+                _summaryBlock(
                   key: const Key('todo-start-summary'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+                  icon: Icons.play_circle_outline,
+                  text: '开始：$startLabel',
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.sm),
                 if (options.isNotEmpty)
                   InputDecorator(
                     decoration: const InputDecoration(
@@ -705,18 +782,19 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
                   ),
                 if (previewLabel != null)
                   Padding(
-                    padding: const EdgeInsets.only(top: 8),
+                    padding: const EdgeInsets.only(top: AppSpacing.sm),
                     child: Text(
                       '截止：$previewLabel',
                       key: const Key('todo-before-class-preview'),
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: theme.colorScheme.primary,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   )
                 else
                   Padding(
-                    padding: const EdgeInsets.only(top: 8),
+                    padding: const EdgeInsets.only(top: AppSpacing.sm),
                     child: Text(
                       '请选择一门课；截止时间 = 这门课下一次上课时间。',
                       style: theme.textTheme.bodySmall?.copyWith(
@@ -726,7 +804,7 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
                   ),
                 if (hint.isNotEmpty && canBeforeClass)
                   Padding(
-                    padding: const EdgeInsets.only(top: 6),
+                    padding: const EdgeInsets.only(top: AppSpacing.sm),
                     child: Text(
                       hint,
                       style: theme.textTheme.bodySmall?.copyWith(
@@ -737,16 +815,12 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
               ],
               if (_error != null)
                 Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Text(
-                    _error!,
-                    key: const Key('todo-editor-error'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
-                    ),
-                  ),
+                  padding: const EdgeInsets.only(top: AppSpacing.md),
+                  child: _errorBlock(_error!),
                 ),
-              const SizedBox(height: 18),
+              const SizedBox(height: AppSpacing.lg),
+              const Divider(height: 1),
+              const SizedBox(height: AppSpacing.md),
               Row(
                 children: [
                   if (_editing)
@@ -766,7 +840,7 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
                         : () => Navigator.of(context).pop(),
                     child: const Text('取消'),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppSpacing.sm),
                   PressScale(
                     child: FilledButton(
                       key: const Key('todo-save-button'),

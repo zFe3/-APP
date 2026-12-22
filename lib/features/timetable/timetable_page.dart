@@ -26,19 +26,29 @@ import 'semester_start_dialog.dart';
 /// 无外乎几类：图打不开、空间不够、引擎没起来、图太大，分别给不同的建议。
 String friendlyScanError(Object error) {
   final text = error.toString().toLowerCase();
-  if (text.contains('no space') || text.contains('enospc') || text.contains('errno = 28')) {
+  if (text.contains('no space') ||
+      text.contains('enospc') ||
+      text.contains('errno = 28')) {
     return '手机存储空间不够了，清出一点空间再试。';
   }
-  if (text.contains('enoent') || text.contains('no such file') || text.contains('errno = 2')) {
+  if (text.contains('enoent') ||
+      text.contains('no such file') ||
+      text.contains('errno = 2')) {
     return '这张图好像已经不在相册里了，重新选一张。';
   }
-  if (text.contains('out of memory') || text.contains('oom') || text.contains('allocation')) {
+  if (text.contains('out of memory') ||
+      text.contains('oom') ||
+      text.contains('allocation')) {
     return '这张图太大了，手机内存不够。先把截图裁到只剩课表再试。';
   }
-  if (text.contains('decode') || text.contains('codec') || text.contains('image')) {
+  if (text.contains('decode') ||
+      text.contains('codec') ||
+      text.contains('image')) {
     return '这张图打不开。换一张截图，或者先把图片重新导出成 JPG 再试。';
   }
-  if (text.contains('model') || text.contains('onnx') || text.contains('engine')) {
+  if (text.contains('model') ||
+      text.contains('onnx') ||
+      text.contains('engine')) {
     return '识别引擎没启动起来。退出应用重开一次再试，还不行就重启手机。';
   }
   return '这张图没能识别出来。换一张更清楚的截图，或者退出应用重进后再试。';
@@ -74,7 +84,9 @@ String friendlyOtherImportError(Object error) {
     final message = error.message.trim();
     if (message.isNotEmpty) {
       final ended =
-          message.endsWith('。') || message.endsWith('！') || message.endsWith('？');
+          message.endsWith('。') ||
+          message.endsWith('！') ||
+          message.endsWith('？');
       return '这份课表没能导入：${ended ? message : '$message。'}';
     }
     return '这份课表里没读出课程。请检查文件内容后再试。';
@@ -143,8 +155,8 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       ref.read(schedulePeriodsProvider).value ?? kDefaultPeriodTimes;
 
   /// 学期最大周数（没设过就按 18 周兜底，与周次切换一致）。
-  int get _maxWeek => ((ref.read(scheduleSemesterProvider).value?.maxWeek) ?? 18)
-      .clamp(1, 53);
+  int get _maxWeek =>
+      ((ref.read(scheduleSemesterProvider).value?.maxWeek) ?? 18).clamp(1, 53);
 
   @override
   Widget build(BuildContext context) {
@@ -261,9 +273,9 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     VoidCallback? onPrev;
     if (showingUnscheduled) {
       onPrev = () => setState(() {
-            _showUnscheduled = false;
-            _selectedWeek = maxWeek;
-          });
+        _showUnscheduled = false;
+        _selectedWeek = maxWeek;
+      });
     } else if (inRange && shownWeek > 1) {
       onPrev = () => setState(() => _selectedWeek = shownWeek - 1);
     }
@@ -278,50 +290,66 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       }
     }
 
+    // 周次栏：太阳底（surfaceContainer）+ 底部细线，和卡片纸面区分开；
+    // 四个控件（上一周 / 周次选择 / 下一周 / 学期设置）的 Key、热区与文案不动。
     return Material(
-      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-        child: Row(
-          children: [
-            IconButton(
-              key: const ValueKey('week-prev'),
-              tooltip: '上一周',
-              onPressed: onPrev,
-              icon: const Icon(Icons.chevron_left),
+      color: theme.colorScheme.surfaceContainer,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: theme.colorScheme.outlineVariant,
+              width: AppSizes.border,
             ),
-            Expanded(
-              child: Center(
-                child: TextButton(
-                  key: const ValueKey('week-picker'),
-                  onPressed: () => _pickWeek(
-                    currentWeek: currentWeek,
-                    selectedWeek: shownWeek,
-                    maxWeek: maxWeek,
-                    unscheduledCount: unscheduledCount,
-                    inRange: inRange,
-                  ),
-                  child: Text(
-                    label,
-                    style: theme.textTheme.titleSmall
-                        ?.copyWith(fontWeight: FontWeight.w600),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.xs,
+            vertical: AppSpacing.xs,
+          ),
+          child: Row(
+            children: [
+              IconButton(
+                key: const ValueKey('week-prev'),
+                tooltip: '上一周',
+                onPressed: onPrev,
+                icon: const Icon(Icons.chevron_left),
+              ),
+              Expanded(
+                child: Center(
+                  child: TextButton(
+                    key: const ValueKey('week-picker'),
+                    onPressed: () => _pickWeek(
+                      currentWeek: currentWeek,
+                      selectedWeek: shownWeek,
+                      maxWeek: maxWeek,
+                      unscheduledCount: unscheduledCount,
+                      inRange: inRange,
+                    ),
+                    child: Text(
+                      label,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-            IconButton(
-              key: const ValueKey('week-next'),
-              tooltip: '下一周',
-              onPressed: onNext,
-              icon: const Icon(Icons.chevron_right),
-            ),
-            IconButton(
-              key: const ValueKey('semester-settings'),
-              tooltip: '学期设置',
-              onPressed: _openSemesterSettings,
-              icon: const Icon(Icons.edit_calendar_outlined),
-            ),
-          ],
+              IconButton(
+                key: const ValueKey('week-next'),
+                tooltip: '下一周',
+                onPressed: onNext,
+                icon: const Icon(Icons.chevron_right),
+              ),
+              IconButton(
+                key: const ValueKey('semester-settings'),
+                tooltip: '学期设置',
+                onPressed: _openSemesterSettings,
+                icon: const Icon(Icons.edit_calendar_outlined),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -336,10 +364,9 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       initialMaxWeek: sem?.maxWeek,
     );
     if (result == null || !mounted) return;
-    await ref.read(scheduleRepositoryProvider).saveSemester(
-          start: result.start,
-          maxWeek: result.maxWeek,
-        );
+    await ref
+        .read(scheduleRepositoryProvider)
+        .saveSemester(start: result.start, maxWeek: result.maxWeek);
     if (!mounted) return;
     setState(() {
       _selectedWeek = null;
@@ -358,63 +385,54 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   }) async {
     final picked = await showAppBottomSheet<int>(
       context,
+      isScrollControlled: true,
       showDragHandle: true,
       builder: (ctx) {
-        final height = MediaQuery.of(ctx).size.height * 0.55;
-        return SafeArea(
+        // 选项列表保持 55% 屏高、唯一一个 ListView.builder；标题交给
+        // AppBottomSheet 头部统一（不新增任何 Scrollable / 说明文本）。
+        final height = MediaQuery.sizeOf(ctx).height * 0.55;
+        return AppBottomSheet(
+          title: '选择周次',
           child: SizedBox(
             height: height,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                  child: Text(
-                    '选择周次',
-                    style: Theme.of(ctx).textTheme.titleMedium,
+            child: ListView.builder(
+              itemCount: maxWeek + 1,
+              itemBuilder: (context, i) {
+                if (i < maxWeek) {
+                  final w = i + 1;
+                  final selected =
+                      !_showUnscheduled && inRange && selectedWeek == w;
+                  return ListTile(
+                    key: ValueKey('week-option-$w'),
+                    dense: true,
+                    title: Text(w == currentWeek ? '第 $w 周 · 本周' : '第 $w 周'),
+                    trailing: selected
+                        ? Icon(
+                            Icons.check,
+                            color: Theme.of(context).colorScheme.primary,
+                          )
+                        : null,
+                    onTap: () => Navigator.of(ctx).pop(w),
+                  );
+                }
+                return ListTile(
+                  key: const ValueKey('week-option-unscheduled'),
+                  dense: true,
+                  title: const Text('未排课'),
+                  subtitle: Text(
+                    unscheduledCount == 0
+                        ? '没有未排课的课程'
+                        : '$unscheduledCount 门没有时间的课程',
                   ),
-                ),
-                Expanded(
-                  child: ListView.builder(
-                    itemCount: maxWeek + 1,
-                    itemBuilder: (context, i) {
-                      if (i < maxWeek) {
-                        final w = i + 1;
-                        final selected =
-                            !_showUnscheduled && inRange && selectedWeek == w;
-                        return ListTile(
-                          key: ValueKey('week-option-$w'),
-                          dense: true,
-                          title: Text(w == currentWeek ? '第 $w 周 · 本周' : '第 $w 周'),
-                          trailing: selected
-                              ? Icon(
-                                  Icons.check,
-                                  color: Theme.of(context).colorScheme.primary,
-                                )
-                              : null,
-                          onTap: () => Navigator.of(ctx).pop(w),
-                        );
-                      }
-                      return ListTile(
-                        key: const ValueKey('week-option-unscheduled'),
-                        dense: true,
-                        title: const Text('未排课'),
-                        subtitle: Text(
-                          unscheduledCount == 0
-                              ? '没有未排课的课程'
-                              : '$unscheduledCount 门没有时间的课程',
-                        ),
-                        trailing: _showUnscheduled
-                            ? Icon(
-                                Icons.check,
-                                color: Theme.of(context).colorScheme.primary,
-                              )
-                            : null,
-                        onTap: () => Navigator.of(ctx).pop(0),
-                      );
-                    },
-                  ),
-                ),
-              ],
+                  trailing: _showUnscheduled
+                      ? Icon(
+                          Icons.check,
+                          color: Theme.of(context).colorScheme.primary,
+                        )
+                      : null,
+                  onTap: () => Navigator.of(ctx).pop(0),
+                );
+              },
             ),
           ),
         );
@@ -442,7 +460,8 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       child: EmptyState(
         icon: Icons.event_busy_outlined,
         title: '现在不在学期内',
-        message: '开学日是 ${dateToText(start)}，按今天算是第 $currentWeek 周，'
+        message:
+            '开学日是 ${dateToText(start)}，按今天算是第 $currentWeek 周，'
             '这学期一共 $maxWeek 周。',
         actions: [
           PressScale(
@@ -472,68 +491,69 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   ) {
     final theme = Theme.of(context);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.lg,
+        AppSpacing.lg,
+        32,
+      ),
       children: [
-        Text(
-          '未排课',
-          style: theme.textTheme.titleMedium
-              ?.copyWith(fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          '这些课程在教务 PDF 里没有排上课表时间。',
-          style: theme.textTheme.bodySmall,
-        ),
-        const SizedBox(height: 12),
+        const SectionHeader(title: '未排课'),
+        Text('这些课程在教务 PDF 里没有排上课表时间。', style: theme.textTheme.bodySmall),
+        const SizedBox(height: AppSpacing.md),
         if (courses.isEmpty)
           Text('没有未排课的课程', style: theme.textTheme.bodyMedium)
         else
-          Table(
-            key: const ValueKey('unscheduled-table'),
-            border: TableBorder.all(color: theme.colorScheme.outlineVariant),
-            columnWidths: const {
-              0: FlexColumnWidth(2.6),
-              1: FlexColumnWidth(1.2),
-            },
-            children: [
-              TableRow(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Text(
-                      '课程',
-                      style: theme.textTheme.labelMedium
-                          ?.copyWith(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Text(
-                      '学分/学时',
-                      style: theme.textTheme.labelMedium
-                          ?.copyWith(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
-              ),
-              for (final c in courses)
+          AppCard(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Table(
+              key: const ValueKey('unscheduled-table'),
+              border: TableBorder.all(color: theme.colorScheme.outlineVariant),
+              columnWidths: const {
+                0: FlexColumnWidth(2.6),
+                1: FlexColumnWidth(1.2),
+              },
+              children: [
                 TableRow(
                   children: [
                     Padding(
-                      padding: const EdgeInsets.all(8),
-                      child:
-                          Text(c.title, style: theme.textTheme.bodySmall),
+                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      child: Text(
+                        '课程',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.all(8),
+                      padding: const EdgeInsets.all(AppSpacing.sm),
                       child: Text(
-                        c.credits.isEmpty ? '—' : c.credits,
-                        style: theme.textTheme.bodySmall,
+                        '学分/学时',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ],
                 ),
-            ],
+                for (final c in courses)
+                  TableRow(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.all(AppSpacing.sm),
+                        child: Text(c.title, style: theme.textTheme.bodySmall),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(AppSpacing.sm),
+                        child: Text(
+                          c.credits.isEmpty ? '—' : c.credits,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
           ),
       ],
     );
@@ -576,7 +596,8 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       child: EmptyState(
         icon: Icons.calendar_month_outlined,
         title: '还没有课表',
-        message: '从教务 App 截一张课表，或导入教务 PDF / Excel / CSV / ICS，'
+        message:
+            '从教务 App 截一张课表，或导入教务 PDF / Excel / CSV / ICS，'
             '这里识别出上课时间和地点，'
             '之后就能自动判断今天有没有体育课。',
         actions: [
@@ -604,7 +625,11 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     );
   }
 
-  Widget _grid(BuildContext context, List<ScheduleSlot> rows, List<PeriodTime> all) {
+  Widget _grid(
+    BuildContext context,
+    List<ScheduleSlot> rows,
+    List<PeriodTime> all,
+  ) {
     final byDay = <int, List<ScheduleSlot>>{};
     for (final r in rows) {
       byDay.putIfAbsent(r.weekday, () => []).add(r);
@@ -628,7 +653,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
         _WeekHeader(),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.only(bottom: 24),
+            padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -648,7 +673,12 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.xs,
+            AppSpacing.lg,
+            AppSpacing.sm,
+          ),
           child: Text(
             '点任意一格可以添加课程，点课程块可以改',
             style: Theme.of(context).textTheme.bodySmall,
@@ -664,11 +694,8 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => _SlotEditor(
-        existing: slot,
-        periods: _periods,
-        maxWeek: _maxWeek,
-      ),
+      builder: (_) =>
+          _SlotEditor(existing: slot, periods: _periods, maxWeek: _maxWeek),
     );
     if (result == null || !mounted) return;
 
@@ -713,17 +740,12 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     );
     if (result is! _SlotEdit || !mounted) return;
     try {
-      await ref.read(scheduleRepositoryProvider).add(
-            result.course,
-            weeksMask: result.weeksMask,
-          );
+      await ref
+          .read(scheduleRepositoryProvider)
+          .add(result.course, weeksMask: result.weeksMask);
     } catch (_) {
       if (mounted) {
-        AppSnackBar.show(
-          context,
-          '这个时间已经有一门课了',
-          tone: AppSnackTone.danger,
-        );
+        AppSnackBar.show(context, '这个时间已经有一门课了', tone: AppSnackTone.danger);
       }
       return;
     }
@@ -767,14 +789,20 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       if (!mounted) return;
       if (!scan.gridFound) {
         // 别把责任推给用户：n03 那种白底表格线框是**标准课表**，只是暂不支持。
-        setState(() => _error = '没认出课表格子。要么这张图不是课表，要么是白底表格线框这类暂不支持的排版'
-            '（目前支持彩色块、能看清星期表头的那几类）。可以换一张彩色块的截图，'
-            '也可以点下面的「手动加一门课」一条条补。');
+        setState(
+          () => _error =
+              '没认出课表格子。要么这张图不是课表，要么是白底表格线框这类暂不支持的排版'
+              '（目前支持彩色块、能看清星期表头的那几类）。可以换一张彩色块的截图，'
+              '也可以点下面的「手动加一门课」一条条补。',
+        );
         return;
       }
       if (scan.courses.isEmpty) {
-        setState(() => _error = '认出了课表格子，但没读出课程名（白底表格线框这类排版暂不支持）。'
-            '可以换一张彩色块的截图，或者点下面的「手动加一门课」一条条补。');
+        setState(
+          () => _error =
+              '认出了课表格子，但没读出课程名（白底表格线框这类排版暂不支持）。'
+              '可以换一张彩色块的截图，或者点下面的「手动加一门课」一条条补。',
+        );
         return;
       }
 
@@ -824,7 +852,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     final kind = await showAppBottomSheet<_ImportKind>(
       context,
       showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
+      builder: (sheetContext) => AppBottomSheet(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -833,7 +861,8 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
               leading: const Icon(Icons.photo_library_outlined),
               title: const Text('从截图导入（OCR）'),
               subtitle: const Text('从相册选一张课表截图，识别后逐条校对'),
-              onTap: () => Navigator.of(sheetContext).pop(_ImportKind.screenshot),
+              onTap: () =>
+                  Navigator.of(sheetContext).pop(_ImportKind.screenshot),
             ),
             ListTile(
               key: const ValueKey('import-file-item'),
@@ -842,7 +871,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
               subtitle: const Text('支持 .pdf / .xlsx / .csv / .ics，按扩展名自动识别'),
               onTap: () => Navigator.of(sheetContext).pop(_ImportKind.file),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.sm),
           ],
         ),
       ),
@@ -881,18 +910,18 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       } else if (ext == 'xlsx' || ext == 'csv' || ext == 'ics') {
         await _importOtherFromPath(service, path, ext);
       } else if (ext == 'xls') {
-        setState(
-          () => _error = '不支持旧版 .xls 文件：请在 Excel 里另存为 .xlsx 后再导入。',
-        );
+        setState(() => _error = '不支持旧版 .xls 文件：请在 Excel 里另存为 .xlsx 后再导入。');
       } else if (ext.isEmpty || ext == 'bin') {
         // 取不到扩展名：原生侧按 MIME 兜底失败时会落成 .bin，这里给中文提示。
         setState(
-          () => _error = '认不出这个文件的类型（取不到扩展名）：'
+          () => _error =
+              '认不出这个文件的类型（取不到扩展名）：'
               '请选择 .pdf / .xlsx / .csv / .ics 文件（旧版 .xls 请先另存为 .xlsx）。',
         );
       } else {
         setState(
-          () => _error = '不支持 .$ext 文件：'
+          () => _error =
+              '不支持 .$ext 文件：'
               '请选择 .pdf / .xlsx / .csv / .ics 文件（旧版 .xls 请先另存为 .xlsx）。',
         );
       }
@@ -921,10 +950,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   ///
   /// 与原来的 PDF 路径完全一致：先解析，再弹开学日（用 PDF 上的日期预填），
   /// 然后校对页、整表替换落库。
-  Future<void> _importPdfFromPath(
-    PdfImportService service,
-    String path,
-  ) async {
+  Future<void> _importPdfFromPath(PdfImportService service, String path) async {
     if (mounted) setState(() => _stage = '正在解析 PDF');
     final table = await service.parsePdf(path);
     if (!mounted) return;
@@ -952,7 +978,9 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       return;
     }
     setState(() => _stage = '正在保存课表');
-    await ref.read(scheduleRepositoryProvider).replaceAllDetailed(
+    await ref
+        .read(scheduleRepositoryProvider)
+        .replaceAllDetailed(
           slots: plan.slots,
           unscheduled: plan.unscheduled,
           semesterStart: plan.semesterStart,
@@ -1059,8 +1087,14 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
         title: const Text('清空课表？'),
         content: const Text('清空后就只能靠首页手动选体育课了。'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('清空')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('清空'),
+          ),
         ],
       ),
     );
@@ -1091,7 +1125,9 @@ class _WeekHeader extends StatelessWidget {
                   Text(
                     '周${'一二三四五六日'[d - 1]}',
                     style: theme.textTheme.labelMedium?.copyWith(
-                      fontWeight: d == today ? FontWeight.w700 : FontWeight.w500,
+                      fontWeight: d == today
+                          ? FontWeight.w700
+                          : FontWeight.w500,
                       color: d == today ? theme.colorScheme.primary : null,
                     ),
                   ),
@@ -1132,8 +1168,9 @@ class _PeriodRail extends StatelessWidget {
                 children: [
                   Text(
                     '${p.index}',
-                    style: theme.textTheme.labelMedium
-                        ?.copyWith(fontWeight: FontWeight.w600),
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   Text(
                     _hm(p.startMin),
@@ -1212,13 +1249,15 @@ class _DayColumn extends StatelessWidget {
                   decoration: BoxDecoration(
                     border: Border(
                       bottom: BorderSide(
-                        color: theme.colorScheme.outlineVariant
-                            .withValues(alpha: 0.5),
+                        color: theme.colorScheme.outlineVariant.withValues(
+                          alpha: 0.5,
+                        ),
                         width: 0.7,
                       ),
                       right: BorderSide(
-                        color: theme.colorScheme.outlineVariant
-                            .withValues(alpha: 0.5),
+                        color: theme.colorScheme.outlineVariant.withValues(
+                          alpha: 0.5,
+                        ),
                         width: 0.7,
                       ),
                     ),
@@ -1467,33 +1506,30 @@ class _SlotEditorState extends State<_SlotEditor> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final editing = widget.existing != null;
-    return Padding(
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 4,
-        bottom: MediaQuery.viewInsetsOf(context).bottom + 20,
+    // 弹层骨架（拖拽条由 showAppBottomSheet 提供）：标题行 / 删掉 走统一头部，
+    // 表单本体保持原顺序，不新增任何文案或字段。
+    return AppBottomSheet(
+      title: editing ? '改这节课' : '加一节课',
+      trailing: editing
+          ? TextButton(
+              onPressed: () => Navigator.pop(context, _SlotEditor.deleted),
+              child: Text(
+                '删掉',
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            )
+          : null,
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.xl,
+        0,
+        AppSpacing.xl,
+        MediaQuery.viewInsetsOf(context).bottom + AppSpacing.xl,
       ),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Text(editing ? '改这节课' : '加一节课',
-                    style: theme.textTheme.titleMedium),
-                const Spacer(),
-                if (editing)
-                  TextButton(
-                    onPressed: () =>
-                        Navigator.pop(context, _SlotEditor.deleted),
-                    child: Text('删掉',
-                        style: TextStyle(color: theme.colorScheme.error)),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 8),
             TextField(
               controller: _title,
               autofocus: !editing,
@@ -1504,7 +1540,7 @@ class _SlotEditorState extends State<_SlotEditor> {
                 counterText: '',
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: AppSpacing.sm),
             TextField(
               controller: _location,
               maxLength: 40,
@@ -1515,11 +1551,11 @@ class _SlotEditorState extends State<_SlotEditor> {
                 counterText: '',
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: AppSpacing.sm),
             Row(
               children: [
                 Expanded(child: _dayPicker(theme)),
-                const SizedBox(width: 8),
+                const SizedBox(width: AppSpacing.sm),
                 Text('第', style: theme.textTheme.bodySmall),
                 _periodPicker(theme, start: true),
                 Text('–', style: theme.textTheme.bodySmall),
@@ -1527,12 +1563,12 @@ class _SlotEditorState extends State<_SlotEditor> {
                 Text('节', style: theme.textTheme.bodySmall),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: AppSpacing.sm),
             Text('周次', style: theme.textTheme.labelLarge),
-            const SizedBox(height: 6),
+            const SizedBox(height: AppSpacing.xs),
             Wrap(
-              spacing: 8,
-              runSpacing: 4,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
               children: [
                 _weekModeChip(theme, _WeekMode.all, '全部', 'week-mode-all'),
                 _weekModeChip(theme, _WeekMode.odd, '单周', 'week-mode-odd'),
@@ -1546,7 +1582,7 @@ class _SlotEditorState extends State<_SlotEditor> {
               ],
             ),
             if (_weekMode == _WeekMode.custom) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.sm),
               TextField(
                 key: const ValueKey('week-custom-field'),
                 controller: _weeks,
@@ -1560,7 +1596,7 @@ class _SlotEditorState extends State<_SlotEditor> {
                 ),
               ),
             ],
-            const SizedBox(height: 4),
+            const SizedBox(height: AppSpacing.xs),
             Text(
               _weekSummary,
               key: const ValueKey('week-summary'),
@@ -1568,11 +1604,8 @@ class _SlotEditorState extends State<_SlotEditor> {
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _save,
-              child: const Text('保存'),
-            ),
+            const SizedBox(height: AppSpacing.md),
+            FilledButton(onPressed: _save, child: const Text('保存')),
           ],
         ),
       ),
@@ -1580,15 +1613,15 @@ class _SlotEditorState extends State<_SlotEditor> {
   }
 
   Widget _dayPicker(ThemeData theme) => DropdownButton<int>(
-        value: _day,
-        isDense: true,
-        isExpanded: true,
-        items: [
-          for (var d = 1; d <= 7; d++)
-            DropdownMenuItem(value: d, child: Text('周${'一二三四五六日'[d - 1]}')),
-        ],
-        onChanged: (v) => setState(() => _day = v ?? _day),
-      );
+    value: _day,
+    isDense: true,
+    isExpanded: true,
+    items: [
+      for (var d = 1; d <= 7; d++)
+        DropdownMenuItem(value: d, child: Text('周${'一二三四五六日'[d - 1]}')),
+    ],
+    onChanged: (v) => setState(() => _day = v ?? _day),
+  );
 
   Widget _periodPicker(ThemeData theme, {required bool start}) =>
       DropdownButton<int>(
@@ -1614,14 +1647,13 @@ class _SlotEditorState extends State<_SlotEditor> {
     _WeekMode mode,
     String label,
     String keyName,
-  ) =>
-      ChoiceChip(
-        key: ValueKey(keyName),
-        label: Text(label),
-        selected: _weekMode == mode,
-        visualDensity: VisualDensity.compact,
-        onSelected: (_) => _selectWeekMode(mode),
-      );
+  ) => ChoiceChip(
+    key: ValueKey(keyName),
+    label: Text(label),
+    selected: _weekMode == mode,
+    visualDensity: VisualDensity.compact,
+    onSelected: (_) => _selectWeekMode(mode),
+  );
 
   /// 面板的周次选择换算成位图；自选周文本看不懂时返回 null 并标红提示。
   int? _maskForSave() {
@@ -1722,8 +1754,8 @@ class _Row {
     required this.to,
     required String title,
     required String location,
-  })  : title = TextEditingController(text: title),
-        location = TextEditingController(text: location);
+  }) : title = TextEditingController(text: title),
+       location = TextEditingController(text: location);
 
   int weekday;
   int from;
@@ -1738,15 +1770,20 @@ class _Row {
 }
 
 /// 一段时间的起止节次：起点按上课时间归，终点按下课时间归，保证 `from <= to`。
-({int from, int to}) _periodsOf(int startMin, int endMin, List<PeriodTime> list) {
+({int from, int to}) _periodsOf(
+  int startMin,
+  int endMin,
+  List<PeriodTime> list,
+) {
   return periodSpanOf(startMin, endMin, list);
 }
 
 int _max(int a, int b) => a > b ? a : b;
 
 class _ReviewPageState extends State<ReviewPage> {
-  late final List<_Row> _rows =
-      widget.initial.map((c) => _Row(c, widget.periods)).toList();
+  late final List<_Row> _rows = widget.initial
+      .map((c) => _Row(c, widget.periods))
+      .toList();
 
   @override
   void dispose() {
@@ -1759,20 +1796,24 @@ class _ReviewPageState extends State<ReviewPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final warning = AppSemanticColors.of(context);
     return Scaffold(
       appBar: AppBar(
         title: const Text('确认课表'),
-        actions: [
-          TextButton(onPressed: _save, child: const Text('保存')),
-        ],
+        actions: [TextButton(onPressed: _save, child: const Text('保存'))],
       ),
       body: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.md,
+          32,
+        ),
         itemCount: _rows.length + (widget.guessedWeekday ? 2 : 1),
         itemBuilder: (context, i) {
           if (widget.guessedWeekday && i == 0) {
             return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
               child: Text(
                 '这张图没有星期表头，「周几」是按课程块的位置推的，'
                 '请顺手核一下每周的第一列是不是周一。',
@@ -1785,18 +1826,20 @@ class _ReviewPageState extends State<ReviewPage> {
           final offset = widget.guessedWeekday ? 1 : 0;
           if (i - offset == _rows.length) {
             return Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.only(top: AppSpacing.sm),
               child: OutlinedButton.icon(
                 onPressed: () => setState(() {
-                  _rows.add(_Row(
-                    const ParsedCourse(
-                      weekday: 1,
-                      startMin: 8 * 60,
-                      endMin: 8 * 60 + 45,
-                      title: '',
+                  _rows.add(
+                    _Row(
+                      const ParsedCourse(
+                        weekday: 1,
+                        startMin: 8 * 60,
+                        endMin: 8 * 60 + 45,
+                        title: '',
+                      ),
+                      widget.periods,
                     ),
-                    widget.periods,
-                  ));
+                  );
                 }),
                 icon: const Icon(Icons.add),
                 label: const Text('加一门课'),
@@ -1810,8 +1853,13 @@ class _ReviewPageState extends State<ReviewPage> {
             to: r.to,
           );
           return AppCard(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.fromLTRB(12, 8, 8, 12),
+            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.sm,
+              AppSpacing.sm,
+              AppSpacing.md,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1823,9 +1871,13 @@ class _ReviewPageState extends State<ReviewPage> {
                         isDense: true,
                         items: [
                           for (var d = 1; d <= 7; d++)
-                            DropdownMenuItem(value: d, child: Text(_weekdayLabel(d))),
+                            DropdownMenuItem(
+                              value: d,
+                              child: Text(_weekdayLabel(d)),
+                            ),
                         ],
-                        onChanged: (v) => setState(() => r.weekday = v ?? r.weekday),
+                        onChanged: (v) =>
+                            setState(() => r.weekday = v ?? r.weekday),
                       ),
                     ),
                     Text('第', style: theme.textTheme.bodySmall),
@@ -1834,7 +1886,10 @@ class _ReviewPageState extends State<ReviewPage> {
                       isDense: true,
                       items: [
                         for (final p in widget.periods)
-                          DropdownMenuItem(value: p.index, child: Text('${p.index}')),
+                          DropdownMenuItem(
+                            value: p.index,
+                            child: Text('${p.index}'),
+                          ),
                       ],
                       onChanged: (v) => setState(() {
                         r.from = v ?? r.from;
@@ -1848,7 +1903,10 @@ class _ReviewPageState extends State<ReviewPage> {
                       items: [
                         for (final p in widget.periods)
                           if (p.index >= r.from)
-                            DropdownMenuItem(value: p.index, child: Text('${p.index}')),
+                            DropdownMenuItem(
+                              value: p.index,
+                              child: Text('${p.index}'),
+                            ),
                       ],
                       onChanged: (v) => setState(() => r.to = v ?? r.to),
                     ),
@@ -1878,13 +1936,16 @@ class _ReviewPageState extends State<ReviewPage> {
                 ),
                 if (hints.isNotEmpty)
                   Container(
-                    margin: const EdgeInsets.only(top: 8, right: 4),
+                    margin: const EdgeInsets.only(
+                      top: AppSpacing.sm,
+                      right: AppSpacing.xs,
+                    ),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 6,
+                      horizontal: AppSpacing.sm,
+                      vertical: AppSpacing.sm,
                     ),
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.errorContainer,
+                      color: warning.warningContainer,
                       borderRadius: AppRadius.smAll,
                     ),
                     child: Column(
@@ -1898,17 +1959,15 @@ class _ReviewPageState extends State<ReviewPage> {
                               children: [
                                 Icon(
                                   Icons.warning_amber_rounded,
-                                  size: 16,
-                                  color: theme.colorScheme.onErrorContainer,
+                                  size: AppSizes.iconSm,
+                                  color: warning.onWarningContainer,
                                 ),
-                                const SizedBox(width: 6),
+                                const SizedBox(width: AppSpacing.xs),
                                 Expanded(
                                   child: Text(
                                     h,
-                                    style: theme.textTheme.bodySmall
-                                        ?.copyWith(
-                                      color: theme
-                                          .colorScheme.onErrorContainer,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: warning.onWarningContainer,
                                     ),
                                   ),
                                 ),
@@ -1933,28 +1992,30 @@ class _ReviewPageState extends State<ReviewPage> {
       if (title.isEmpty) continue;
       final from = widget.periods.firstWhere((p) => p.index == r.from);
       final to = widget.periods.firstWhere((p) => p.index == r.to);
-      out.add(ParsedCourse(
-        weekday: r.weekday,
-        startMin: from.startMin,
-        endMin: to.endMin,
-        title: title,
-        location: r.location.text.trim(),
-      ));
+      out.add(
+        ParsedCourse(
+          weekday: r.weekday,
+          startMin: from.startMin,
+          endMin: to.endMin,
+          title: title,
+          location: r.location.text.trim(),
+        ),
+      );
     }
     Navigator.of(context).pop(out);
   }
 }
 
 String _weekdayLabel(int d) => switch (d) {
-      1 => '周一',
-      2 => '周二',
-      3 => '周三',
-      4 => '周四',
-      5 => '周五',
-      6 => '周六',
-      7 => '周日',
-      _ => '周$d',
-    };
+  1 => '周一',
+  2 => '周二',
+  3 => '周三',
+  4 => '周四',
+  5 => '周五',
+  6 => '周六',
+  7 => '周日',
+  _ => '周$d',
+};
 
 String _hm(int m) =>
     '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';

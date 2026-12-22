@@ -11,6 +11,9 @@ Color todoPriorityColor(ThemeData theme, int priority) =>
     };
 
 /// 待办条目上的优先级标记：高 / 中 / 低。
+///
+/// 高 = danger、中 = warning、低 = neutral（中性标签不抢眼）；
+/// 胶囊样式统一走 [AppBadge]，Key 由调用方挂在组件外层。
 class TodoPriorityBadge extends StatelessWidget {
   const TodoPriorityBadge({super.key, required this.priority});
 
@@ -24,7 +27,7 @@ class TodoPriorityBadge extends StatelessWidget {
       tone: switch (p) {
         TodoPriority.high => AppBadgeTone.danger,
         TodoPriority.medium => AppBadgeTone.warning,
-        TodoPriority.low => AppBadgeTone.outline,
+        TodoPriority.low => AppBadgeTone.neutral,
       },
     );
   }

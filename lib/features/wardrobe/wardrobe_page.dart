@@ -74,30 +74,8 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
             children: [
               ..._clothingSections(context, ref, items),
               if (shoeList.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text('鞋柜', style: Theme.of(context).textTheme.titleSmall),
-                for (final s in shoeList)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.do_not_step_outlined),
-                    title: Text(s.name),
-                    subtitle: Text('保暖 ${s.warmth} · 透气 ${s.breathability}'
-                        '${s.waterproof ? " · 防水" : ""}'),
-                    onTap: () => _openEditShoe(context, s),
-                    trailing: _rowMenu(
-                      context,
-                      key: Key('wardrobe-menu-shoe-${s.id}'),
-                      onLaundry: () => _moveToLaundry(
-                        context,
-                        LaundryRef(
-                          kind: LaundryKind.shoe,
-                          id: s.id,
-                          name: s.name,
-                        ),
-                      ),
-                      onArchive: () => _archiveShoe(s.id),
-                    ),
-                  ),
+                _groupHeader(context, title: '鞋柜', count: shoeList.length),
+                for (final s in shoeList) _shoeCard(context, s),
               ],
             ],
           );
@@ -128,42 +106,128 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
     for (final role in order) {
       final list = byRole[role];
       if (list == null || list.isEmpty) continue;
-      widgets.add(Padding(
-        padding: const EdgeInsets.only(top: 8, bottom: 4),
-        child: Text(_roleLabel(role),
-            style: Theme.of(context).textTheme.titleSmall),
-      ));
+      widgets.add(
+        _groupHeader(context, title: _roleLabel(role), count: list.length),
+      );
       for (final c in list) {
-        widgets.add(ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: Icon(_roleIcon(role)),
-          title: Text(c.name),
-          subtitle: Text([
-            '保暖 ${c.warmth}',
-            if (c.category == 'skirt') '裙子',
-            if (c.category == 'dress' || c.category == 'qipao') '连体衣',
-            if (c.sleeve == Sleeve.short) '短袖',
-            if (c.windBlock >= 0.6) '防风',
-            if (c.waterproof) '防水',
-          ].join(' · ')),
-          onTap: () => _openEdit(context, c),
-          trailing: _rowMenu(
-            context,
-            key: Key('wardrobe-menu-clothing-${c.id}'),
-            onLaundry: () => _moveToLaundry(
-              context,
-              LaundryRef(
-                kind: LaundryKind.clothing,
-                id: c.id,
-                name: c.name,
-              ),
-            ),
-            onArchive: () => _archiveClothing(c.id),
-          ),
-        ));
+        widgets.add(_clothingCard(context, c));
       }
     }
     return widgets;
+  }
+
+  /// 分组标题：`SectionHeader` + 件数徽标（角色标签/鞋柜文案保持原样）。
+  Widget _groupHeader(
+    BuildContext context, {
+    required String title,
+    required int count,
+  }) {
+    return SectionHeader(
+      title: title,
+      trailing: AppBadge(label: '$count 件', tone: AppBadgeTone.outline),
+      padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.sm),
+    );
+  }
+
+  Widget _clothingCard(BuildContext context, Clothing c) {
+    final scheme = Theme.of(context).colorScheme;
+    return _itemCard(
+      context,
+      icon: _roleIcon(c.layerRole),
+      iconBackground: scheme.primaryContainer,
+      iconForeground: scheme.onPrimaryContainer,
+      name: c.name,
+      meta: _clothingMeta(c),
+      onTap: () => _openEdit(context, c),
+      menu: _rowMenu(
+        context,
+        key: Key('wardrobe-menu-clothing-${c.id}'),
+        onLaundry: () => _moveToLaundry(
+          context,
+          LaundryRef(kind: LaundryKind.clothing, id: c.id, name: c.name),
+        ),
+        onArchive: () => _archiveClothing(c.id),
+      ),
+    );
+  }
+
+  Widget _shoeCard(BuildContext context, Shoe s) {
+    final scheme = Theme.of(context).colorScheme;
+    return _itemCard(
+      context,
+      icon: Icons.do_not_step_outlined,
+      iconBackground: scheme.surfaceContainer,
+      iconForeground: scheme.onSurfaceVariant,
+      name: s.name,
+      meta: _shoeMeta(s),
+      onTap: () => _openEditShoe(context, s),
+      menu: _rowMenu(
+        context,
+        key: Key('wardrobe-menu-shoe-${s.id}'),
+        onLaundry: () => _moveToLaundry(
+          context,
+          LaundryRef(kind: LaundryKind.shoe, id: s.id, name: s.name),
+        ),
+        onArchive: () => _archiveShoe(s.id),
+      ),
+    );
+  }
+
+  /// 行卡模板：`[软底图标块 36] + [名称 + 属性行] + [更多菜单]`；整卡可点编辑。
+  ///
+  /// 菜单 `PopupMenuButton` 自带点击热区，点它只开菜单、不会触发整卡 `onTap`。
+  Widget _itemCard(
+    BuildContext context, {
+    required IconData icon,
+    required Color iconBackground,
+    required Color iconForeground,
+    required String name,
+    required String meta,
+    required VoidCallback onTap,
+    required Widget menu,
+  }) {
+    final theme = Theme.of(context);
+    return AppCard(
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.sm,
+        AppSpacing.xs,
+        AppSpacing.sm,
+      ),
+      onTap: onTap,
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: iconBackground,
+              borderRadius: AppRadius.mdAll,
+            ),
+            alignment: Alignment.center,
+            child: Icon(icon, size: 20, color: iconForeground),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: theme.textTheme.titleSmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(meta, style: theme.textTheme.bodySmall),
+              ],
+            ),
+          ),
+          menu,
+        ],
+      ),
+    );
   }
 
   Widget _rowMenu(
@@ -209,23 +273,18 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
 
   Future<void> _moveToLaundry(BuildContext context, LaundryRef item) async {
     try {
-      final changed =
-          await ref.read(laundryProvider.notifier).sendToLaundry(item);
+      final changed = await ref
+          .read(laundryProvider.notifier)
+          .sendToLaundry(item);
       if (!context.mounted) return;
       AppSnackBar.show(
         context,
-        changed == 0
-            ? '${item.name} 已经不在可穿衣柜里'
-            : '${item.name} 已放进脏衣篓（清洗中）',
+        changed == 0 ? '${item.name} 已经不在可穿衣柜里' : '${item.name} 已放进脏衣篓（清洗中）',
         tone: changed == 0 ? AppSnackTone.neutral : AppSnackTone.success,
       );
     } catch (_) {
       if (!context.mounted) return;
-      AppSnackBar.show(
-        context,
-        '放进脏衣篓失败，请再试一次',
-        tone: AppSnackTone.danger,
-      );
+      AppSnackBar.show(context, '放进脏衣篓失败，请再试一次', tone: AppSnackTone.danger);
     }
   }
 
@@ -275,13 +334,13 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
     if (!context.mounted || choice == null) return;
     switch (choice) {
       case 'clothing':
-        await Navigator.of(context).push<bool>(MaterialPageRoute(
-          builder: (_) => const ClothingFormPage(),
-        ));
+        await Navigator.of(context).push<bool>(
+          MaterialPageRoute(builder: (_) => const ClothingFormPage()),
+        );
       case 'shoe':
-        await Navigator.of(context).push<bool>(MaterialPageRoute(
-          builder: (_) => const ShoeFormPage(),
-        ));
+        await Navigator.of(
+          context,
+        ).push<bool>(MaterialPageRoute(builder: (_) => const ShoeFormPage()));
       case 'preset':
         await _openPreset(context, ref);
     }
@@ -308,37 +367,51 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
   }
 
   Future<void> _openEdit(BuildContext context, Clothing row) async {
-    await Navigator.of(context).push<bool>(MaterialPageRoute(
-      builder: (_) => ClothingFormPage(existing: row),
-    ));
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => ClothingFormPage(existing: row)),
+    );
   }
 
   Future<void> _openEditShoe(BuildContext context, Shoe row) async {
-    await Navigator.of(context).push<bool>(MaterialPageRoute(
-      builder: (_) => ShoeFormPage(existing: row),
-    ));
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => ShoeFormPage(existing: row)),
+    );
   }
 }
 
 String _roleLabel(LayerRole role) => switch (role) {
-      LayerRole.base => '内搭 / 连体衣',
-      LayerRole.insulation => '羽绒 / 棉服',
-      LayerRole.shell => '冲锋衣 / 风衣',
-      LayerRole.outerLight => '薄外套 / 抓绒',
-      LayerRole.bottom => '裤子',
-      LayerRole.bottomInner => '秋裤',
-      LayerRole.accessory => '配件',
-    };
+  LayerRole.base => '内搭 / 连体衣',
+  LayerRole.insulation => '羽绒 / 棉服',
+  LayerRole.shell => '冲锋衣 / 风衣',
+  LayerRole.outerLight => '薄外套 / 抓绒',
+  LayerRole.bottom => '裤子',
+  LayerRole.bottomInner => '秋裤',
+  LayerRole.accessory => '配件',
+};
 
 IconData _roleIcon(LayerRole role) => switch (role) {
-      LayerRole.base => Icons.checkroom,
-      LayerRole.insulation => Icons.ac_unit,
-      LayerRole.shell => Icons.wind_power,
-      LayerRole.outerLight => Icons.dry_cleaning,
-      LayerRole.bottom => Icons.accessibility_new,
-      LayerRole.bottomInner => Icons.thermostat,
-      LayerRole.accessory => Icons.watch,
-    };
+  LayerRole.base => Icons.checkroom,
+  LayerRole.insulation => Icons.ac_unit,
+  LayerRole.shell => Icons.wind_power,
+  LayerRole.outerLight => Icons.dry_cleaning,
+  LayerRole.bottom => Icons.accessibility_new,
+  LayerRole.bottomInner => Icons.thermostat,
+  LayerRole.accessory => Icons.watch,
+};
+
+/// 衣柜卡片的属性行（与旧 ListTile subtitle 逐字一致，不重复衣物名）。
+String _clothingMeta(Clothing c) => [
+  '保暖 ${c.warmth}',
+  if (c.category == 'skirt') '裙子',
+  if (c.category == 'dress' || c.category == 'qipao') '连体衣',
+  if (c.sleeve == Sleeve.short) '短袖',
+  if (c.windBlock >= 0.6) '防风',
+  if (c.waterproof) '防水',
+].join(' · ');
+
+String _shoeMeta(Shoe s) =>
+    '保暖 ${s.warmth} · 透气 ${s.breathability}'
+    '${s.waterproof ? " · 防水" : ""}';
 
 class _EmptyState extends StatelessWidget {
   const _EmptyState({required this.onCustom, required this.onPreset});
@@ -407,8 +480,7 @@ class _PresetSheetState extends State<_PresetSheet> {
         children: [
           Text('从常用清单添加', style: theme.textTheme.titleMedium),
           const SizedBox(height: 4),
-          Text('勾选你实际有的。之后可以再单独改保暖档。',
-              style: theme.textTheme.bodySmall),
+          Text('勾选你实际有的。之后可以再单独改保暖档。', style: theme.textTheme.bodySmall),
           const SizedBox(height: 8),
           Flexible(
             child: ListView(
@@ -420,9 +492,11 @@ class _PresetSheetState extends State<_PresetSheet> {
                     contentPadding: EdgeInsets.zero,
                     value: _pickedC.contains(c.id),
                     title: Text('${c.name}（${_roleLabel(c.role)}）'),
-                    subtitle: Text('保暖 ${c.warmth}'
-                        '${c.windBlock >= 0.6 ? " · 防风" : ""}'
-                        '${c.waterproof ? " · 防水" : ""}'),
+                    subtitle: Text(
+                      '保暖 ${c.warmth}'
+                      '${c.windBlock >= 0.6 ? " · 防风" : ""}'
+                      '${c.waterproof ? " · 防水" : ""}',
+                    ),
                     onChanged: (v) => setState(() {
                       v == true ? _pickedC.add(c.id) : _pickedC.remove(c.id);
                     }),
@@ -434,8 +508,10 @@ class _PresetSheetState extends State<_PresetSheet> {
                     contentPadding: EdgeInsets.zero,
                     value: _pickedS.contains(s.id),
                     title: Text(s.name),
-                    subtitle: Text('保暖 ${s.warmth} · 透气 ${s.breathability}'
-                        '${s.waterproof ? " · 防水" : ""}'),
+                    subtitle: Text(
+                      '保暖 ${s.warmth} · 透气 ${s.breathability}'
+                      '${s.waterproof ? " · 防水" : ""}',
+                    ),
                     onChanged: (v) => setState(() {
                       v == true ? _pickedS.add(s.id) : _pickedS.remove(s.id);
                     }),
@@ -447,14 +523,19 @@ class _PresetSheetState extends State<_PresetSheet> {
           FilledButton(
             onPressed: _pickedC.isEmpty && _pickedS.isEmpty
                 ? null
-                : () => Navigator.of(context).pop(_Picked(
+                : () => Navigator.of(context).pop(
+                    _Picked(
                       clothing: demoWardrobe
                           .where((c) => _pickedC.contains(c.id))
                           .toList(),
-                      shoes:
-                          demoShoes.where((s) => _pickedS.contains(s.id)).toList(),
-                    )),
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                      shoes: demoShoes
+                          .where((s) => _pickedS.contains(s.id))
+                          .toList(),
+                    ),
+                  ),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+            ),
             child: Text('添加 ${_pickedC.length + _pickedS.length} 件'),
           ),
         ],

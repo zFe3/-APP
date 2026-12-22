@@ -13,9 +13,8 @@ import 'focus_controller.dart';
 
 /// 打开专注页（首页专注卡入口）。退出即结束当前专注，不弹确认框。
 Future<void> openFocusPage(BuildContext context) {
-  return Navigator.of(context).push(
-    MaterialPageRoute<void>(builder: (_) => const FocusPage()),
-  );
+  return Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => const FocusPage()));
 }
 
 /// 专注钟页：专注（默认 25 分钟）→ 到点自动进入休息（默认 5 分钟）→ 停在「完成」。
@@ -243,30 +242,32 @@ class _FocusPageState extends ConsumerState<FocusPage>
     AsyncValue<FocusTodaySummary> summaryAsync,
     ThemeData theme,
   ) {
+    final sem = AppSemanticColors.of(context);
     final label = summaryAsync.when(
       data: (summary) => summary.pageLabel,
       loading: () => '今天：加载中…',
       error: (_, _) => '今日统计暂不可用',
     );
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
+        color: sem.infoContainer,
         borderRadius: AppRadius.mdAll,
       ),
       child: Row(
         children: [
-          Icon(
-            Icons.local_fire_department_outlined,
-            size: 18,
-            color: theme.colorScheme.primary,
-          ),
+          Icon(Icons.local_fire_department_outlined, size: 18, color: sem.info),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
               label,
               key: const Key('focus-today-stats'),
-              style: theme.textTheme.bodyMedium,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: sem.onInfoContainer,
+              ),
             ),
           ),
         ],
@@ -278,12 +279,6 @@ class _FocusPageState extends ConsumerState<FocusPage>
     final canEdit = state.canEditDurations;
     return AppCard(
       margin: EdgeInsets.zero,
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.md,
-        AppSpacing.lg,
-        AppSpacing.md,
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -291,14 +286,16 @@ class _FocusPageState extends ConsumerState<FocusPage>
             children: [
               Icon(
                 Icons.tune_rounded,
-                size: 20,
+                size: AppSizes.iconMd,
                 color: theme.colorScheme.primary,
               ),
               const SizedBox(width: AppSpacing.sm),
-              Text(
-                '时长设置',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
+              Expanded(
+                child: Text(
+                  '时长设置',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ],
@@ -312,7 +309,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
           const SizedBox(height: AppSpacing.sm),
           Wrap(
             spacing: AppSpacing.sm,
-            runSpacing: 6,
+            runSpacing: AppSpacing.sm,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               for (final preset in kFocusPresets)
@@ -322,13 +319,13 @@ class _FocusPageState extends ConsumerState<FocusPage>
                   selected: state.focusMinutes == preset,
                   onSelected: canEdit
                       ? (_) => unawaited(
-                            _run(
-                              () => _controller.applyDurations(
-                                focusMinutes: preset,
-                                restMinutes: state.restMinutes,
-                              ),
+                          _run(
+                            () => _controller.applyDurations(
+                              focusMinutes: preset,
+                              restMinutes: state.restMinutes,
                             ),
-                          )
+                          ),
+                        )
                       : null,
                 ),
               OutlinedButton(
@@ -387,7 +384,8 @@ class _TimerCard extends StatelessWidget {
 
     return AppCard(
       margin: EdgeInsets.zero,
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      radius: AppRadius.xl,
+      padding: const EdgeInsets.all(AppSpacing.xl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -406,7 +404,7 @@ class _TimerCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: AppSpacing.xs),
           // 字号 72（≥64）；120:00 这种长文本用 FittedBox 兜底缩放，避免小屏溢出。
           FittedBox(
             fit: BoxFit.scaleDown,
@@ -422,7 +420,7 @@ class _TimerCard extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: AppSpacing.xs),
           Text(
             '${state.phaseLabel} · $phaseMinutes 分钟',
             textAlign: TextAlign.center,
@@ -430,7 +428,7 @@ class _TimerCard extends StatelessWidget {
               color: scheme.onSurfaceVariant,
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpacing.md),
           ClipRRect(
             borderRadius: AppRadius.pillAll,
             child: LinearProgressIndicator(
@@ -445,8 +443,8 @@ class _TimerCard extends StatelessWidget {
             Container(
               key: const Key('focus-notice'),
               padding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 10,
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
               ),
               decoration: BoxDecoration(
                 color: scheme.primaryContainer,
@@ -502,6 +500,7 @@ class _AlertSection extends StatelessWidget {
           banners.add(
             _AlertBanner(
               key: const Key('focus-alert-warning'),
+              tone: _AlertTone.warning,
               icon: Icons.notifications_off_outlined,
               text: '通知权限未开：到点只有页内提示与震动',
               actions: [
@@ -518,6 +517,7 @@ class _AlertSection extends StatelessWidget {
           banners.add(
             _AlertBanner(
               key: const Key('focus-channel-warning'),
+              tone: _AlertTone.danger,
               icon: Icons.volume_off_outlined,
               text: '「专注计时」通知渠道被静音/关闭：到点可能没有声音与通知',
               actions: [
@@ -551,49 +551,66 @@ class _AlertSection extends StatelessWidget {
   }
 }
 
+/// 告警语义：权限未开用 warning；通知渠道被静音/关闭更严重，用 danger。
+enum _AlertTone { warning, danger }
+
 class _AlertBanner extends StatelessWidget {
   const _AlertBanner({
     super.key,
     required this.icon,
     required this.text,
     required this.actions,
+    this.tone = _AlertTone.warning,
   });
 
   final IconData icon;
   final String text;
   final List<Widget> actions;
+  final _AlertTone tone;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 8, 4),
-      decoration: BoxDecoration(
-        color: scheme.errorContainer.withValues(alpha: 0.6),
-        borderRadius: AppRadius.mdAll,
+    final sem = AppSemanticColors.of(context);
+    final (bg, fg, iconColor) = switch (tone) {
+      _AlertTone.warning => (
+        sem.warningContainer,
+        sem.onWarningContainer,
+        sem.warning,
       ),
+      _AlertTone.danger => (
+        sem.dangerContainer,
+        sem.onDangerContainer,
+        sem.danger,
+      ),
+    };
+    return Container(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.sm,
+        AppSpacing.sm,
+        AppSpacing.xs,
+      ),
+      decoration: BoxDecoration(color: bg, borderRadius: AppRadius.mdAll),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, size: 18, color: scheme.onErrorContainer),
+              Icon(icon, size: 18, color: iconColor),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
                   text,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onErrorContainer,
-                  ),
+                  style: theme.textTheme.bodySmall?.copyWith(color: fg),
                 ),
               ),
             ],
           ),
           if (actions.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(top: 2),
+              padding: const EdgeInsets.only(top: AppSpacing.xs),
               child: Wrap(
                 alignment: WrapAlignment.end,
                 spacing: AppSpacing.xs,
@@ -612,26 +629,26 @@ class _ExactAlarmHint extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final sem = AppSemanticColors.of(context);
     return Container(
       key: const Key('focus-exact-warning'),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
+        color: sem.warningContainer,
         borderRadius: AppRadius.mdAll,
       ),
       child: Row(
         children: [
-          Icon(
-            Icons.info_outline_rounded,
-            size: 18,
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
+          Icon(Icons.info_outline_rounded, size: 18, color: sem.warning),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
               '未授予精确闹钟：后台到点可能延迟（前台仍准）',
               style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+                color: sem.onWarningContainer,
               ),
             ),
           ),
@@ -657,10 +674,12 @@ class _CustomDurationDialog extends StatefulWidget {
 }
 
 class _CustomDurationDialogState extends State<_CustomDurationDialog> {
-  late final TextEditingController _focus =
-      TextEditingController(text: '${widget.focusMinutes}');
-  late final TextEditingController _rest =
-      TextEditingController(text: '${widget.restMinutes}');
+  late final TextEditingController _focus = TextEditingController(
+    text: '${widget.focusMinutes}',
+  );
+  late final TextEditingController _rest = TextEditingController(
+    text: '${widget.restMinutes}',
+  );
   String? _focusError;
   String? _restError;
 
@@ -675,15 +694,13 @@ class _CustomDurationDialogState extends State<_CustomDurationDialog> {
     final focus = int.tryParse(_focus.text.trim());
     final rest = int.tryParse(_rest.text.trim());
     final focusError =
-        (focus == null ||
-                focus < kMinFocusMinutes ||
-                focus > kMaxFocusMinutes)
-            ? '专注时长要填 $kMinFocusMinutes–$kMaxFocusMinutes 之间的整数。'
-            : null;
+        (focus == null || focus < kMinFocusMinutes || focus > kMaxFocusMinutes)
+        ? '专注时长要填 $kMinFocusMinutes–$kMaxFocusMinutes 之间的整数。'
+        : null;
     final restError =
         (rest == null || rest < kMinRestMinutes || rest > kMaxRestMinutes)
-            ? '休息时长要填 $kMinRestMinutes–$kMaxRestMinutes 之间的整数。'
-            : null;
+        ? '休息时长要填 $kMinRestMinutes–$kMaxRestMinutes 之间的整数。'
+        : null;
     if (focusError != null || restError != null) {
       setState(() {
         _focusError = focusError;
@@ -704,9 +721,21 @@ class _CustomDurationDialogState extends State<_CustomDurationDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              '当前：专注 ${widget.focusMinutes} 分钟 · 休息 ${widget.restMinutes} 分钟',
-              style: theme.textTheme.bodySmall,
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.sunkenOf(context),
+                borderRadius: AppRadius.mdAll,
+              ),
+              child: Text(
+                '当前：专注 ${widget.focusMinutes} 分钟 · 休息 ${widget.restMinutes} 分钟',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
             ),
             const SizedBox(height: AppSpacing.md),
             TextField(

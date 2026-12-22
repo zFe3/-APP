@@ -45,7 +45,7 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('读取失败：${e.runtimeType}')),
         data: (items) => items.isEmpty
-            ? const _EmptyBasket()
+            ? const _EmptyBasketPage()
             : _BasketList(items: items, now: now, actions: _actions),
       ),
     );
@@ -173,38 +173,32 @@ class _BasketList extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                '清洗中 ${cleaning.length} 件 · 晾晒中 ${drying.length} 件',
-                style: theme.textTheme.titleSmall,
-              ),
-            ),
-            PressScale(
-              child: FilledButton.icon(
-                key: const Key('laundry-wash-all'),
-                onPressed: cleaning.isEmpty ? null : actions.washAll,
-                icon: const Icon(
-                  Icons.local_laundry_service_outlined,
-                  size: 18,
-                ),
-                label: const Text('洗衣服'),
-              ),
-            ),
-          ],
+        _BasketSummary(
+          cleaningCount: cleaning.length,
+          dryingCount: drying.length,
+          onWashAll: cleaning.isEmpty ? null : actions.washAll,
         ),
         const SizedBox(height: 6),
         Text(
           '「洗衣服」会把清洗中的全部标为已洗完，按默认 2 天晾晒；每件也可单独改天数或状态。',
-          style: theme.textTheme.bodySmall,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
-        const SizedBox(height: 16),
-        _SectionHeader(
+        const SizedBox(height: AppSpacing.lg),
+        SectionHeader(
           key: const Key('laundry-section-cleaning'),
-          icon: Icons.local_laundry_service_outlined,
+          leading: Icon(
+            Icons.local_laundry_service_outlined,
+            size: 18,
+            color: theme.colorScheme.primary,
+          ),
           title: '清洗中（待洗）',
-          count: cleaning.length,
+          trailing: AppBadge(
+            label: '${cleaning.length} 件',
+            tone: AppBadgeTone.outline,
+          ),
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
         ),
         if (cleaning.isEmpty)
           _EmptySection(text: '没有待洗的衣服')
@@ -216,15 +210,23 @@ class _BasketList extends StatelessWidget {
               cleaning: true,
               actions: actions,
             ),
-        const SizedBox(height: 12),
-        _SectionHeader(
+        const SizedBox(height: AppSpacing.md),
+        SectionHeader(
           key: const Key('laundry-section-drying'),
-          icon: Icons.dry_outlined,
+          leading: Icon(
+            Icons.dry_outlined,
+            size: 18,
+            color: theme.colorScheme.primary,
+          ),
           title: dryingTitle,
-          count: drying.length,
+          trailing: AppBadge(
+            label: '${drying.length} 件',
+            tone: AppBadgeTone.outline,
+          ),
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
         ),
         Padding(
-          padding: const EdgeInsets.only(bottom: 6),
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
           child: Text(
             '每件显示「还剩 N 天 / 今天可穿」，到期自动回到可穿。',
             style: theme.textTheme.bodySmall?.copyWith(
@@ -256,32 +258,67 @@ class _BasketList extends StatelessWidget {
   }
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.count,
+/// 顶部摘要行：清洗中/晾晒中件数 + 一键「洗衣服」（无待洗件时禁用）。
+///
+/// 列表态与空态共用同一行，保证 `laundry-wash-all` 始终存在且类型/位置稳定。
+class _BasketSummary extends StatelessWidget {
+  const _BasketSummary({
+    required this.cleaningCount,
+    required this.dryingCount,
+    required this.onWashAll,
   });
 
-  final IconData icon;
-  final String title;
-  final int count;
+  final int cleaningCount;
+  final int dryingCount;
+  final VoidCallback? onWashAll;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: theme.colorScheme.primary),
-          const SizedBox(width: 6),
-          Text(title, style: theme.textTheme.titleSmall),
-          const SizedBox(width: 6),
-          Text('$count 件', style: theme.textTheme.bodySmall),
-        ],
-      ),
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            '清洗中 $cleaningCount 件 · 晾晒中 $dryingCount 件',
+            style: theme.textTheme.titleSmall,
+          ),
+        ),
+        PressScale(
+          child: FilledButton.icon(
+            key: const Key('laundry-wash-all'),
+            onPressed: onWashAll,
+            icon: const Icon(Icons.local_laundry_service_outlined, size: 18),
+            label: const Text('洗衣服'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 空脏衣篓：顶部摘要行保留（「洗衣服」禁用），下方整页空态居中。
+class _EmptyBasketPage extends StatelessWidget {
+  const _EmptyBasketPage();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.page,
+            AppSpacing.md,
+            AppSpacing.page,
+            0,
+          ),
+          child: const _BasketSummary(
+            cleaningCount: 0,
+            dryingCount: 0,
+            onWashAll: null,
+          ),
+        ),
+        const Expanded(child: _EmptyBasket()),
+      ],
     );
   }
 }
@@ -320,41 +357,59 @@ class _LaundryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final sem = AppSemanticColors.of(context);
     final type = _typeLabel(item);
     final countdown = cleaning ? '待洗' : item.countdownLabel(now);
     final due = item.dueDate;
     final detail = cleaning
         ? '$type · 待洗'
         : '$type · $countdown${due != null && item.remainingDays(now) > 0 ? "（预计 ${_monthDay(due)} 可穿）" : ""}';
+    final (iconBg, iconFg) = cleaning
+        ? (sem.dangerContainer, sem.onDangerContainer)
+        : (scheme.primaryContainer, scheme.onPrimaryContainer);
 
     return AppCard(
       key: Key('laundry-item-$_id'),
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.sm,
+        AppSpacing.md,
+        AppSpacing.sm,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: iconBg,
+                  borderRadius: AppRadius.mdAll,
+                ),
+                alignment: Alignment.center,
                 child: Icon(
                   item.kind == LaundryKind.shoe
                       ? Icons.do_not_step_outlined
                       : Icons.checkroom,
-                  size: 22,
-                  color: cleaning
-                      ? theme.colorScheme.tertiary
-                      : theme.colorScheme.primary,
+                  size: 20,
+                  color: iconFg,
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(item.name, style: theme.textTheme.titleSmall),
+                    Text(
+                      item.name,
+                      style: theme.textTheme.titleSmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     const SizedBox(height: 2),
                     Text(
                       detail,
@@ -364,25 +419,25 @@ class _LaundryTile extends StatelessWidget {
                   ],
                 ),
               ),
+              const SizedBox(width: AppSpacing.sm),
               if (cleaning)
-                _StagePill(
+                const AppBadge(
                   label: '待洗',
-                  color: theme.colorScheme.tertiaryContainer,
-                  textColor: theme.colorScheme.onTertiaryContainer,
+                  tone: AppBadgeTone.danger,
+                  filled: true,
                 )
               else
-                _StagePill(
-                  textKey: Key('laundry-countdown-$_id'),
+                AppBadge(
                   label: countdown,
-                  color: theme.colorScheme.primaryContainer,
-                  textColor: theme.colorScheme.onPrimaryContainer,
+                  tone: AppBadgeTone.brand,
+                  labelKey: Key('laundry-countdown-$_id'),
                 ),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpacing.xs),
           Wrap(
-            spacing: 4,
-            runSpacing: 2,
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: cleaning
                 ? [
@@ -494,38 +549,6 @@ class _ActionPill extends StatelessWidget {
       ),
     );
   }
-}
-
-class _StagePill extends StatelessWidget {
-  const _StagePill({
-    required this.label,
-    required this.color,
-    required this.textColor,
-    this.textKey,
-  });
-
-  final String label;
-  final Color color;
-  final Color textColor;
-  final Key? textKey;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: AppRadius.mdAll,
-    ),
-    child: Text(
-      label,
-      key: textKey,
-      style: TextStyle(
-        fontSize: 11,
-        fontWeight: FontWeight.w600,
-        color: textColor,
-      ),
-    ),
-  );
 }
 
 class _EmptyBasket extends StatelessWidget {
