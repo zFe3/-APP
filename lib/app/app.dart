@@ -5,11 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/home/home_page.dart';
 import '../features/onboarding/onboarding_page.dart';
+import 'app_theme.dart';
 import 'providers.dart';
 import 'route_observer.dart';
-
-/// 强调色沿用晨报 PDF 的 #D2503C，保持跨端识别度
-const _seed = Color(0xFFD2503C);
 
 class StudentOverviewApp extends ConsumerStatefulWidget {
   const StudentOverviewApp({super.key});
@@ -92,16 +90,10 @@ class _StudentOverviewAppState extends ConsumerState<StudentOverviewApp>
       locale: const Locale('zh', 'CN'),
       supportedLocales: const [Locale('zh', 'CN')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorSchemeSeed: _seed,
-        brightness: Brightness.light,
-      ),
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        colorSchemeSeed: _seed,
-        brightness: Brightness.dark,
-      ),
+      // R20：设计 tokens + 亮/暗两套主题（品牌色 #D2503C 作 seed/装饰，
+      // 交互主色用同色系可读加深/提亮，见 design_tokens.dart）。
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
       themeMode: ThemeMode.system,
       home: profile.when(
         loading: () => const _Splash(),
