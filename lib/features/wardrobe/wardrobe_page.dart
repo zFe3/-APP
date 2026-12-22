@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/design_tokens.dart';
 import '../../app/providers.dart';
+import '../../app/widgets/app_widgets.dart';
 import '../../core/constants/enums.dart';
 import '../../data/db/app_database.dart';
 import '../../domain/demo_wardrobe.dart';
@@ -63,7 +65,12 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
             );
           }
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.page,
+              AppSpacing.md,
+              AppSpacing.page,
+              96,
+            ),
             children: [
               ..._clothingSections(context, ref, items),
               if (shoeList.isNotEmpty) ...[
@@ -201,22 +208,23 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
   }
 
   Future<void> _moveToLaundry(BuildContext context, LaundryRef item) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
     try {
       final changed =
           await ref.read(laundryProvider.notifier).sendToLaundry(item);
-      messenger?.showSnackBar(
-        SnackBar(
-          content: Text(
-            changed == 0
-                ? '${item.name} 已经不在可穿衣柜里'
-                : '${item.name} 已放进脏衣篓（清洗中）',
-          ),
-        ),
+      if (!context.mounted) return;
+      AppSnackBar.show(
+        context,
+        changed == 0
+            ? '${item.name} 已经不在可穿衣柜里'
+            : '${item.name} 已放进脏衣篓（清洗中）',
+        tone: changed == 0 ? AppSnackTone.neutral : AppSnackTone.success,
       );
     } catch (_) {
-      messenger?.showSnackBar(
-        const SnackBar(content: Text('放进脏衣篓失败，请再试一次')),
+      if (!context.mounted) return;
+      AppSnackBar.show(
+        context,
+        '放进脏衣篓失败，请再试一次',
+        tone: AppSnackTone.danger,
       );
     }
   }
@@ -234,8 +242,8 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
   }
 
   Future<void> _openAdd(BuildContext context, WidgetRef ref) async {
-    final choice = await showModalBottomSheet<String>(
-      context: context,
+    final choice = await showAppBottomSheet<String>(
+      context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: Column(
@@ -280,8 +288,8 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
   }
 
   Future<void> _openPreset(BuildContext context, WidgetRef ref) async {
-    final picked = await showModalBottomSheet<_Picked>(
-      context: context,
+    final picked = await showAppBottomSheet<_Picked>(
+      context,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (_) => const _PresetSheet(),
@@ -340,37 +348,26 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.checkroom,
-                size: 48, color: theme.colorScheme.onSurfaceVariant),
-            const SizedBox(height: 12),
-            Text('衣柜是空的', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 6),
-            Text(
-              '至少需要一件上身、一件外层、一件下装，才能算出搭配。',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
+      child: EmptyState(
+        key: const Key('wardrobe-empty'),
+        icon: Icons.checkroom,
+        title: '衣柜是空的',
+        message: '至少需要一件上身、一件外层、一件下装，才能算出搭配。',
+        actions: [
+          PressScale(
+            child: FilledButton.icon(
               onPressed: onCustom,
               icon: const Icon(Icons.edit_outlined),
               label: const Text('录入我自己的衣服'),
             ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: onPreset,
-              icon: const Icon(Icons.playlist_add),
-              label: const Text('从常用清单挑几件'),
-            ),
-          ],
-        ),
+          ),
+          OutlinedButton.icon(
+            onPressed: onPreset,
+            icon: const Icon(Icons.playlist_add),
+            label: const Text('从常用清单挑几件'),
+          ),
+        ],
       ),
     );
   }

@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/design_tokens.dart';
 import '../../app/providers.dart';
+import '../../app/widgets/app_widgets.dart';
 import '../../data/focus/focus_alert.dart';
 import '../../domain/focus_summary.dart';
 import '../../domain/focus_timer.dart';
@@ -64,8 +66,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
       await action();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('操作失败：$e')));
+      AppSnackBar.show(context, '操作失败：$e', tone: AppSnackTone.danger);
     }
   }
 
@@ -121,23 +122,28 @@ class _FocusPageState extends ConsumerState<FocusPage>
       appBar: AppBar(title: const Text('专注')),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            AppSpacing.xxl,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _TimerCard(state: state),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               _buildActions(state),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               _AlertSection(
                 diagnostics: alertAsync,
                 onEnableNotifications: () => unawaited(_enableNotifications()),
                 onOpenSettings: () => unawaited(_openNotificationSettings()),
               ),
               _buildTodayStats(summaryAsync, theme),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               _buildDurationCard(state, theme),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.lg),
               Text(
                 '到点提醒需要系统通知权限 +「专注计时」通知渠道（高优先级、带声音与震动）；'
                 '退出本页会结束当前专注并记为未完成。',
@@ -161,11 +167,13 @@ class _FocusPageState extends ConsumerState<FocusPage>
       case FocusStatus.ready:
       case FocusStatus.done:
         actions.add(
-          FilledButton.icon(
-            key: const Key('focus-start-button'),
-            onPressed: () => unawaited(_run(_controller.start)),
-            icon: const Icon(Icons.play_arrow_rounded),
-            label: const Text('开始专注'),
+          PressScale(
+            child: FilledButton.icon(
+              key: const Key('focus-start-button'),
+              onPressed: () => unawaited(_run(_controller.start)),
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: const Text('开始专注'),
+            ),
           ),
         );
       case FocusStatus.running:
@@ -225,8 +233,8 @@ class _FocusPageState extends ConsumerState<FocusPage>
     }
     return Wrap(
       alignment: WrapAlignment.center,
-      spacing: 12,
-      runSpacing: 8,
+      spacing: AppSpacing.md,
+      runSpacing: AppSpacing.sm,
       children: actions,
     );
   }
@@ -244,7 +252,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppRadius.mdAll,
       ),
       child: Row(
         children: [
@@ -253,7 +261,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
             size: 18,
             color: theme.colorScheme.primary,
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
               label,
@@ -268,76 +276,79 @@ class _FocusPageState extends ConsumerState<FocusPage>
 
   Widget _buildDurationCard(FocusTimerState state, ThemeData theme) {
     final canEdit = state.canEditDurations;
-    return Card(
+    return AppCard(
       margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.tune_rounded,
-                  size: 20,
-                  color: theme.colorScheme.primary,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '时长设置',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '专注 ${state.focusMinutes} 分钟 · 休息 ${state.restMinutes} 分钟',
-              key: const Key('focus-duration-summary'),
-              style: theme.textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                for (final preset in kFocusPresets)
-                  ChoiceChip(
-                    key: Key('focus-preset-$preset'),
-                    label: Text('$preset 分钟'),
-                    selected: state.focusMinutes == preset,
-                    onSelected: canEdit
-                        ? (_) => unawaited(
-                              _run(
-                                () => _controller.applyDurations(
-                                  focusMinutes: preset,
-                                  restMinutes: state.restMinutes,
-                                ),
-                              ),
-                            )
-                        : null,
-                  ),
-                OutlinedButton(
-                  key: const Key('focus-custom-button'),
-                  onPressed: canEdit ? () => _openCustomDialog(state) : null,
-                  child: const Text('自定义时长'),
-                ),
-              ],
-            ),
-            if (!canEdit)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  '专注/休息进行中不可改时长，重置或完成后再调。',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.md,
+        AppSpacing.lg,
+        AppSpacing.md,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.tune_rounded,
+                size: 20,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Text(
+                '时长设置',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-          ],
-        ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            '专注 ${state.focusMinutes} 分钟 · 休息 ${state.restMinutes} 分钟',
+            key: const Key('focus-duration-summary'),
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final preset in kFocusPresets)
+                ChoiceChip(
+                  key: Key('focus-preset-$preset'),
+                  label: Text('$preset 分钟'),
+                  selected: state.focusMinutes == preset,
+                  onSelected: canEdit
+                      ? (_) => unawaited(
+                            _run(
+                              () => _controller.applyDurations(
+                                focusMinutes: preset,
+                                restMinutes: state.restMinutes,
+                              ),
+                            ),
+                          )
+                      : null,
+                ),
+              OutlinedButton(
+                key: const Key('focus-custom-button'),
+                onPressed: canEdit ? () => _openCustomDialog(state) : null,
+                child: const Text('自定义时长'),
+              ),
+            ],
+          ),
+          if (!canEdit)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.sm),
+              child: Text(
+                '专注/休息进行中不可改时长，重置或完成后再调。',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -374,97 +385,95 @@ class _TimerCard extends StatelessWidget {
       _ => scheme.onSurface,
     };
 
-    return Card(
+    return AppCard(
       margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(statusIcon, size: 20, color: accent),
-                const SizedBox(width: 8),
-                Text(
-                  state.statusLabel,
-                  key: const Key('focus-status'),
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: accent,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            // 字号 72（≥64）；120:00 这种长文本用 FittedBox 兜底缩放，避免小屏溢出。
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                formatFocusClock(state.remaining),
-                key: const Key('focus-timer'),
-                style: theme.textTheme.displayLarge?.copyWith(
-                  fontSize: 72,
-                  height: 1.15,
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(statusIcon, size: 20, color: accent),
+              const SizedBox(width: AppSpacing.sm),
+              Text(
+                state.statusLabel,
+                key: const Key('focus-status'),
+                style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w700,
-                  color: timerColor,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              '${state.phaseLabel} · $phaseMinutes 分钟',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 14),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(999),
-              child: LinearProgressIndicator(
-                value: progress,
-                minHeight: 6,
-                backgroundColor: scheme.surfaceContainerHighest,
-                color: accent,
-              ),
-            ),
-            if (state.notice != null) ...[
-              const SizedBox(height: 12),
-              Container(
-                key: const Key('focus-notice'),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: scheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.notifications_active_outlined,
-                      size: 18,
-                      color: scheme.onPrimaryContainer,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        state.notice!,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.onPrimaryContainer,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
+                  color: accent,
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 6),
+          // 字号 72（≥64）；120:00 这种长文本用 FittedBox 兜底缩放，避免小屏溢出。
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              formatFocusClock(state.remaining),
+              key: const Key('focus-timer'),
+              style: theme.textTheme.displayLarge?.copyWith(
+                fontSize: 72,
+                height: 1.15,
+                fontWeight: FontWeight.w700,
+                color: timerColor,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '${state.phaseLabel} · $phaseMinutes 分钟',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: AppRadius.pillAll,
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 6,
+              backgroundColor: scheme.surfaceContainerHighest,
+              color: accent,
+            ),
+          ),
+          if (state.notice != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            Container(
+              key: const Key('focus-notice'),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 10,
+              ),
+              decoration: BoxDecoration(
+                color: scheme.primaryContainer,
+                borderRadius: AppRadius.mdAll,
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.notifications_active_outlined,
+                    size: 18,
+                    color: scheme.onPrimaryContainer,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      state.notice!,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onPrimaryContainer,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -526,12 +535,12 @@ class _AlertSection extends StatelessWidget {
         }
         if (banners.isEmpty) return const SizedBox.shrink();
         return Padding(
-          padding: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var i = 0; i < banners.length; i++) ...[
-                if (i > 0) const SizedBox(height: 8),
+                if (i > 0) const SizedBox(height: AppSpacing.sm),
                 banners[i],
               ],
             ],
@@ -562,7 +571,7 @@ class _AlertBanner extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 10, 8, 4),
       decoration: BoxDecoration(
         color: scheme.errorContainer.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppRadius.mdAll,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -571,7 +580,7 @@ class _AlertBanner extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(icon, size: 18, color: scheme.onErrorContainer),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
                   text,
@@ -587,7 +596,7 @@ class _AlertBanner extends StatelessWidget {
               padding: const EdgeInsets.only(top: 2),
               child: Wrap(
                 alignment: WrapAlignment.end,
-                spacing: 4,
+                spacing: AppSpacing.xs,
                 children: actions,
               ),
             ),
@@ -608,7 +617,7 @@ class _ExactAlarmHint extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppRadius.mdAll,
       ),
       child: Row(
         children: [
@@ -617,7 +626,7 @@ class _ExactAlarmHint extends StatelessWidget {
             size: 18,
             color: theme.colorScheme.onSurfaceVariant,
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
               '未授予精确闹钟：后台到点可能延迟（前台仍准）',
@@ -699,7 +708,7 @@ class _CustomDurationDialogState extends State<_CustomDurationDialog> {
               '当前：专注 ${widget.focusMinutes} 分钟 · 休息 ${widget.restMinutes} 分钟',
               style: theme.textTheme.bodySmall,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
             TextField(
               key: const Key('focus-custom-focus-field'),
               controller: _focus,
@@ -712,7 +721,7 @@ class _CustomDurationDialogState extends State<_CustomDurationDialog> {
               onChanged: (_) => setState(() => _focusError = null),
               onSubmitted: (_) => _submit(),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
             TextField(
               key: const Key('focus-custom-rest-field'),
               controller: _rest,

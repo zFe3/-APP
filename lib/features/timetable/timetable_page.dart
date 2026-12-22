@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/design_tokens.dart';
 import '../../app/providers.dart';
+import '../../app/widgets/app_widgets.dart';
 import '../../data/db/app_database.dart';
 import '../../data/pdf_import_service.dart';
 import '../../domain/timetable/course_parser.dart';
@@ -344,9 +346,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       _showUnscheduled = false;
     });
     _reload();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('学期设置已保存')),
-    );
+    AppSnackBar.show(context, '学期设置已保存', tone: AppSnackTone.success);
   }
 
   Future<void> _pickWeek({
@@ -356,8 +356,8 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     required int unscheduledCount,
     required bool inRange,
   }) async {
-    final picked = await showModalBottomSheet<int>(
-      context: context,
+    final picked = await showAppBottomSheet<int>(
+      context,
       showDragHandle: true,
       builder: (ctx) {
         final height = MediaQuery.of(ctx).size.height * 0.55;
@@ -438,29 +438,15 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     int maxWeek, {
     required bool hasUnscheduled,
   }) {
-    final theme = Theme.of(context);
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.event_busy_outlined,
-              size: 48,
-              color: theme.colorScheme.outline,
-            ),
-            const SizedBox(height: 12),
-            Text('现在不在学期内', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Text(
-              '开学日是 ${dateToText(start)}，按今天算是第 $currentWeek 周，'
-              '这学期一共 $maxWeek 周。',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: 20),
-            FilledButton(
+      child: EmptyState(
+        icon: Icons.event_busy_outlined,
+        title: '现在不在学期内',
+        message: '开学日是 ${dateToText(start)}，按今天算是第 $currentWeek 周，'
+            '这学期一共 $maxWeek 周。',
+        actions: [
+          PressScale(
+            child: FilledButton(
               key: const ValueKey('go-week-1'),
               onPressed: () => setState(() {
                 _showUnscheduled = false;
@@ -468,16 +454,14 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
               }),
               child: const Text('切到第 1 周'),
             ),
-            if (hasUnscheduled) ...[
-              const SizedBox(height: 10),
-              OutlinedButton(
-                key: const ValueKey('go-unscheduled'),
-                onPressed: () => setState(() => _showUnscheduled = true),
-                child: const Text('查看未排课'),
-              ),
-            ],
-          ],
-        ),
+          ),
+          if (hasUnscheduled)
+            OutlinedButton(
+              key: const ValueKey('go-unscheduled'),
+              onPressed: () => setState(() => _showUnscheduled = true),
+              child: const Text('查看未排课'),
+            ),
+        ],
       ),
     );
   }
@@ -588,47 +572,34 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   }
 
   Widget _empty(BuildContext context) {
-    final theme = Theme.of(context);
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.calendar_month_outlined,
-                size: 48, color: theme.colorScheme.outline),
-            const SizedBox(height: 16),
-            Text('还没有课表', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Text(
-              '从教务 App 截一张课表，或导入教务 PDF / Excel / CSV / ICS，'
-              '这里识别出上课时间和地点，'
-              '之后就能自动判断今天有没有体育课。',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: 20),
-            FilledButton.icon(
+      child: EmptyState(
+        icon: Icons.calendar_month_outlined,
+        title: '还没有课表',
+        message: '从教务 App 截一张课表，或导入教务 PDF / Excel / CSV / ICS，'
+            '这里识别出上课时间和地点，'
+            '之后就能自动判断今天有没有体育课。',
+        actions: [
+          PressScale(
+            child: FilledButton.icon(
               key: const ValueKey('import-screenshot-empty'),
               onPressed: _busy ? null : _import,
               icon: const Icon(Icons.photo_library_outlined),
               label: const Text('从截图导入（OCR）'),
             ),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              key: const ValueKey('import-file-empty'),
-              onPressed: _busy ? null : _importFile,
-              icon: const Icon(Icons.upload_file_outlined),
-              label: const Text('从文件导入（PDF / Excel / ICS）'),
-            ),
-            const SizedBox(height: 10),
-            TextButton.icon(
-              onPressed: () => _editAt(1, 1),
-              icon: const Icon(Icons.edit_outlined),
-              label: const Text('或者手动加一门课'),
-            ),
-          ],
-        ),
+          ),
+          OutlinedButton.icon(
+            key: const ValueKey('import-file-empty'),
+            onPressed: _busy ? null : _importFile,
+            icon: const Icon(Icons.upload_file_outlined),
+            label: const Text('从文件导入（PDF / Excel / ICS）'),
+          ),
+          TextButton.icon(
+            onPressed: () => _editAt(1, 1),
+            icon: const Icon(Icons.edit_outlined),
+            label: const Text('或者手动加一门课'),
+          ),
+        ],
       ),
     );
   }
@@ -689,8 +660,8 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
 
   /// 改一门已有的课。
   Future<void> _edit(ScheduleSlot slot) async {
-    final result = await showModalBottomSheet<Object?>(
-      context: context,
+    final result = await showAppBottomSheet<Object?>(
+      context,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (_) => _SlotEditor(
@@ -716,8 +687,10 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('这个时间已经有一门课了，先改掉那一门')),
+        AppSnackBar.show(
+          context,
+          '这个时间已经有一门课了，先改掉那一门',
+          tone: AppSnackTone.danger,
         );
       }
       return;
@@ -727,8 +700,8 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
 
   /// 在空格子上新加一门课。
   Future<void> _editAt(int weekday, int period) async {
-    final result = await showModalBottomSheet<Object?>(
-      context: context,
+    final result = await showAppBottomSheet<Object?>(
+      context,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (_) => _SlotEditor(
@@ -746,8 +719,10 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           );
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('这个时间已经有一门课了')),
+        AppSnackBar.show(
+          context,
+          '这个时间已经有一门课了',
+          tone: AppSnackTone.danger,
         );
       }
       return;
@@ -821,8 +796,10 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           .replaceAll(edited, periods: scan.periods);
       _reload();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已保存 ${edited.length} 门课')),
+      AppSnackBar.show(
+        context,
+        '已保存 ${edited.length} 门课',
+        tone: AppSnackTone.success,
       );
     } catch (e, stack) {
       // 原始异常只留给日志：界面上出现 `Exception: ...` 或英文堆栈，
@@ -844,8 +821,8 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
 
   /// 唯一的导入入口：点开底部菜单两项——从截图导入（OCR）/ 从文件导入。
   Future<void> _showImportMenu() async {
-    final kind = await showModalBottomSheet<_ImportKind>(
-      context: context,
+    final kind = await showAppBottomSheet<_ImportKind>(
+      context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
         child: Column(
@@ -987,12 +964,10 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     });
     _reload();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          '已导入 ${plan.slots.length} 条排课，${plan.unscheduled.length} 门未排课',
-        ),
-      ),
+    AppSnackBar.show(
+      context,
+      '已导入 ${plan.slots.length} 条排课，${plan.unscheduled.length} 门未排课',
+      tone: AppSnackTone.success,
     );
   }
 
@@ -1070,12 +1045,10 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     });
     _reload();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          '已导入 ${plan.slots.length} 条排课，${plan.unscheduled.length} 门未排课',
-        ),
-      ),
+    AppSnackBar.show(
+      context,
+      '已导入 ${plan.slots.length} 条排课，${plan.unscheduled.length} 门未排课',
+      tone: AppSnackTone.success,
     );
   }
 
@@ -1298,7 +1271,7 @@ class _CourseBlock extends StatelessWidget {
 
     return Material(
       color: fill,
-      borderRadius: BorderRadius.circular(7),
+      borderRadius: AppRadius.smAll,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -1674,8 +1647,10 @@ class _SlotEditorState extends State<_SlotEditor> {
   }
 
   int? _weekRangeError() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('这学期只有 $_maxWeek 周，选不了这个周次')),
+    AppSnackBar.show(
+      context,
+      '这学期只有 $_maxWeek 周，选不了这个周次',
+      tone: AppSnackTone.danger,
     );
     return null;
   }
@@ -1683,9 +1658,7 @@ class _SlotEditorState extends State<_SlotEditor> {
   void _save() {
     final title = _title.text.trim();
     if (title.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('课程名不能是空的')),
-      );
+      AppSnackBar.show(context, '课程名不能是空的', tone: AppSnackTone.danger);
       return;
     }
     final weeksMask = _maskForSave();
@@ -1836,118 +1809,116 @@ class _ReviewPageState extends State<ReviewPage> {
             from: r.from,
             to: r.to,
           );
-          return Card(
+          return AppCard(
             margin: const EdgeInsets.only(bottom: 10),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 8, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: DropdownButton<int>(
-                          value: r.weekday,
-                          isDense: true,
-                          items: [
-                            for (var d = 1; d <= 7; d++)
-                              DropdownMenuItem(value: d, child: Text(_weekdayLabel(d))),
-                          ],
-                          onChanged: (v) => setState(() => r.weekday = v ?? r.weekday),
-                        ),
-                      ),
-                      Text('第', style: theme.textTheme.bodySmall),
-                      DropdownButton<int>(
-                        value: r.from,
+            padding: const EdgeInsets.fromLTRB(12, 8, 8, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButton<int>(
+                        value: r.weekday,
                         isDense: true,
                         items: [
-                          for (final p in widget.periods)
+                          for (var d = 1; d <= 7; d++)
+                            DropdownMenuItem(value: d, child: Text(_weekdayLabel(d))),
+                        ],
+                        onChanged: (v) => setState(() => r.weekday = v ?? r.weekday),
+                      ),
+                    ),
+                    Text('第', style: theme.textTheme.bodySmall),
+                    DropdownButton<int>(
+                      value: r.from,
+                      isDense: true,
+                      items: [
+                        for (final p in widget.periods)
+                          DropdownMenuItem(value: p.index, child: Text('${p.index}')),
+                      ],
+                      onChanged: (v) => setState(() {
+                        r.from = v ?? r.from;
+                        if (r.to < r.from) r.to = r.from;
+                      }),
+                    ),
+                    Text('–', style: theme.textTheme.bodySmall),
+                    DropdownButton<int>(
+                      value: r.to,
+                      isDense: true,
+                      items: [
+                        for (final p in widget.periods)
+                          if (p.index >= r.from)
                             DropdownMenuItem(value: p.index, child: Text('${p.index}')),
-                        ],
-                        onChanged: (v) => setState(() {
-                          r.from = v ?? r.from;
-                          if (r.to < r.from) r.to = r.from;
-                        }),
-                      ),
-                      Text('–', style: theme.textTheme.bodySmall),
-                      DropdownButton<int>(
-                        value: r.to,
-                        isDense: true,
-                        items: [
-                          for (final p in widget.periods)
-                            if (p.index >= r.from)
-                              DropdownMenuItem(value: p.index, child: Text('${p.index}')),
-                        ],
-                        onChanged: (v) => setState(() => r.to = v ?? r.to),
-                      ),
-                      Text('节', style: theme.textTheme.bodySmall),
-                      const Spacer(),
-                      IconButton(
-                        tooltip: '删掉这条',
-                        icon: const Icon(Icons.close, size: 18),
-                        onPressed: () => setState(() => _rows.removeAt(i)),
-                      ),
-                    ],
-                  ),
-                  TextField(
-                    controller: r.title,
-                    decoration: const InputDecoration(
-                      labelText: '课程',
-                      isDense: true,
+                      ],
+                      onChanged: (v) => setState(() => r.to = v ?? r.to),
                     ),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                  TextField(
-                    controller: r.location,
-                    decoration: const InputDecoration(
-                      labelText: '地点（体育课写操场或体育馆，用来判断室内外）',
-                      isDense: true,
+                    Text('节', style: theme.textTheme.bodySmall),
+                    const Spacer(),
+                    IconButton(
+                      tooltip: '删掉这条',
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: () => setState(() => _rows.removeAt(i)),
                     ),
+                  ],
+                ),
+                TextField(
+                  controller: r.title,
+                  decoration: const InputDecoration(
+                    labelText: '课程',
+                    isDense: true,
                   ),
-                  if (hints.isNotEmpty)
-                    Container(
-                      margin: const EdgeInsets.only(top: 8, right: 4),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.errorContainer,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          for (final h in hints)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 1),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Icon(
-                                    Icons.warning_amber_rounded,
-                                    size: 16,
-                                    color: theme.colorScheme.onErrorContainer,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      h,
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                        color: theme
-                                            .colorScheme.onErrorContainer,
-                                      ),
+                  onChanged: (_) => setState(() {}),
+                ),
+                TextField(
+                  controller: r.location,
+                  decoration: const InputDecoration(
+                    labelText: '地点（体育课写操场或体育馆，用来判断室内外）',
+                    isDense: true,
+                  ),
+                ),
+                if (hints.isNotEmpty)
+                  Container(
+                    margin: const EdgeInsets.only(top: 8, right: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.errorContainer,
+                      borderRadius: AppRadius.smAll,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final h in hints)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 1),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  Icons.warning_amber_rounded,
+                                  size: 16,
+                                  color: theme.colorScheme.onErrorContainer,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    h,
+                                    style: theme.textTheme.bodySmall
+                                        ?.copyWith(
+                                      color: theme
+                                          .colorScheme.onErrorContainer,
                                     ),
                                   ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
-                        ],
-                      ),
+                          ),
+                      ],
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           );
         },

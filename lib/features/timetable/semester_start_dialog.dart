@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/design_tokens.dart';
 import '../../domain/timetable/week_mask.dart';
 
 /// 问开学日期：用 PDF 上的「自 YYYY-MM-DD 开始执行」预填，用户可改。
@@ -55,7 +56,7 @@ class _SemesterStartDialogState extends State<_SemesterStartDialog> {
             '按校历填开学日期。开学日所在的自然周（周一到周日）算第 1 周。',
             style: theme.textTheme.bodySmall,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
           TextField(
             key: const ValueKey('semester-start-field'),
             controller: _field,

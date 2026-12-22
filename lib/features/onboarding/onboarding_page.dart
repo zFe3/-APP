@@ -2,7 +2,9 @@ import 'package:drift/drift.dart' show Value;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/design_tokens.dart';
 import '../../app/providers.dart';
+import '../../app/widgets/app_widgets.dart';
 import '../../core/constants/city_presets.dart';
 import '../../data/datasources/weather/weather_clients.dart';
 import '../../data/datasources/weather/weather_exception.dart';
@@ -124,7 +126,12 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('开始使用')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.page,
+          AppSpacing.sm,
+          AppSpacing.page,
+          32,
+        ),
         children: [
           Text(
             '每天早晨一页：今天穿什么。',
@@ -135,12 +142,12 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
             '先选一个城市。天气数据由 Open-Meteo 提供，不需要任何账号。',
             style: theme.textTheme.bodySmall,
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: AppSpacing.xl),
           _SectionCard(
             title: '所在城市',
             child: Wrap(
-              spacing: 8,
-              runSpacing: 4,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
               children: [
                 for (var i = 0; i < kCityPresets.length; i++)
                   ChoiceChip(
@@ -151,7 +158,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
           _SectionCard(
             title: '和风天气（可选）',
             subtitle: '填了会用两个数据源交叉校验；不填也能用，但气温精度可能降低。',
@@ -164,23 +171,21 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                     labelText: 'API Host',
                     hintText: 'xxxxxx.qweatherapi.com',
                     helperText: '控制台「设置」页可查，不带 https://',
-                    border: OutlineInputBorder(),
                   ),
                   autocorrect: false,
                   keyboardType: TextInputType.url,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.md),
                 TextField(
                   controller: _keyCtrl,
                   obscureText: true,
                   decoration: const InputDecoration(
                     labelText: 'API Key',
                     helperText: '存在系统加密存储里，不会上传',
-                    border: OutlineInputBorder(),
                   ),
                   autocorrect: false,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.md),
                 Row(
                   children: [
                     OutlinedButton.icon(
@@ -194,7 +199,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                           : const Icon(Icons.wifi_tethering, size: 18),
                       label: Text(_testing ? '测试中…' : '测试连接'),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: AppSpacing.md),
                     if (_testMessage != null)
                       Expanded(
                         child: Text(
@@ -211,14 +216,19 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
               ],
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: AppSpacing.xxl),
         ],
       ),
       // 主按钮固定到底部：首启页内容在小屏上会高过窗口，如果把它放在 ListView
       // 末尾，冷启动时只露出 18px（真机 dump 实测 bounds [48,2277]-[1032,2295]），
       // 点视觉中心也点不动。固定到底部后任何屏高都能完整看到、直接点。
       bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        minimum: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.sm,
+          AppSpacing.lg,
+          AppSpacing.lg,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -255,22 +265,20 @@ class _SectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
+    return AppCard(
       margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: theme.textTheme.titleSmall),
-            if (subtitle != null) ...[
-              const SizedBox(height: 4),
-              Text(subtitle!, style: theme.textTheme.bodySmall),
-            ],
-            const SizedBox(height: 12),
-            child,
+      padding: AppSpacing.cardPadding,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: theme.textTheme.titleSmall),
+          if (subtitle != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(subtitle!, style: theme.textTheme.bodySmall),
           ],
-        ),
+          const SizedBox(height: AppSpacing.md),
+          child,
+        ],
       ),
     );
   }

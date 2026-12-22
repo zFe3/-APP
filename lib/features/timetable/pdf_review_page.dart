@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/design_tokens.dart';
+import '../../app/widgets/app_widgets.dart';
 import '../../domain/timetable/pdf_timetable_parser.dart';
 import '../../domain/timetable/week_mask.dart';
 
@@ -36,22 +38,27 @@ class PdfReviewPage extends StatelessWidget {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.md,
+          32,
+        ),
         children: [
           Text(
             '开学日期：$semesterStart（所在自然周算第 1 周）\n'
             '共 ${scheduled.length} 门有排课，${unscheduled.length} 门未排课。',
             style: theme.textTheme.bodySmall,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
           for (final c in scheduled) _ScheduledCard(course: c),
-          const SizedBox(height: 20),
+          const SizedBox(height: AppSpacing.xl),
           Text(
             '未排课',
             style: theme.textTheme.titleMedium
                 ?.copyWith(fontWeight: FontWeight.w600),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.sm),
           if (unscheduled.isEmpty)
             Text('没有未排课的课程', style: theme.textTheme.bodySmall)
           else
@@ -70,48 +77,46 @@ class _ScheduledCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
+    return AppCard(
       key: ValueKey('pdf-course-${course.note}'),
       margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    course.name,
-                    style: theme.textTheme.titleSmall
-                        ?.copyWith(fontWeight: FontWeight.w600),
-                  ),
-                ),
-                if (course.credits.isNotEmpty)
-                  Text(
-                    '学分/学时 ${course.credits}',
-                    style: theme.textTheme.labelSmall,
-                  ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            for (final s in course.sessions) ...[
-              Text(
-                '周${'一二三四五六日'[s.day - 1]} 第 ${s.startPeriod}–${s.endPeriod} 节'
-                '${s.room.isEmpty ? '' : ' · ${s.room}'}',
-                style: theme.textTheme.bodySmall,
-              ),
-              Text(
-                formatWeeks(s.weeks),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.primary,
-                  fontWeight: FontWeight.w600,
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  course.name,
+                  style: theme.textTheme.titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w600),
                 ),
               ),
-              const SizedBox(height: 4),
+              if (course.credits.isNotEmpty)
+                Text(
+                  '学分/学时 ${course.credits}',
+                  style: theme.textTheme.labelSmall,
+                ),
             ],
+          ),
+            const SizedBox(height: 6),
+          for (final s in course.sessions) ...[
+            Text(
+              '周${'一二三四五六日'[s.day - 1]} 第 ${s.startPeriod}–${s.endPeriod} 节'
+              '${s.room.isEmpty ? '' : ' · ${s.room}'}',
+              style: theme.textTheme.bodySmall,
+            ),
+            Text(
+              formatWeeks(s.weeks),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -135,11 +140,11 @@ class _UnscheduledTable extends StatelessWidget {
         TableRow(
           children: [
             Padding(
-              padding: const EdgeInsets.all(8),
+              padding: const EdgeInsets.all(AppSpacing.sm),
               child: Text('课程', style: headStyle),
             ),
             Padding(
-              padding: const EdgeInsets.all(8),
+              padding: const EdgeInsets.all(AppSpacing.sm),
               child: Text('学分/学时', style: headStyle),
             ),
           ],
@@ -148,11 +153,11 @@ class _UnscheduledTable extends StatelessWidget {
           TableRow(
             children: [
               Padding(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.all(AppSpacing.sm),
                 child: Text(c.name, style: theme.textTheme.bodySmall),
               ),
               Padding(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.all(AppSpacing.sm),
                 child: Text(
                   c.credits.isEmpty ? '—' : c.credits,
                   style: theme.textTheme.bodySmall,

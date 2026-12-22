@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/city_providers.dart';
+import '../../app/design_tokens.dart';
 import '../../data/datasources/geo/city_search_result.dart';
 
 /// 打开「搜索城市」对话框。返回用户选中的城市；取消/关闭返回 null（不写库）。
@@ -85,12 +86,11 @@ class _CitySearchDialogState extends ConsumerState<CitySearchDialog> {
                 decoration: const InputDecoration(
                   hintText: '输入城市名（中文或拼音）',
                   prefixIcon: Icon(Icons.search, size: 20),
-                  border: OutlineInputBorder(),
                   isDense: true,
                 ),
                 onSubmitted: (_) => _search(),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.sm),
               Row(
                 children: [
                   Expanded(
@@ -99,7 +99,7 @@ class _CitySearchDialogState extends ConsumerState<CitySearchDialog> {
                       style: theme.textTheme.bodySmall,
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppSpacing.sm),
                   FilledButton(
                     key: const ValueKey('city-search-submit'),
                     onPressed: _loading ? null : _search,
@@ -108,7 +108,7 @@ class _CitySearchDialogState extends ConsumerState<CitySearchDialog> {
                 ],
               ),
               if (_loading) ...[
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.lg),
                 const Center(
                   child: SizedBox(
                     key: ValueKey('city-search-loading'),
@@ -119,7 +119,7 @@ class _CitySearchDialogState extends ConsumerState<CitySearchDialog> {
                 ),
               ],
               if (_error != null) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.md),
                 Text(
                   _error!,
                   key: const ValueKey('city-search-error'),
@@ -129,7 +129,7 @@ class _CitySearchDialogState extends ConsumerState<CitySearchDialog> {
                 ),
               ],
               if (_searched && _results.isEmpty) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.md),
                 Text(
                   '没有找到这个城市，换个城市名试试',
                   key: const ValueKey('city-search-empty'),
@@ -137,7 +137,7 @@ class _CitySearchDialogState extends ConsumerState<CitySearchDialog> {
                 ),
               ],
               if (_results.isNotEmpty) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.sm),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxHeight: 280),
                   child: SingleChildScrollView(

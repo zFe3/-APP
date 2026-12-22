@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/design_tokens.dart';
 import '../../domain/timetable/week_mask.dart';
 
 /// 学期设置：改开学日、改最大周，并说明「重新导入 PDF」会做什么。
@@ -81,7 +82,7 @@ class _SemesterSettingsDialogState extends State<_SemesterSettingsDialog> {
               '课表页的「本周」和周次范围都按它算。',
               style: theme.textTheme.bodySmall,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
             TextField(
               key: const ValueKey('semester-settings-start'),
               controller: _start,
@@ -94,7 +95,7 @@ class _SemesterSettingsDialogState extends State<_SemesterSettingsDialog> {
               onChanged: (_) => setState(() => _startError = null),
               onSubmitted: (_) => _submit(),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
             TextField(
               key: const ValueKey('semester-settings-max-week'),
               controller: _maxWeek,
@@ -107,7 +108,7 @@ class _SemesterSettingsDialogState extends State<_SemesterSettingsDialog> {
               onChanged: (_) => setState(() => _maxWeekError = null),
               onSubmitted: (_) => _submit(),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
             Text(
               '重新导入 PDF 会替换整份课表：旧的排课和未排课课程都会被清掉，'
               '并更新开学日与最大周；课程周次按新 PDF 重新写入。',

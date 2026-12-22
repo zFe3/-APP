@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/design_tokens.dart';
 import '../../app/providers.dart';
+import '../../app/widgets/app_widgets.dart';
 import '../../data/db/app_database.dart';
 import '../../domain/todo.dart';
 import 'todo_badge.dart';
@@ -60,7 +62,12 @@ class TodoPage extends ConsumerWidget {
             ? const _TodoEmpty()
             : ListView(
                 key: const Key('todo-list'),
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.page,
+                  AppSpacing.sm,
+                  AppSpacing.page,
+                  96,
+                ),
                 children: [
                   for (final entry in _sections(board))
                     if (entry.$2.isNotEmpty) ...[
@@ -95,7 +102,12 @@ class _SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xs,
+        AppSpacing.sm,
+        AppSpacing.xs,
+        6,
+      ),
       child: Row(
         children: [
           Text(
@@ -138,11 +150,12 @@ class _TodoRow extends ConsumerWidget {
               ? theme.colorScheme.primary
               : theme.colorScheme.onSurfaceVariant);
 
-    return Card(
+    return AppCard(
       key: Key('todo-row-${todo.id}'),
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      padding: EdgeInsets.zero,
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppRadius.lgAll,
         onTap: () => showTodoEditor(context, todo: todo),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(4, 6, 12, 6),
@@ -226,8 +239,7 @@ class _TodoRow extends ConsumerWidget {
       await ref.read(todosProvider.notifier).setDone(todo.id, done);
     } catch (e) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('更新失败：$e')));
+      AppSnackBar.show(context, '更新失败：$e', tone: AppSnackTone.danger);
     }
   }
 }
@@ -237,31 +249,12 @@ class _TodoEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Center(
-      key: const Key('todo-empty'),
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.checklist_rounded,
-              size: 48,
-              color: theme.colorScheme.outline,
-            ),
-            const SizedBox(height: 12),
-            Text('还没有待办', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 6),
-            Text(
-              '点右下角「添加待办」，或在首页快速记一条。',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
+      child: EmptyState(
+        key: const Key('todo-empty'),
+        icon: Icons.checklist_rounded,
+        title: '还没有待办',
+        message: '点右下角「添加待办」，或在首页快速记一条。',
       ),
     );
   }

@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/design_tokens.dart';
 import '../../app/providers.dart';
+import '../../app/widgets/app_widgets.dart';
 import '../../data/db/app_database.dart';
 import '../../domain/todo.dart';
 import '../../domain/timetable/week_mask.dart';
@@ -18,10 +20,11 @@ enum _TimeMode { today, beforeClass, custom, none }
 
 /// 打开添加/编辑待办的底部弹层；[todo] 为空 = 添加。
 Future<void> showTodoEditor(BuildContext context, {Todo? todo}) {
-  return showModalBottomSheet<void>(
-    context: context,
+  return showAppBottomSheet<void>(
+    context,
     isScrollControlled: true,
     useSafeArea: true,
+    showDragHandle: false,
     builder: (_) => TodoEditorSheet(todo: todo),
   );
 }
@@ -436,7 +439,12 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
         bottom: MediaQuery.of(context).viewInsets.bottom,
       ),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.xl,
+          AppSpacing.md,
+          AppSpacing.xl,
+          AppSpacing.xl,
+        ),
         child: Form(
           key: _formKey,
           child: Column(
@@ -468,7 +476,6 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
                 decoration: const InputDecoration(
                   labelText: '标题（必填）',
                   hintText: '要做什么？',
-                  border: OutlineInputBorder(),
                   counterText: '',
                 ),
                 validator: (value) {
@@ -485,7 +492,6 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
                 maxLines: 2,
                 decoration: const InputDecoration(
                   labelText: '备注（可选）',
-                  border: OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 16),
@@ -652,7 +658,6 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
                   InputDecorator(
                     decoration: const InputDecoration(
                       labelText: '课程（必选）',
-                      border: OutlineInputBorder(),
                       contentPadding: EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 4,
@@ -762,10 +767,12 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
                     child: const Text('取消'),
                   ),
                   const SizedBox(width: 8),
-                  FilledButton(
-                    key: const Key('todo-save-button'),
-                    onPressed: _saving || _deleting ? null : _save,
-                    child: Text(_saving ? '保存中…' : '保存'),
+                  PressScale(
+                    child: FilledButton(
+                      key: const Key('todo-save-button'),
+                      onPressed: _saving || _deleting ? null : _save,
+                      child: Text(_saving ? '保存中…' : '保存'),
+                    ),
                   ),
                 ],
               ),

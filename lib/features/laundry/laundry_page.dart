@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/design_tokens.dart';
 import '../../app/providers.dart';
+import '../../app/widgets/app_widgets.dart';
 import '../../core/constants/enums.dart';
 import '../../domain/laundry.dart';
 
@@ -58,36 +60,46 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
   );
 
   Future<void> _run(Future<void> Function() action, {String? success}) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
     try {
       await action();
       if (!mounted) return;
       if (success != null) {
-        messenger?.hideCurrentSnackBar();
-        messenger?.showSnackBar(SnackBar(content: Text(success)));
+        AppSnackBar.show(
+          context,
+          success,
+          tone: AppSnackTone.success,
+          replaceCurrent: true,
+        );
       }
     } catch (_) {
       if (!mounted) return;
-      messenger?.hideCurrentSnackBar();
-      messenger?.showSnackBar(const SnackBar(content: Text('操作没成功，请再试一次')));
+      AppSnackBar.show(
+        context,
+        '操作没成功，请再试一次',
+        tone: AppSnackTone.danger,
+        replaceCurrent: true,
+      );
     }
   }
 
   Future<void> _washAll() async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
     try {
       final count = await ref.read(laundryProvider.notifier).washAll();
       if (!mounted) return;
-      messenger?.hideCurrentSnackBar();
-      messenger?.showSnackBar(
-        SnackBar(
-          content: Text(count == 0 ? '没有要洗的衣服' : '已洗完 $count 件，开始晾晒（默认 2 天）'),
-        ),
+      AppSnackBar.show(
+        context,
+        count == 0 ? '没有要洗的衣服' : '已洗完 $count 件，开始晾晒（默认 2 天）',
+        tone: count == 0 ? AppSnackTone.neutral : AppSnackTone.success,
+        replaceCurrent: true,
       );
     } catch (_) {
       if (!mounted) return;
-      messenger?.hideCurrentSnackBar();
-      messenger?.showSnackBar(const SnackBar(content: Text('操作没成功，请再试一次')));
+      AppSnackBar.show(
+        context,
+        '操作没成功，请再试一次',
+        tone: AppSnackTone.danger,
+        replaceCurrent: true,
+      );
     }
   }
 
@@ -169,11 +181,16 @@ class _BasketList extends StatelessWidget {
                 style: theme.textTheme.titleSmall,
               ),
             ),
-            FilledButton.icon(
-              key: const Key('laundry-wash-all'),
-              onPressed: cleaning.isEmpty ? null : actions.washAll,
-              icon: const Icon(Icons.local_laundry_service_outlined, size: 18),
-              label: const Text('洗衣服'),
+            PressScale(
+              child: FilledButton.icon(
+                key: const Key('laundry-wash-all'),
+                onPressed: cleaning.isEmpty ? null : actions.washAll,
+                icon: const Icon(
+                  Icons.local_laundry_service_outlined,
+                  size: 18,
+                ),
+                label: const Text('洗衣服'),
+              ),
             ),
           ],
         ),
@@ -310,121 +327,119 @@ class _LaundryTile extends StatelessWidget {
         ? '$type · 待洗'
         : '$type · $countdown${due != null && item.remainingDays(now) > 0 ? "（预计 ${_monthDay(due)} 可穿）" : ""}';
 
-    return Card(
+    return AppCard(
       key: Key('laundry-item-$_id'),
       margin: const EdgeInsets.only(bottom: 8),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Icon(
-                    item.kind == LaundryKind.shoe
-                        ? Icons.do_not_step_outlined
-                        : Icons.checkroom,
-                    size: 22,
-                    color: cleaning
-                        ? theme.colorScheme.tertiary
-                        : theme.colorScheme.primary,
-                  ),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Icon(
+                  item.kind == LaundryKind.shoe
+                      ? Icons.do_not_step_outlined
+                      : Icons.checkroom,
+                  size: 22,
+                  color: cleaning
+                      ? theme.colorScheme.tertiary
+                      : theme.colorScheme.primary,
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(item.name, style: theme.textTheme.titleSmall),
-                      const SizedBox(height: 2),
-                      Text(
-                        detail,
-                        key: Key('laundry-detail-$_id'),
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(item.name, style: theme.textTheme.titleSmall),
+                    const SizedBox(height: 2),
+                    Text(
+                      detail,
+                      key: Key('laundry-detail-$_id'),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
                 ),
-                if (cleaning)
-                  _StagePill(
-                    label: '待洗',
-                    color: theme.colorScheme.tertiaryContainer,
-                    textColor: theme.colorScheme.onTertiaryContainer,
-                  )
-                else
-                  _StagePill(
-                    textKey: Key('laundry-countdown-$_id'),
-                    label: countdown,
-                    color: theme.colorScheme.primaryContainer,
-                    textColor: theme.colorScheme.onPrimaryContainer,
-                  ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Wrap(
-              spacing: 4,
-              runSpacing: 2,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: cleaning
-                  ? [
-                      FilledButton.tonalIcon(
-                        key: Key('laundry-wash-one-$_id'),
-                        onPressed: () => actions.markDrying(item),
-                        icon: const Icon(
-                          Icons.local_laundry_service_outlined,
-                          size: 16,
-                        ),
-                        label: const Text('已洗完'),
-                        style: _compactFilledStyle,
+              ),
+              if (cleaning)
+                _StagePill(
+                  label: '待洗',
+                  color: theme.colorScheme.tertiaryContainer,
+                  textColor: theme.colorScheme.onTertiaryContainer,
+                )
+              else
+                _StagePill(
+                  textKey: Key('laundry-countdown-$_id'),
+                  label: countdown,
+                  color: theme.colorScheme.primaryContainer,
+                  textColor: theme.colorScheme.onPrimaryContainer,
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 4,
+            runSpacing: 2,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: cleaning
+                ? [
+                    FilledButton.tonalIcon(
+                      key: Key('laundry-wash-one-$_id'),
+                      onPressed: () => actions.markDrying(item),
+                      icon: const Icon(
+                        Icons.local_laundry_service_outlined,
+                        size: 16,
                       ),
-                      TextButton(
-                        key: Key('laundry-mark-available-$_id'),
-                        onPressed: () => actions.markAvailable(item),
-                        style: _compactButtonStyle,
-                        child: const Text('已可穿'),
-                      ),
-                    ]
-                  : [
-                      PopupMenuButton<int>(
-                        key: Key('laundry-days-$_id'),
-                        tooltip: '改晾干天数',
-                        onSelected: (days) => actions.setDryDays(item, days),
-                        itemBuilder: (_) => [
-                          for (var d = kMinDryDays; d <= kMaxDryDays; d++)
-                            PopupMenuItem<int>(
-                              key: Key('laundry-days-option-$d'),
-                              value: d,
-                              child: Text(
-                                d == effectiveDryDays(item.dryDays)
-                                    ? '$d 天（当前）'
-                                    : '$d 天',
-                              ),
+                      label: const Text('已洗完'),
+                      style: _compactFilledStyle,
+                    ),
+                    TextButton(
+                      key: Key('laundry-mark-available-$_id'),
+                      onPressed: () => actions.markAvailable(item),
+                      style: _compactButtonStyle,
+                      child: const Text('已可穿'),
+                    ),
+                  ]
+                : [
+                    PopupMenuButton<int>(
+                      key: Key('laundry-days-$_id'),
+                      tooltip: '改晾干天数',
+                      onSelected: (days) => actions.setDryDays(item, days),
+                      itemBuilder: (_) => [
+                        for (var d = kMinDryDays; d <= kMaxDryDays; d++)
+                          PopupMenuItem<int>(
+                            key: Key('laundry-days-option-$d'),
+                            value: d,
+                            child: Text(
+                              d == effectiveDryDays(item.dryDays)
+                                  ? '$d 天（当前）'
+                                  : '$d 天',
                             ),
-                        ],
-                        child: _ActionPill(
-                          icon: Icons.timer_outlined,
-                          label: '晾 ${effectiveDryDays(item.dryDays)} 天',
-                        ),
+                          ),
+                      ],
+                      child: _ActionPill(
+                        icon: Icons.timer_outlined,
+                        label: '晾 ${effectiveDryDays(item.dryDays)} 天',
                       ),
-                      TextButton(
-                        key: Key('laundry-to-washing-$_id'),
-                        onPressed: () => actions.markWashing(item),
-                        style: _compactButtonStyle,
-                        child: const Text('改回清洗中'),
-                      ),
-                      TextButton(
-                        key: Key('laundry-mark-available-$_id'),
-                        onPressed: () => actions.markAvailable(item),
-                        style: _compactButtonStyle,
-                        child: const Text('已可穿'),
-                      ),
-                    ],
-            ),
-          ],
-        ),
+                    ),
+                    TextButton(
+                      key: Key('laundry-to-washing-$_id'),
+                      onPressed: () => actions.markWashing(item),
+                      style: _compactButtonStyle,
+                      child: const Text('改回清洗中'),
+                    ),
+                    TextButton(
+                      key: Key('laundry-mark-available-$_id'),
+                      onPressed: () => actions.markAvailable(item),
+                      style: _compactButtonStyle,
+                      child: const Text('已可穿'),
+                    ),
+                  ],
+          ),
+        ],
       ),
     );
   }
@@ -457,7 +472,7 @@ class _ActionPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
         border: Border.all(color: theme.colorScheme.outlineVariant),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: AppRadius.smAll,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -499,7 +514,7 @@ class _StagePill extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
     decoration: BoxDecoration(
       color: color,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: AppRadius.mdAll,
     ),
     child: Text(
       label,
@@ -518,35 +533,15 @@ class _EmptyBasket extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Center(
-      key: const Key('laundry-empty'),
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.shopping_basket_outlined,
-              size: 48,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(height: 12),
-            Text('脏衣篓是空的', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 6),
-            Text(
-              '在首页长按今天穿的衣服拖进篮子，或在衣柜的「更多」里点「放进脏衣篓」。',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: () => Navigator.of(context).maybePop(),
-              icon: const Icon(Icons.checkroom),
-              label: const Text('回首页搭配'),
-            ),
-          ],
-        ),
+      child: EmptyState(
+        key: const Key('laundry-empty'),
+        icon: Icons.shopping_basket_outlined,
+        title: '脏衣篓是空的',
+        message: '在首页长按今天穿的衣服拖进篮子，或在衣柜的「更多」里点「放进脏衣篓」。',
+        actionLabel: '回首页搭配',
+        actionIcon: Icons.checkroom,
+        onAction: () => Navigator.of(context).maybePop(),
       ),
     );
   }

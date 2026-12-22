@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/city_providers.dart';
+import '../../app/design_tokens.dart';
 import '../../app/providers.dart';
+import '../../app/widgets/app_widgets.dart';
 import '../../core/constants/city_presets.dart';
 import '../../data/datasources/weather/weather_clients.dart';
 import '../../data/datasources/weather/weather_exception.dart';
@@ -196,16 +198,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
         );
     ref.invalidate(scheduleSemesterProvider);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('学期设置已保存')),
-    );
+    _snack('学期设置已保存');
   }
 
   void _snack(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    AppSnackBar.show(context, message);
   }
 
   /// 刷新通知/精确闹钟权限；从系统设置页回来后若精确闹钟刚被授权/撤销，
@@ -594,131 +592,129 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       exactStatus = '未授权精确闹钟，可能晚几分钟';
     }
 
-    return Card(
+    return AppCard(
       key: const ValueKey('daily-reminder-card'),
       margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.notifications_active_outlined, size: 22),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text('每日提醒', style: theme.textTheme.titleSmall),
-                ),
-                Switch(
-                  key: const ValueKey('daily-reminder-switch'),
-                  value: enabled,
-                  onChanged: _reminderBusy ? null : _toggleReminder,
-                ),
-              ],
-            ),
-            Text(
-              enabled
-                  ? '每天 ${_reminder.timeLabel} 一条今日总览，低打扰渠道'
-                  : '已关闭 · 打开后每天 ${_reminder.timeLabel} 一条今日总览',
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: 2),
-            ListTile(
-              key: const ValueKey('daily-reminder-time'),
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              enabled: !_reminderBusy,
-              leading: const Icon(Icons.schedule_outlined),
-              title: const Text('通知时间'),
-              subtitle: Text(
-                '每天 ${_reminder.timeLabel} 通知 · '
-                '${_reminder.prefetchLabel} 自动预取（提前 $kPrefetchLeadMinutes 分钟）',
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.notifications_active_outlined, size: 22),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text('每日提醒', style: theme.textTheme.titleSmall),
               ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(_reminder.timeLabel, style: theme.textTheme.titleMedium),
-                  const SizedBox(width: 2),
-                  const Icon(Icons.chevron_right),
-                ],
-              ),
-              onTap: _reminderBusy ? null : _pickReminderTime,
-            ),
-            const Divider(height: 1),
-            const SizedBox(height: 6),
-            _PermissionRow(
-              key: const ValueKey('reminder-permission-notification'),
-              icon: Icons.notifications_outlined,
-              label: '通知权限',
-              ok: notificationGranted,
-              status: notificationGranted ? '已授权' : '未授权，去开启',
-              action: notificationGranted
-                  ? null
-                  : TextButton(
-                      key: const ValueKey('reminder-notification-settings'),
-                      onPressed:
-                          _reminderBusy ? null : _openNotificationSettings,
-                      child: const Text('去开启'),
-                    ),
-            ),
-            _PermissionRow(
-              key: const ValueKey('reminder-permission-exact'),
-              icon: Icons.alarm_on_outlined,
-              label: '精确闹钟',
-              ok: perms.exactReady,
-              status: exactStatus,
-              action: exactWarning
-                  ? TextButton(
-                      key: const ValueKey('reminder-exact-alarm-settings'),
-                      onPressed: _reminderBusy ? null : _requestExactAlarm,
-                      child: const Text('去授权'),
-                    )
-                  : null,
-            ),
-            if (enabled && !notificationGranted) ...[
-              const SizedBox(height: 4),
-              Text(
-                '提醒已开启，但通知权限未授权，系统不会弹出通知；请点上方「去开启」。',
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: theme.colorScheme.error),
+              Switch(
+                key: const ValueKey('daily-reminder-switch'),
+                value: enabled,
+                onChanged: _reminderBusy ? null : _toggleReminder,
               ),
             ],
-            if (enabled && exactWarning) ...[
-              const SizedBox(height: 4),
-              Text(
-                '提醒已开启，但精确闹钟未授权，将降级为不精确（可能晚几分钟）。',
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: theme.colorScheme.error),
-              ),
-            ],
-            const SizedBox(height: 8),
-            Text(
-              '华为/荣耀手机请把本应用加入电池优化白名单并允许自启动，'
-              '否则 06:40 的预取可能被系统跳过；通知本身已提前排好，'
-              '仍会按上次结果准点发出，只是内容可能旧一点。',
-              style: theme.textTheme.bodySmall,
+          ),
+          Text(
+            enabled
+                ? '每天 ${_reminder.timeLabel} 一条今日总览，低打扰渠道'
+                : '已关闭 · 打开后每天 ${_reminder.timeLabel} 一条今日总览',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 2),
+          ListTile(
+            key: const ValueKey('daily-reminder-time'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            enabled: !_reminderBusy,
+            leading: const Icon(Icons.schedule_outlined),
+            title: const Text('通知时间'),
+            subtitle: Text(
+              '每天 ${_reminder.timeLabel} 通知 · '
+              '${_reminder.prefetchLabel} 自动预取（提前 $kPrefetchLeadMinutes 分钟）',
             ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                OutlinedButton.icon(
-                  key: const ValueKey('reminder-battery-optimization'),
-                  onPressed: _reminderBusy ? null : _openBatteryOptimization,
-                  icon: const Icon(Icons.battery_saver_outlined, size: 18),
-                  label: const Text('电池优化白名单'),
-                ),
-                OutlinedButton.icon(
-                  key: const ValueKey('reminder-autostart'),
-                  onPressed: _reminderBusy ? null : _openAutoStart,
-                  icon: const Icon(Icons.play_circle_outline, size: 18),
-                  label: const Text('自启动'),
-                ),
+                Text(_reminder.timeLabel, style: theme.textTheme.titleMedium),
+                const SizedBox(width: 2),
+                const Icon(Icons.chevron_right),
               ],
+            ),
+            onTap: _reminderBusy ? null : _pickReminderTime,
+          ),
+          const Divider(height: 1),
+          const SizedBox(height: 6),
+          _PermissionRow(
+            key: const ValueKey('reminder-permission-notification'),
+            icon: Icons.notifications_outlined,
+            label: '通知权限',
+            ok: notificationGranted,
+            status: notificationGranted ? '已授权' : '未授权，去开启',
+            action: notificationGranted
+                ? null
+                : TextButton(
+                    key: const ValueKey('reminder-notification-settings'),
+                    onPressed:
+                        _reminderBusy ? null : _openNotificationSettings,
+                    child: const Text('去开启'),
+                  ),
+          ),
+          _PermissionRow(
+            key: const ValueKey('reminder-permission-exact'),
+            icon: Icons.alarm_on_outlined,
+            label: '精确闹钟',
+            ok: perms.exactReady,
+            status: exactStatus,
+            action: exactWarning
+                ? TextButton(
+                    key: const ValueKey('reminder-exact-alarm-settings'),
+                    onPressed: _reminderBusy ? null : _requestExactAlarm,
+                    child: const Text('去授权'),
+                  )
+                : null,
+          ),
+          if (enabled && !notificationGranted) ...[
+            const SizedBox(height: 4),
+            Text(
+              '提醒已开启，但通知权限未授权，系统不会弹出通知；请点上方「去开启」。',
+              style: theme.textTheme.bodySmall
+                  ?.copyWith(color: theme.colorScheme.error),
             ),
           ],
-        ),
+          if (enabled && exactWarning) ...[
+            const SizedBox(height: 4),
+            Text(
+              '提醒已开启，但精确闹钟未授权，将降级为不精确（可能晚几分钟）。',
+              style: theme.textTheme.bodySmall
+                  ?.copyWith(color: theme.colorScheme.error),
+            ),
+          ],
+          const SizedBox(height: 8),
+          Text(
+            '华为/荣耀手机请把本应用加入电池优化白名单并允许自启动，'
+            '否则 06:40 的预取可能被系统跳过；通知本身已提前排好，'
+            '仍会按上次结果准点发出，只是内容可能旧一点。',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              OutlinedButton.icon(
+                key: const ValueKey('reminder-battery-optimization'),
+                onPressed: _reminderBusy ? null : _openBatteryOptimization,
+                icon: const Icon(Icons.battery_saver_outlined, size: 18),
+                label: const Text('电池优化白名单'),
+              ),
+              OutlinedButton.icon(
+                key: const ValueKey('reminder-autostart'),
+                onPressed: _reminderBusy ? null : _openAutoStart,
+                icon: const Icon(Icons.play_circle_outline, size: 18),
+                label: const Text('自启动'),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -729,97 +725,96 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
   /// 「搜索城市」选定后立即写库并设默认，之后按保存不会覆盖回预设。
   Widget _buildCityCard(ThemeData theme) {
     final currentName = _currentCity?.name;
-    return Card(
+    return AppCard(
       key: const ValueKey('city-card'),
       margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text('所在城市', style: theme.textTheme.titleSmall),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('所在城市', style: theme.textTheme.titleSmall),
+              ),
+              Icon(
+                Icons.location_on_outlined,
+                size: 20,
+                color: theme.colorScheme.primary,
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            currentName == null ? '当前城市：未选择' : '当前城市：$currentName',
+            key: const ValueKey('city-current-label'),
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '切城市会重新取数，缓存同时作废。',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.tonalIcon(
+                key: const ValueKey('city-use-current-location'),
+                onPressed: _locating ? null : _useCurrentLocation,
+                icon: _locating
+                    ? const SizedBox(
+                        key: ValueKey('city-location-progress'),
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.my_location, size: 18),
+                label: Text(_locating ? '定位中…' : '使用当前位置'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (var i = 0; i < kCityPresets.length; i++)
+                ChoiceChip(
+                  label: Text(kCityPresets[i].name),
+                  selected: i == _cityIndex,
+                  onSelected: _locating
+                      ? null
+                      : (_) => setState(() {
+                            _cityIndex = i;
+                            _presetDirty = true;
+                          }),
                 ),
-                Icon(
-                  Icons.location_on_outlined,
-                  size: 20,
-                  color: theme.colorScheme.primary,
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              currentName == null ? '当前城市：未选择' : '当前城市：$currentName',
-              key: const ValueKey('city-current-label'),
-              style: theme.textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '切城市会重新取数，缓存同时作废。',
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FilledButton.tonalIcon(
-                  key: const ValueKey('city-use-current-location'),
-                  onPressed: _locating ? null : _useCurrentLocation,
-                  icon: _locating
-                      ? const SizedBox(
-                          key: ValueKey('city-location-progress'),
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.my_location, size: 18),
-                  label: Text(_locating ? '定位中…' : '使用当前位置'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                for (var i = 0; i < kCityPresets.length; i++)
-                  ChoiceChip(
-                    label: Text(kCityPresets[i].name),
-                    selected: i == _cityIndex,
-                    onSelected: _locating
-                        ? null
-                        : (_) => setState(() {
-                              _cityIndex = i;
-                              _presetDirty = true;
-                            }),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                OutlinedButton.icon(
-                  key: const ValueKey('city-search-open'),
-                  onPressed: _locating ? null : _openCitySearch,
-                  icon: const Icon(Icons.search, size: 18),
-                  label: const Text('搜索城市'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '预设城市点「保存」生效；定位或搜索选城市会立即生效。'
-              '搜索只输入城市名（中文或拼音）。',
-              style: theme.textTheme.bodySmall,
-            ),
-          ],
-        ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                key: const ValueKey('city-search-open'),
+                onPressed: _locating ? null : _openCitySearch,
+                icon: const Icon(Icons.search, size: 18),
+                label: const Text('搜索城市'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '预设城市点「保存」生效；定位或搜索选城市会立即生效。'
+            '搜索只输入城市名（中文或拼音）。',
+            style: theme.textTheme.bodySmall,
+          ),
+        ],
       ),
+
     );
   }
 
@@ -837,8 +832,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
               children: [
-                Card(
-                  margin: const EdgeInsets.only(bottom: 12),
+                AppCard(
+                  margin: const EdgeInsets.only(bottom: AppSpacing.md),
+                  padding: EdgeInsets.zero,
                   child: ListTile(
                     leading: const Icon(Icons.calendar_month_outlined),
                     title: const Text('我的课表'),
@@ -849,8 +845,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                     ),
                   ),
                 ),
-                Card(
-                  margin: const EdgeInsets.only(bottom: 12),
+                AppCard(
+                  margin: const EdgeInsets.only(bottom: AppSpacing.md),
+                  padding: EdgeInsets.zero,
                   child: ListTile(
                     key: const ValueKey('semester-settings-entry'),
                     leading: const Icon(Icons.edit_calendar_outlined),
@@ -860,93 +857,90 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                     onTap: _openSemesterSettings,
                   ),
                 ),
-                Card(
+                AppCard(
                   margin: EdgeInsets.zero,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text('和风天气（可选）',
-                                  style: theme.textTheme.titleSmall),
-                            ),
-                            Chip(
-                              visualDensity: VisualDensity.compact,
-                              label: Text(hasKey ? '已配置 · 双源' : '未配置 · 单源'),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '不填也能用 Open-Meteo，但气温精度可能降低。',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _hostCtrl,
-                          onChanged: (_) => setState(() {}),
-                          decoration: const InputDecoration(
-                            labelText: 'API Host',
-                            hintText: 'xxxxxx.qweatherapi.com',
-                            helperText: '控制台「设置」页可查，不带 https://',
-                            border: OutlineInputBorder(),
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text('和风天气（可选）',
+                                style: theme.textTheme.titleSmall),
                           ),
-                          autocorrect: false,
-                          keyboardType: TextInputType.url,
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _keyCtrl,
-                          onChanged: (_) => setState(() {}),
-                          obscureText: true,
-                          decoration: const InputDecoration(
-                            labelText: 'API Key',
-                            helperText: '存在系统加密存储里，不会上传',
-                            border: OutlineInputBorder(),
-                          ),
-                          autocorrect: false,
-                        ),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            OutlinedButton.icon(
-                              onPressed: _testing ? null : _test,
-                              icon: _testing
-                                  ? const SizedBox(
-                                      width: 14,
-                                      height: 14,
-                                      child: CircularProgressIndicator(
-                                          strokeWidth: 2),
-                                    )
-                                  : const Icon(Icons.wifi_tethering, size: 18),
-                              label: Text(_testing ? '测试中…' : '测试连接'),
-                            ),
-                            TextButton.icon(
-                              onPressed: _clearCredentials,
-                              icon: const Icon(Icons.delete_outline, size: 18),
-                              label: const Text('清除凭据'),
-                            ),
-                          ],
-                        ),
-                        if (_message != null) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            _message!,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: _messageOk
-                                  ? theme.colorScheme.primary
-                                  : theme.colorScheme.error,
-                            ),
+                          Chip(
+                            visualDensity: VisualDensity.compact,
+                            label: Text(hasKey ? '已配置 · 双源' : '未配置 · 单源'),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '不填也能用 Open-Meteo，但气温精度可能降低。',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _hostCtrl,
+                        onChanged: (_) => setState(() {}),
+                        decoration: const InputDecoration(
+                          labelText: 'API Host',
+                          hintText: 'xxxxxx.qweatherapi.com',
+                          helperText: '控制台「设置」页可查，不带 https://',
+                        ),
+                        autocorrect: false,
+                        keyboardType: TextInputType.url,
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _keyCtrl,
+                        onChanged: (_) => setState(() {}),
+                        obscureText: true,
+                        decoration: const InputDecoration(
+                          labelText: 'API Key',
+                          helperText: '存在系统加密存储里，不会上传',
+                        ),
+                        autocorrect: false,
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: _testing ? null : _test,
+                            icon: _testing
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.wifi_tethering, size: 18),
+                            label: Text(_testing ? '测试中…' : '测试连接'),
+                          ),
+                          TextButton.icon(
+                            onPressed: _clearCredentials,
+                            icon: const Icon(Icons.delete_outline, size: 18),
+                            label: const Text('清除凭据'),
+                          ),
+                        ],
+                      ),
+                      if (_message != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          _message!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: _messageOk
+                                ? theme.colorScheme.primary
+                                : theme.colorScheme.error,
+                          ),
+                        ),
                       ],
-                    ),
+                    ],
                   ),
+
                 ),
                 const SizedBox(height: 12),
                 _buildReminderCard(theme),
@@ -957,12 +951,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
           ? null
           : SafeArea(
               minimum: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: FilledButton(
-                onPressed: _saving ? null : _save,
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
+              child: PressScale(
+                child: FilledButton(
+                  onPressed: _saving ? null : _save,
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                  ),
+                  child: Text(_saving ? '保存中…' : '保存'),
                 ),
-                child: Text(_saving ? '保存中…' : '保存'),
               ),
             ),
     );
@@ -997,7 +993,7 @@ class _PermissionRow extends StatelessWidget {
               ? theme.colorScheme.primary
               : theme.colorScheme.onSurfaceVariant,
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: AppSpacing.sm),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
