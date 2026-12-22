@@ -1,12 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/design_tokens.dart';
+import '../../../app/widgets/app_widgets.dart';
 import '../../../core/constants/enums.dart';
 import '../../../domain/laundry.dart';
 import '../../../domain/outfit_view.dart';
+import '../../laundry/laundry_basket_button.dart';
 import 'outfit_mannequin.dart';
 import 'weather_now_row.dart';
 
-/// 今日穿搭卡：标题行（含锁定按钮）+ 人体模型 + 明细/提示 + 操作行。
+/// 今日穿搭卡：标题行（适配度 + 锁定）+ 脏衣篓入口 + 人体模型 + 明细/提示 + 操作行。
 ///
 /// 展示数据统一来自 [OutfitView]：算法推荐转成它、锁定快照保存它、手动替换
 /// 也在它上面改。因此锁定时“锁住的就是当前看到的这套”。
@@ -27,6 +30,7 @@ class OutfitCard extends StatelessWidget {
     this.highlightPartId,
     this.editor,
     this.notice,
+    this.showLaundryHint = true,
   });
 
   final OutfitView view;
@@ -55,9 +59,13 @@ class OutfitCard extends StatelessWidget {
   /// 「换一套已覆盖手动调整」这类非阻塞提示。
   final String? notice;
 
+  /// 是否显示「长按衣服拖进脏衣篓」提示（有可拖的穿搭时才提示；篮子入口始终保留）。
+  final bool showLaundryHint;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final upperParts = [
       ...view.partsInSlot(OutfitPartSlot.upperInner),
       ...view.partsInSlot(OutfitPartSlot.upperMid),
@@ -85,242 +93,304 @@ class OutfitCard extends StatelessWidget {
           p,
     ];
     final shoe = view.shoe;
+    final shuffleActive = !locked && shuffleEnabled && !busy;
 
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text('今天穿什么', style: theme.textTheme.titleMedium),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    view.fitLabel,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: theme.colorScheme.onSecondaryContainer,
-                    ),
-                  ),
-                ),
-                if (onToggleLock != null) ...[
-                  const SizedBox(width: 4),
-                  TextButton.icon(
-                    key: const Key('outfit-lock-button'),
-                    onPressed: busy ? null : onToggleLock,
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    icon: Icon(locked ? Icons.lock : Icons.lock_open, size: 18),
-                    label: Text(
-                      locked ? '已锁定' : '锁定',
-                      key: const Key('outfit-lock-status'),
-                    ),
-                  ),
-                ],
-              ],
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.xl),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionHeader(
+            leading: Icon(
+              Icons.checkroom_outlined,
+              size: 20,
+              color: scheme.primary,
             ),
-            if (locked)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
+            title: '今天穿什么',
+            padding: EdgeInsets.zero,
+            trailing: onToggleLock == null
+                ? null
+                : PressScale(
+                    enabled: !busy,
+                    child: TextButton.icon(
+                      key: const Key('outfit-lock-button'),
+                      onPressed: busy ? null : onToggleLock,
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: AppSpacing.xs,
+                        ),
+                        // 触控目标 ≥ 44（图标 18 + 文案），视觉仍是紧凑文本按钮。
+                        minimumSize: const Size(0, AppSizes.touchTarget),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        // 锁定时用 primary 容器底 + 深色字，一眼看出锁定态；解锁恢复文本按钮。
+                        backgroundColor: locked
+                            ? scheme.primaryContainer
+                            : null,
+                        foregroundColor: locked
+                            ? scheme.onPrimaryContainer
+                            : scheme.primary,
+                      ),
+                      icon: Icon(
+                        locked ? Icons.lock : Icons.lock_open,
+                        size: 18,
+                      ),
+                      label: AppStateChange(
+                        stateKey: locked,
+                        child: Text(
+                          locked ? '已锁定' : '锁定',
+                          key: const Key('outfit-lock-status'),
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          // 脏衣篓入口紧贴卡头：提示在左、篮子按钮在右；窄屏也放得下。
+          Row(
+            children: [
+              if (showLaundryHint)
+                Expanded(
+                  child: Text(
+                    '长按衣服拖进脏衣篓',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                )
+              else
+                const Spacer(),
+              const LaundryBasketButton(),
+            ],
+          ),
+          if (locked) ...[
+            const SizedBox(height: AppSpacing.sm),
+            AppReveal(
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer.withValues(alpha: 0.7),
+                  borderRadius: AppRadius.smAll,
+                ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      Icons.lock_outline,
-                      size: 14,
-                      color: theme.colorScheme.primary,
-                    ),
-                    const SizedBox(width: 6),
+                    Icon(Icons.lock_outline, size: 14, color: scheme.primary),
+                    const SizedBox(width: AppSpacing.xs),
                     Expanded(
                       child: Text(
                         '已锁定：解锁后可换一套、反馈和替换',
                         key: const Key('outfit-locked-hint'),
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.primary,
+                          color: scheme.primary,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-            const SizedBox(height: 8),
-            if (view.weatherNow != null) ...[
-              WeatherNowRow(
-                key: const Key('outfit-weather-now'),
-                now: view.weatherNow!,
-              ),
-              const SizedBox(height: 8),
-            ],
-            Center(
-              child: OutfitMannequin(
-                view: view,
-                badgeFor: badgeFor,
-                onPartLongPress: onPartLongPress,
-                onCandidateAccepted: onCandidateAccepted,
-                highlightPartId: highlightPartId,
-                locked: locked,
-              ),
             ),
-            if (editor != null) ...[const SizedBox(height: 6), editor!],
-            if (view.manualHint != null) ...[
-              const SizedBox(height: 10),
-              _Banner(
+          ],
+          if (view.weatherNow != null || view.fitLabel.trim().isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
+            // 天气行 + 适配徽标同排：窄屏放不下时徽标自动换到下一行（Wrap），
+            // 不挤占标题「今天穿什么」的宽度；徽标文案可能是「上身偏薄，建议加一件」。
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (view.weatherNow != null)
+                  WeatherNowRow(
+                    key: const Key('outfit-weather-now'),
+                    now: view.weatherNow!,
+                  ),
+                if (view.fitLabel.trim().isNotEmpty)
+                  AppStateChange(
+                    stateKey: view.fitLabel,
+                    child: AppBadge(
+                      label: view.fitLabel,
+                      tone: _fitTone(view.fitLabel),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: AppSpacing.xs),
+          Center(
+            child: OutfitMannequin(
+              view: view,
+              badgeFor: badgeFor,
+              onPartLongPress: onPartLongPress,
+              onCandidateAccepted: onCandidateAccepted,
+              highlightPartId: highlightPartId,
+              locked: locked,
+            ),
+          ),
+          if (editor != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            editor!,
+          ],
+          if (view.manualHint != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            AppReveal(
+              child: _Banner(
                 key: const Key('outfit-manual-hint'),
                 lines: [view.manualHint!],
                 icon: Icons.info_outline,
-                emphasize: false,
+                tone: _BannerTone.warning,
               ),
-            ],
-            if (notice != null) ...[
-              const SizedBox(height: 8),
-              _Banner(
+            ),
+          ],
+          if (notice != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            AppReveal(
+              child: _Banner(
                 key: const Key('outfit-notice'),
                 lines: [notice!],
                 icon: Icons.swap_horiz,
-                emphasize: false,
+                tone: _BannerTone.info,
               ),
-            ],
-            const SizedBox(height: 10),
-            _Line(
-              label: '上身',
-              value: _WornParts(parts: upperParts, badgeFor: badgeFor),
-              icon: Icons.checkroom,
             ),
-            if (outerParts.isNotEmpty)
-              _Line(
-                label: '外层',
-                value: _WornParts(parts: outerParts, badgeFor: badgeFor),
-                icon: Icons.ac_unit,
-              ),
-            // 连体衣自带下摆，没有下装那一行
-            if (lowerParts.isNotEmpty)
-              _Line(
-                label: '下装',
-                value: _WornParts(parts: lowerParts, badgeFor: badgeFor),
-                icon: Icons.accessibility_new,
-              ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          Divider(height: 1, color: scheme.outlineVariant),
+          const SizedBox(height: AppSpacing.xs),
+          _Line(
+            label: '上身',
+            value: _WornParts(parts: upperParts, badgeFor: badgeFor),
+            icon: Icons.checkroom,
+          ),
+          if (outerParts.isNotEmpty)
             _Line(
-              label: '鞋',
-              value: shoe == null
-                  ? Text('—', style: theme.textTheme.bodyMedium)
-                  : _WornParts(parts: [shoe], badgeFor: badgeFor),
-              icon: Icons.do_not_step_outlined,
+              label: '外层',
+              value: _WornParts(parts: outerParts, badgeFor: badgeFor),
+              icon: Icons.ac_unit,
             ),
-            if (accessoryParts.isNotEmpty)
-              _Line(
-                label: '配件',
-                value: _WornParts(
-                  parts: accessoryParts,
-                  badgeFor: badgeFor,
-                  note: '（参与保暖计算）',
+          // 连体衣自带下摆，没有下装那一行
+          if (lowerParts.isNotEmpty)
+            _Line(
+              label: '下装',
+              value: _WornParts(parts: lowerParts, badgeFor: badgeFor),
+              icon: Icons.accessibility_new,
+            ),
+          _Line(
+            label: '鞋',
+            value: shoe == null
+                ? Text('—', style: theme.textTheme.bodyMedium)
+                : _WornParts(parts: [shoe], badgeFor: badgeFor),
+            icon: Icons.do_not_step_outlined,
+          ),
+          if (accessoryParts.isNotEmpty)
+            _Line(
+              label: '配件',
+              value: _WornParts(
+                parts: accessoryParts,
+                badgeFor: badgeFor,
+                note: '（参与保暖计算）',
+              ),
+              icon: Icons.watch,
+            ),
+          if (optionalParts.isNotEmpty)
+            _Line(
+              label: '可选',
+              value: _WornParts(
+                parts: optionalParts,
+                badgeFor: badgeFor,
+                note: '（不影响保暖，按需自取）',
+              ),
+              icon: Icons.lightbulb_outline,
+            ),
+          if (view.zoneLine != null || view.hasWeather) ...[
+            const SizedBox(height: AppSpacing.sm),
+            _MetaBlock(view: view),
+          ],
+          if (view.timeline.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              children: [
+                Icon(Icons.schedule_outlined, size: 16, color: scheme.primary),
+                const SizedBox(width: AppSpacing.xs),
+                Text(
+                  view.isPe ? '体育课穿脱' : '一天里的穿脱',
+                  style: theme.textTheme.labelLarge,
                 ),
-                icon: Icons.watch,
-              ),
-            if (optionalParts.isNotEmpty)
-              _Line(
-                label: '可选',
-                value: _WornParts(
-                  parts: optionalParts,
-                  badgeFor: badgeFor,
-                  note: '（不影响保暖，按需自取）',
-                ),
-                icon: Icons.lightbulb_outline,
-              ),
-            const SizedBox(height: 12),
-            if (view.zoneLine != null)
-              Text(view.zoneLine!, style: theme.textTheme.bodySmall),
-            if (view.hasWeather)
-              Text(
-                '风级 ${view.windScale} · 降水 ${view.precipProb.toStringAsFixed(0)}%'
-                '${view.isPe ? " · 体育课（${view.peVenue == PeVenue.indoor.name ? "馆内" : "室外"}）" : ""}',
-                style: theme.textTheme.bodySmall,
-              ),
-            if (view.hasWeather && view.showFeels) ...[
-              const SizedBox(height: 4),
-              Text(
-                '早上 ${view.morningFeels?.toStringAsFixed(0) ?? "—"}℃'
-                ' · 中午 ${view.middayFeels?.toStringAsFixed(0) ?? "—"}℃'
-                ' · 傍晚 ${view.eveningFeels?.toStringAsFixed(0) ?? "—"}℃',
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
-            if (view.timeline.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text(
-                view.isPe ? '体育课穿脱' : '一天里的穿脱',
-                style: theme.textTheme.labelLarge,
-              ),
-              const SizedBox(height: 4),
-              for (final p in view.timeline) _PhaseLine(phase: p),
-            ],
-            if (view.warnings.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              _Banner(
+              ],
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            for (final p in view.timeline) _PhaseLine(phase: p),
+          ],
+          if (view.warnings.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
+            AppReveal(
+              child: _Banner(
                 lines: view.warnings,
                 icon: Icons.info_outline,
-                emphasize: true,
+                tone: _BannerTone.warning,
               ),
-            ],
-            if (view.gaps.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              _Banner(
+            ),
+          ],
+          if (view.gaps.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
+            AppReveal(
+              child: _Banner(
                 lines: view.gaps,
                 icon: Icons.inventory_2_outlined,
-                emphasize: false,
+                tone: _BannerTone.neutral,
               ),
-            ],
-            if (onShuffle != null || onAdjust != null) ...[
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  if (onShuffle != null)
-                    TextButton.icon(
+            ),
+          ],
+          if (onShuffle != null || onAdjust != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              children: [
+                if (onShuffle != null)
+                  PressScale(
+                    enabled: shuffleActive,
+                    child: TextButton.icon(
                       key: const Key('outfit-shuffle-button'),
-                      onPressed: (locked || !shuffleEnabled || busy)
-                          ? null
-                          : onShuffle,
+                      onPressed: shuffleActive ? onShuffle : null,
                       icon: const Icon(Icons.autorenew, size: 18),
                       label: Text(
                         shuffleHint == null ? '换一套' : '换一套 $shuffleHint',
                       ),
                     ),
-                  const Spacer(),
-                  if (onAdjust != null)
-                    TextButton(
+                  ),
+                const Spacer(),
+                if (onAdjust != null)
+                  PressScale(
+                    child: TextButton(
                       key: const Key('outfit-adjust-button'),
                       onPressed: onAdjust,
                       child: const Text('调整衣柜'),
                     ),
-                ],
-              ),
-            ],
+                  ),
+              ],
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
 }
 
-/// 还算不出来时的引导卡（衣柜空 / 天气缺）
+/// 适配度徽标语义色：手动=品牌；刚刚好=成功；偏薄/偏厚=警告；其余中性。
+AppBadgeTone _fitTone(String label) {
+  if (label == kManualFitLabel) return AppBadgeTone.brand;
+  if (label.contains('刚刚好')) return AppBadgeTone.success;
+  if (label.contains('薄') || label.contains('厚')) return AppBadgeTone.warning;
+  return AppBadgeTone.neutral;
+}
+
+/// 还算不出来时的引导卡（衣柜空 / 天气缺 / 加载失败）。
+///
+/// 即使穿搭为空，也保留卡头与脏衣篓入口：衣柜为空或全在洗时仍进得去洗衣页。
 class OutfitEmptyCard extends StatelessWidget {
   const OutfitEmptyCard({super.key, this.onSetUp, this.reason});
 
@@ -329,35 +399,86 @@ class OutfitEmptyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.xl),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionHeader(
+            leading: Icon(
+              Icons.checkroom_outlined,
+              size: 20,
+              color: scheme.primary,
+            ),
+            title: '今天穿什么',
+            padding: EdgeInsets.zero,
+            trailing: const LaundryBasketButton(),
+          ),
+          EmptyState(
+            icon: Icons.checkroom,
+            title: '还不能给出搭配',
+            message: reason ?? '衣柜里至少要有一件上身、一件外层、一件下装。',
+            compact: true,
+            padding: const EdgeInsets.only(
+              top: AppSpacing.sm,
+              bottom: AppSpacing.xs,
+            ),
+            actions: onSetUp == null
+                ? null
+                : [
+                    PressScale(
+                      child: FilledButton.tonal(
+                        onPressed: onSetUp,
+                        child: const Text('去衣柜添加'),
+                      ),
+                    ),
+                  ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MetaBlock extends StatelessWidget {
+  const _MetaBlock({required this.view});
+
+  final OutfitView view;
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          children: [
-            Icon(
-              Icons.checkroom,
-              size: 32,
-              color: theme.colorScheme.onSurfaceVariant,
+    final lines = <String>[
+      if (view.zoneLine != null) view.zoneLine!,
+      if (view.hasWeather)
+        '风级 ${view.windScale} · 降水 ${view.precipProb.toStringAsFixed(0)}%'
+            '${view.isPe ? " · 体育课（${view.peVenue == PeVenue.indoor.name ? "馆内" : "室外"}）" : ""}',
+      if (view.hasWeather && view.showFeels)
+        '早上 ${view.morningFeels?.toStringAsFixed(0) ?? "—"}℃'
+            ' · 中午 ${view.middayFeels?.toStringAsFixed(0) ?? "—"}℃'
+            ' · 傍晚 ${view.eveningFeels?.toStringAsFixed(0) ?? "—"}℃',
+    ];
+    if (lines.isEmpty) return const SizedBox.shrink();
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.sunkenOf(context),
+        borderRadius: AppRadius.smAll,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < lines.length; i++)
+            Padding(
+              padding: EdgeInsets.only(top: i == 0 ? 0 : 2),
+              child: Text(lines[i], style: theme.textTheme.bodySmall),
             ),
-            const SizedBox(height: 10),
-            Text('还不能给出搭配', style: theme.textTheme.titleSmall),
-            const SizedBox(height: 6),
-            Text(
-              reason ?? '衣柜里至少要有一件上身、一件外层、一件下装。',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
-            ),
-            if (onSetUp != null) ...[
-              const SizedBox(height: 12),
-              FilledButton.tonal(
-                onPressed: onSetUp,
-                child: const Text('去衣柜添加'),
-              ),
-            ],
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -372,16 +493,19 @@ class _PhaseLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            Icons.timeline,
-            size: 14,
-            color: theme.colorScheme.onSurfaceVariant,
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(
+              Icons.timeline,
+              size: 14,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -417,15 +541,31 @@ class _Line extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 16, color: theme.colorScheme.onSurfaceVariant),
-          const SizedBox(width: 8),
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(
+              icon,
+              size: 16,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
           SizedBox(
-            width: 40,
-            child: Text(label, style: theme.textTheme.bodySmall),
+            width: 36,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                label,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
           ),
           Expanded(child: value),
         ],
@@ -447,12 +587,18 @@ class _WornParts extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Wrap(
-      spacing: 4,
-      runSpacing: 4,
+      spacing: 6,
+      runSpacing: 6,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         for (var i = 0; i < parts.length; i++) ...[
-          if (i > 0) Text('+', style: theme.textTheme.bodySmall),
+          if (i > 0)
+            Text(
+              '+',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
           _DraggableWornPart(part: parts[i], badgeFor: badgeFor),
         ],
         if (note != null) Text(note!, style: theme.textTheme.bodySmall),
@@ -506,10 +652,11 @@ class _PartChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final cleaning = badge == '待洗';
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: draggable ? theme.colorScheme.surfaceContainerHighest : null,
+        color: draggable ? AppColors.sunkenOf(context) : null,
         borderRadius: BorderRadius.circular(6),
       ),
       child: Row(
@@ -531,20 +678,14 @@ class _PartChip extends StatelessWidget {
             ),
           ),
           if (badge != null) ...[
-            const SizedBox(width: 4),
-            Container(
-              key: Key('outfit-badge-$partId'),
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.tertiaryContainer,
-                borderRadius: BorderRadius.circular(5),
-              ),
-              child: Text(
-                badge!,
-                style: TextStyle(
-                  fontSize: 10,
-                  color: theme.colorScheme.onTertiaryContainer,
-                ),
+            const SizedBox(width: AppSpacing.xs),
+            AppStateChange(
+              stateKey: badge!,
+              child: AppBadge(
+                key: Key('outfit-badge-$partId'),
+                label: badge!,
+                tone: cleaning ? AppBadgeTone.danger : AppBadgeTone.brand,
+                filled: cleaning,
               ),
             ),
           ],
@@ -594,41 +735,70 @@ class _DragFeedback extends StatelessWidget {
   }
 }
 
+enum _BannerTone { neutral, info, warning }
+
 class _Banner extends StatelessWidget {
   const _Banner({
     super.key,
     required this.lines,
     required this.icon,
-    required this.emphasize,
+    this.tone = _BannerTone.neutral,
   });
 
   final List<String> lines;
   final IconData icon;
-  final bool emphasize;
+  final _BannerTone tone;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final sem = AppSemanticColors.of(context);
+    final (bg, fg, border) = switch (tone) {
+      _BannerTone.warning => (
+        sem.warningContainer,
+        sem.onWarningContainer,
+        sem.warning.withValues(alpha: 0.35),
+      ),
+      _BannerTone.info => (
+        sem.infoContainer,
+        sem.onInfoContainer,
+        sem.info.withValues(alpha: 0.35),
+      ),
+      _BannerTone.neutral => (
+        AppColors.sunkenOf(context),
+        scheme.onSurfaceVariant,
+        scheme.outlineVariant,
+      ),
+    };
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
       decoration: BoxDecoration(
-        color: emphasize
-            ? scheme.tertiaryContainer.withValues(alpha: 0.6)
-            : scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(8),
+        color: bg,
+        borderRadius: AppRadius.smAll,
+        border: Border.all(color: border, width: 1),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 14, color: scheme.onSurfaceVariant),
-          const SizedBox(width: 6),
+          Icon(icon, size: 16, color: fg),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (final l in lines)
-                  Text(l, style: Theme.of(context).textTheme.bodySmall),
+                  Text(
+                    l,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: fg,
+                      height: 1.45,
+                    ),
+                  ),
               ],
             ),
           ),

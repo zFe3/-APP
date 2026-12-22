@@ -1,8 +1,11 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Flutter 自带同名 Feedback（触感反馈），这里说的是穿衣反馈，藏掉前者的。
 import 'package:material_ui/material_ui.dart' hide Feedback;
 
+import '../../../app/design_tokens.dart';
 import '../../../app/providers.dart';
+import '../../../app/widgets/app_widgets.dart';
 import '../../../core/constants/enums.dart';
 import '../../../data/repositories/wardrobe_repository.dart';
 import '../../../domain/laundry.dart';
@@ -187,6 +190,7 @@ class _TodayOutfitSectionState extends ConsumerState<TodayOutfitSection> {
           highlightPartId: targetExists ? _candidateTargetId : null,
           editor: targetExists ? editor : null,
           notice: _notice,
+          showLaundryHint: deck.isNotEmpty,
         ),
         const SizedBox(height: 10),
         _OutfitFeedbackBar(view: view, rec: rec, manual: manual, locked: false),
@@ -262,8 +266,10 @@ class _TodayOutfitSectionState extends ConsumerState<TodayOutfitSection> {
       ref.invalidate(outfitDeckProvider);
       ref.invalidate(outfitProvider);
       ref.invalidate(todayOutfitProvider);
+      // 锁定成功：一次轻震（与状态切换同帧；失败不震）。
+      HapticFeedback.lightImpact();
     } catch (_) {
-      if (mounted) _snack('锁定没成功，请再试一次');
+      if (mounted) _snack('锁定没成功，请再试一次', tone: AppSnackTone.danger);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -287,6 +293,8 @@ class _TodayOutfitSectionState extends ConsumerState<TodayOutfitSection> {
       ref.invalidate(outfitProvider);
       final _ = await ref.refresh(outfitDeckProvider.future);
       ref.invalidate(todayOutfitProvider);
+      // 解锁成功：一次轻震（与状态切换同帧；失败不震）。
+      HapticFeedback.lightImpact();
       if (mounted) {
         setState(() {
           _index = 0;
@@ -294,7 +302,7 @@ class _TodayOutfitSectionState extends ConsumerState<TodayOutfitSection> {
         });
       }
     } catch (_) {
-      if (mounted) _snack('解锁没成功，请再试一次');
+      if (mounted) _snack('解锁没成功，请再试一次', tone: AppSnackTone.danger);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -341,7 +349,7 @@ class _TodayOutfitSectionState extends ConsumerState<TodayOutfitSection> {
           });
         }
       } catch (_) {
-        if (mounted) _snack('换一套没成功，请再试一次');
+        if (mounted) _snack('换一套没成功，请再试一次', tone: AppSnackTone.danger);
       } finally {
         if (mounted) setState(() => _busy = false);
       }
@@ -463,7 +471,7 @@ class _TodayOutfitSectionState extends ConsumerState<TodayOutfitSection> {
           // 上身面板加载失败时直接收起，避免把「没加载出来」误显示成「没有可换的」。
           if (_upperPanel) _resetCandidates();
         });
-        _snack('备选加载失败，请再试一次');
+        _snack('备选加载失败，请再试一次', tone: AppSnackTone.danger);
       }
     }
   }
@@ -531,8 +539,10 @@ class _TodayOutfitSectionState extends ConsumerState<TodayOutfitSection> {
       // 重读后再展示，避免旧推荐闪一下。
       final _ = await ref.refresh(manualOutfitProvider.future);
       ref.invalidate(todayOutfitProvider);
+      // 拖拽替换成功：一次中震（每语义一次）。
+      HapticFeedback.mediumImpact();
     } catch (_) {
-      if (mounted) _snack('替换没成功，请再试一次');
+      if (mounted) _snack('替换没成功，请再试一次', tone: AppSnackTone.danger);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -542,11 +552,8 @@ class _TodayOutfitSectionState extends ConsumerState<TodayOutfitSection> {
     _snack('已锁定，解锁后才能换一套、反馈或替换');
   }
 
-  void _snack(String message) {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger == null) return;
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(SnackBar(content: Text(message)));
+  void _snack(String message, {AppSnackTone tone = AppSnackTone.neutral}) {
+    AppSnackBar.show(context, message, tone: tone, replaceCurrent: true);
   }
 
   void _openWardrobe() {
@@ -727,8 +734,8 @@ class _OutfitFeedbackBar extends ConsumerWidget {
       children: [
         Wrap(
           alignment: WrapAlignment.center,
-          spacing: 8,
-          runSpacing: 4,
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.xs,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text('这身怎么样？', style: theme.textTheme.bodySmall),
@@ -740,30 +747,46 @@ class _OutfitFeedbackBar extends ConsumerWidget {
               ActionChip(
                 key: Key('outfit-feedback-${f.name}'),
                 label: Text(_feedbackLabel(f)),
+                labelStyle: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: locked
+                      ? theme.colorScheme.onSurfaceVariant
+                      : theme.colorScheme.onSurface,
+                ),
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: AppSpacing.xs,
+                ),
+                labelPadding: const EdgeInsets.symmetric(horizontal: 2),
                 onPressed: locked ? null : () => _submit(ref, f),
               ),
           ],
         ),
         if (locked)
           Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              '已锁定，解锁后可反馈',
-              key: const Key('outfit-feedback-locked-hint'),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.primary,
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: AppReveal(
+              child: Text(
+                '已锁定，解锁后可反馈',
+                key: const Key('outfit-feedback-locked-hint'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                ),
               ),
             ),
           ),
         if (mine)
           Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              manual
-                  ? '已记下：${_feedbackLabel(vote.feedback)}，会用于之后推荐校准'
-                  : '已记下：${_feedbackLabel(vote.feedback)}，按这个重新算了一版',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.primary,
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: AppReveal(
+              child: Text(
+                manual
+                    ? '已记下：${_feedbackLabel(vote.feedback)}，会用于之后推荐校准'
+                    : '已记下：${_feedbackLabel(vote.feedback)}，按这个重新算了一版',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                ),
               ),
             ),
           ),
@@ -773,6 +796,8 @@ class _OutfitFeedbackBar extends ConsumerWidget {
 
   Future<void> _submit(WidgetRef ref, Feedback feedback) async {
     if (locked) return;
+    // 反馈 chip：一次选择感轻震（每语义一次）。
+    HapticFeedback.selectionClick();
     if (manual) {
       await ref
           .read(outfitFeedbackProvider.notifier)
@@ -799,8 +824,8 @@ class _LoadingCard extends StatelessWidget {
   final double height;
 
   @override
-  Widget build(BuildContext context) => Card(
-    margin: EdgeInsets.zero,
+  Widget build(BuildContext context) => AppCard(
+    padding: EdgeInsets.zero,
     child: SizedBox(
       height: height,
       child: const Center(child: CircularProgressIndicator()),

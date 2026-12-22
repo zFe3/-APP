@@ -73,7 +73,7 @@ void main() {
       expect(card.margin, EdgeInsets.zero);
       final shape = card.shape! as RoundedRectangleBorder;
       expect(shape.borderRadius, AppRadius.lgAll);
-      expect((shape.side as BorderSide).color, AppColors.lightOutlineVariant);
+      expect(shape.side.color, AppColors.lightOutlineVariant);
     });
 
     test('按钮层级：Filled 主 / Outlined 次 / Text 文本', () {
@@ -88,8 +88,10 @@ void main() {
       // 主按钮默认走 colorScheme.primary/onPrimary（M3 默认），不被主题覆盖掉。
       expect(filled.backgroundColor, isNull);
       expect(outlined.foregroundColor!.resolve({}), AppColors.lightPrimary);
-      expect(outlined.side!.resolve({})!.color,
-          AppColors.lightOutline.withValues(alpha: 0.7));
+      expect(
+        outlined.side!.resolve({})!.color,
+        AppColors.lightOutline.withValues(alpha: 0.7),
+      );
       expect(text.foregroundColor!.resolve({}), AppColors.lightPrimary);
       expect(filled.animationDuration, AppMotion.press);
     });
@@ -112,14 +114,23 @@ void main() {
       expect(chip.backgroundColor, AppColors.lightSunken);
       expect(chip.selectedColor, AppColors.lightPrimaryContainer);
       expect(chip.checkmarkColor, AppColors.lightPrimary);
-      expect(chip.shape, const RoundedRectangleBorder(borderRadius: AppRadius.smAll));
+      expect(
+        chip.shape,
+        const RoundedRectangleBorder(borderRadius: AppRadius.smAll),
+      );
     });
 
     test('SnackBar / 弹层 / 对话框 / 列表项', () {
       final snack = theme.snackBarTheme;
       expect(snack.behavior, SnackBarBehavior.floating);
-      expect(snack.backgroundColor, AppColors.colorScheme(Brightness.light).inverseSurface);
-      expect((snack.shape! as RoundedRectangleBorder).borderRadius, AppRadius.mdAll);
+      expect(
+        snack.backgroundColor,
+        AppColors.colorScheme(Brightness.light).inverseSurface,
+      );
+      expect(
+        (snack.shape! as RoundedRectangleBorder).borderRadius,
+        AppRadius.mdAll,
+      );
 
       final sheet = theme.bottomSheetTheme;
       expect(sheet.backgroundColor, AppColors.lightCard);
@@ -130,7 +141,10 @@ void main() {
 
       final dialog = theme.dialogTheme;
       expect(dialog.backgroundColor, AppColors.lightCard);
-      expect((dialog.shape! as RoundedRectangleBorder).borderRadius, AppRadius.xlAll);
+      expect(
+        (dialog.shape! as RoundedRectangleBorder).borderRadius,
+        AppRadius.xlAll,
+      );
 
       final tile = theme.listTileTheme;
       expect(tile.titleTextStyle!.fontSize, 16);
@@ -164,8 +178,10 @@ void main() {
       expect(theme.cardTheme.color, AppColors.darkCard);
       expect(theme.filledButtonTheme.style!.foregroundColor, isNull);
       expect(theme.bottomSheetTheme.backgroundColor, AppColors.darkCard);
-      expect(theme.snackBarTheme.backgroundColor,
-          AppColors.colorScheme(Brightness.dark).inverseSurface);
+      expect(
+        theme.snackBarTheme.backgroundColor,
+        AppColors.colorScheme(Brightness.dark).inverseSurface,
+      );
       final tile = theme.listTileTheme;
       expect(tile.titleTextStyle!.color, AppColors.darkOn);
       expect(theme.dialogTheme.backgroundColor, AppColors.darkCard);

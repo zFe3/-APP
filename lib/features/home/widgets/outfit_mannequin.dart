@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/design_tokens.dart';
 import '../../../domain/outfit_candidates.dart';
 import '../../../domain/outfit_view.dart';
 
@@ -59,23 +60,11 @@ const List<String> _shellHints = [
   '雨衣',
   '硬壳',
 ];
-const List<String> _shortSleeveHints = [
-  '短袖',
-  't恤',
-  'tee',
-  'tank',
-  '背心',
-  '短t',
-];
+const List<String> _shortSleeveHints = ['短袖', 't恤', 'tee', 'tank', '背心', '短t'];
 const List<String> _shortsHints = ['shorts', '短裤', '热裤'];
 const List<String> _skirtHints = ['skirt', '裙'];
 const List<String> _dressHints = ['dress', '连衣裙', '旗袍', 'qipao', '连体衣'];
-const List<String> _hatHints = [
-  'hat',
-  'cap',
-  'beanie',
-  '帽',
-];
+const List<String> _hatHints = ['hat', 'cap', 'beanie', '帽'];
 const List<String> _sunglassesHints = [
   'sunglasses',
   'glasses',
@@ -581,7 +570,7 @@ class OutfitMannequin extends StatelessWidget {
   /// 非上身只认同一件；上身允许拖到同层任一部位，此时 [target] 是落点部件，
   /// 真正要替换的是 `candidate.targetPartId`（候选所属槽位）。
   final void Function(OutfitPartView target, OutfitCandidate candidate)?
-      onCandidateAccepted;
+  onCandidateAccepted;
 
   /// 当前备选面板对应的目标件 id：高亮该部件。
   final String? highlightPartId;
@@ -592,6 +581,7 @@ class OutfitMannequin extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final sem = AppSemanticColors.of(context);
     final painter = _MannequinPainter(scheme);
     final hits = _layoutHits(view.parts);
 
@@ -784,6 +774,24 @@ class OutfitMannequin extends StatelessWidget {
       } else {
         rightCursor = y + height + 2;
       }
+      // 待洗 = danger 实心（与卡片明细/篮子角标同语义，一眼可见）；晾晒 = brand 柔和底。
+      final cleaning = text.startsWith('待洗');
+      final drying = text.startsWith('晾晒');
+      final badgeBg = cleaning
+          ? sem.danger
+          : drying
+          ? scheme.primaryContainer
+          : scheme.tertiaryContainer;
+      final badgeFg = cleaning
+          ? scheme.onError
+          : drying
+          ? scheme.onPrimaryContainer
+          : scheme.onTertiaryContainer;
+      final badgeBorder = cleaning
+          ? sem.danger
+          : drying
+          ? scheme.primary
+          : scheme.tertiary;
       final badge = IgnorePointer(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 76),
@@ -791,10 +799,10 @@ class OutfitMannequin extends StatelessWidget {
             key: Key('mannequin-badge-${hit.part.id}'),
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1.5),
             decoration: BoxDecoration(
-              color: scheme.tertiaryContainer,
+              color: badgeBg,
               borderRadius: BorderRadius.circular(6),
               border: Border.all(
-                color: scheme.tertiary.withValues(alpha: 0.45),
+                color: badgeBorder.withValues(alpha: cleaning ? 1 : 0.45),
                 width: 0.8,
               ),
             ),
@@ -804,7 +812,7 @@ class OutfitMannequin extends StatelessWidget {
                 fontSize: 9,
                 height: 1.15,
                 fontWeight: FontWeight.w600,
-                color: scheme.onTertiaryContainer,
+                color: badgeFg,
               ),
             ),
           ),
@@ -829,28 +837,24 @@ class OutfitMannequin extends StatelessWidget {
               key: const Key('mannequin-lock-chip'),
               padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
               decoration: BoxDecoration(
-                color: scheme.tertiaryContainer,
+                color: scheme.primaryContainer,
                 borderRadius: BorderRadius.circular(6),
                 border: Border.all(
-                  color: scheme.tertiary.withValues(alpha: 0.45),
+                  color: scheme.primary.withValues(alpha: 0.45),
                   width: 0.8,
                 ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.lock,
-                    size: 10,
-                    color: scheme.onTertiaryContainer,
-                  ),
+                  Icon(Icons.lock, size: 10, color: scheme.onPrimaryContainer),
                   const SizedBox(width: 2),
                   Text(
                     '已锁定',
                     style: TextStyle(
                       fontSize: 9,
                       fontWeight: FontWeight.w600,
-                      color: scheme.onTertiaryContainer,
+                      color: scheme.onPrimaryContainer,
                     ),
                   ),
                 ],
@@ -913,7 +917,7 @@ class _PartHitTarget extends StatelessWidget {
   final bool locked;
   final ValueChanged<OutfitPartView>? onPartLongPress;
   final void Function(OutfitPartView target, OutfitCandidate candidate)?
-      onCandidateAccepted;
+  onCandidateAccepted;
 
   @override
   Widget build(BuildContext context) {
@@ -942,15 +946,19 @@ class _PartHitTarget extends StatelessWidget {
               key: Key('mannequin-part-${part.id}'),
               behavior: HitTestBehavior.opaque,
               onLongPress: () => onPartLongPress?.call(part),
-              child: DecoratedBox(
+              // 拖拽悬停只过渡底色/描边（120ms），不改尺寸与命中几何。
+              child: AnimatedContainer(
+                duration: AppMotion.press,
+                curve: AppMotion.easeOut,
                 decoration: BoxDecoration(
                   color: hovering
                       ? scheme.primary.withValues(alpha: 0.16)
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(8),
-                  border: hovering
-                      ? Border.all(color: scheme.primary, width: 1.5)
-                      : null,
+                  border: Border.all(
+                    color: hovering ? scheme.primary : Colors.transparent,
+                    width: 1.5,
+                  ),
                 ),
                 child: const SizedBox.expand(),
               ),
@@ -992,14 +1000,14 @@ class _MannequinPainter {
       Color.lerp(base, Colors.white, amount)!;
   Color _detailColor(Color base) =>
       ThemeData.estimateBrightnessForColor(base) == Brightness.dark
-          ? Colors.white.withValues(alpha: 0.6)
-          : Colors.black.withValues(alpha: 0.22);
+      ? Colors.white.withValues(alpha: 0.6)
+      : Colors.black.withValues(alpha: 0.22);
 
   BorderRadius _r(double v) => BorderRadius.circular(v);
   BorderRadius _rTB(double top, double bottom) => BorderRadius.vertical(
-        top: Radius.circular(top),
-        bottom: Radius.circular(bottom),
-      );
+    top: Radius.circular(top),
+    bottom: Radius.circular(bottom),
+  );
 
   /// 一个绝对定位的色块。带 [key] 的就是测试可读色的主色块。
   Widget piece({
@@ -1024,8 +1032,7 @@ class _MannequinPainter {
           decoration: BoxDecoration(
             color: color,
             shape: shape,
-            borderRadius:
-                shape == BoxShape.circle ? null : (radius ?? _r(6)),
+            borderRadius: shape == BoxShape.circle ? null : (radius ?? _r(6)),
             border: Border.all(color: garmentLine, width: borderWidth),
           ),
         ),
@@ -1280,20 +1287,12 @@ class _MannequinPainter {
       case MannequinStyle.shell:
         return _shell(part, color);
       default:
-        return _top(
-          part,
-          color,
-          short: style == MannequinStyle.shortSleeve,
-        );
+        return _top(part, color, short: style == MannequinStyle.shortSleeve);
     }
   }
 
   /// 短袖 / 长袖 T 恤与薄长袖。袖长与下摆会随槽位（内 / 中 / 外）变化。
-  List<Widget> _top(
-    OutfitPartView part,
-    Color color, {
-    required bool short,
-  }) {
+  List<Widget> _top(OutfitPartView part, Color color, {required bool short}) {
     final slot = part.slot;
     final g = _upperGeom(slot);
     final key = Key('mannequin-shape-${part.id}');
@@ -2227,7 +2226,8 @@ class _MannequinPainter {
   List<Widget> _hat(OutfitPartView part, Color color) {
     final key = Key('mannequin-shape-${part.id}');
     final name = _norm(part.name);
-    final capLike = name.contains('棒球') ||
+    final capLike =
+        name.contains('棒球') ||
         name.contains('鸭舌') ||
         name.contains('cap') ||
         name.contains('渔夫') ||
@@ -2376,9 +2376,30 @@ class _MannequinPainter {
         radius: _rTB(4, 5),
       ),
       // 流苏
-      piece(left: 103, top: 91, width: 2, height: 6, color: shade, radius: _r(1)),
-      piece(left: 108, top: 91, width: 2, height: 6, color: shade, radius: _r(1)),
-      piece(left: 112, top: 91, width: 2, height: 6, color: shade, radius: _r(1)),
+      piece(
+        left: 103,
+        top: 91,
+        width: 2,
+        height: 6,
+        color: shade,
+        radius: _r(1),
+      ),
+      piece(
+        left: 108,
+        top: 91,
+        width: 2,
+        height: 6,
+        color: shade,
+        radius: _r(1),
+      ),
+      piece(
+        left: 112,
+        top: 91,
+        width: 2,
+        height: 6,
+        color: shade,
+        radius: _r(1),
+      ),
     ];
   }
 
@@ -2387,7 +2408,14 @@ class _MannequinPainter {
     final shade = _shade(color, 0.16);
     return <Widget>[
       // 袖口
-      piece(left: 59, top: 132, width: 14, height: 9, color: shade, radius: _r(3)),
+      piece(
+        left: 59,
+        top: 132,
+        width: 14,
+        height: 9,
+        color: shade,
+        radius: _r(3),
+      ),
       piece(
         left: 127,
         top: 132,
@@ -2415,7 +2443,14 @@ class _MannequinPainter {
         radius: _rTB(8, 9),
       ),
       // 拇指
-      piece(left: 55, top: 144, width: 6, height: 9, color: color, radius: _r(3)),
+      piece(
+        left: 55,
+        top: 144,
+        width: 6,
+        height: 9,
+        color: color,
+        radius: _r(3),
+      ),
       piece(
         left: 139,
         top: 144,
@@ -2490,7 +2525,14 @@ class _MannequinPainter {
     final key = Key('mannequin-shape-${part.id}');
     final shade = _shade(color, 0.18);
     return <Widget>[
-      piece(left: 135, top: 100, width: 8, height: 12, color: shade, radius: _r(3)),
+      piece(
+        left: 135,
+        top: 100,
+        width: 8,
+        height: 12,
+        color: shade,
+        radius: _r(3),
+      ),
       piece(
         key: key,
         left: 130,

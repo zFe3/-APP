@@ -2,9 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Flutter 自带一个同名的 Feedback（触感反馈），这里说的是穿衣反馈，藏掉前者的。
 import 'package:material_ui/material_ui.dart' hide Feedback;
 
+import '../../app/design_tokens.dart';
 import '../../app/providers.dart';
+import '../../app/widgets/app_widgets.dart';
 import '../../core/constants/enums.dart';
-import '../laundry/laundry_basket_button.dart';
 import '../settings/settings_page.dart';
 import '../todo/todo_page.dart';
 import '../wardrobe/wardrobe_page.dart';
@@ -60,7 +61,7 @@ class HomePage extends ConsumerWidget {
           await ref.read(weatherProvider.future);
         },
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+          padding: AppSpacing.pagePadding,
           children: [
             weather.when(
               loading: () => const _LoadingCard(),
@@ -80,17 +81,15 @@ class HomePage extends ConsumerWidget {
                 );
               },
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
             const _PeSelector(),
-            const SizedBox(height: 10),
-            const _LaundryEntryRow(),
-            const SizedBox(height: 6),
+            const SizedBox(height: AppSpacing.md),
             const TodayOutfitSection(),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
             const HomeTodoCard(),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
             const HomeFocusCard(),
-            const SizedBox(height: 20),
+            const SizedBox(height: AppSpacing.xl),
             Text(
               '推荐基于「体温需求 ≈ 衣物热阻」的估算模型，'
               '参数尚未用真实反馈标定，仅供参考。',
@@ -111,6 +110,9 @@ class HomePage extends ConsumerWidget {
 
 /// 今天有没有体育课。写在穿搭卡上面一行，因为它改的是"今天穿什么"本身：
 /// 室外体育课要能热身之后脱掉一层，室内体育课则按供暖之后的温度算。
+///
+/// 无条件渲染在天气卡之后（空衣柜/缺天气时也在），所以 `home_pe_week_test`
+/// 在 800×600、`home_laundry_drag_test` 在 420×1200 都找得到、点得到。
 class _PeSelector extends ConsumerWidget {
   const _PeSelector();
 
@@ -119,70 +121,61 @@ class _PeSelector extends ConsumerWidget {
     final selection = ref.watch(peTodayProvider);
     final auto = ref.watch(todayPeProvider);
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
 
-    Widget chip(String label, PeVenue? value) {
+    /// 紧凑版 ChoiceChip：字号/内边距显式收紧（不依赖 AppTheme，测试裸 MaterialApp
+    /// 也放得下三枚 chip + 图标同一行）；`showCheckmark: false` 避免选中时宽度突变。
+    ChoiceChip chip(String label, PeVenue? value) {
       final selected = selection.overridden && selection.venue == value;
       return ChoiceChip(
         label: Text(label),
         selected: selected,
+        showCheckmark: false,
         visualDensity: VisualDensity.compact,
-        labelStyle: theme.textTheme.bodySmall,
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.xs,
+          vertical: AppSpacing.xs,
+        ),
+        labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+        labelStyle: theme.textTheme.labelMedium?.copyWith(
+          fontWeight: FontWeight.w600,
+          height: 1.2,
+          color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
+        ),
+        side: BorderSide(
+          color: selected ? scheme.primary : scheme.outlineVariant,
+        ),
         onSelected: (_) =>
             ref.read(peTodayProvider.notifier).choose(selected ? null : value),
       );
     }
 
     return Wrap(
-      spacing: 8,
-      runSpacing: 6,
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.xs,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Icon(
-          Icons.school_outlined,
-          size: 16,
-          color: theme.colorScheme.onSurfaceVariant,
+        // 图标与第一枚 chip 绑在同一组里：换行时图标也不会孤零零占一行。
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.school_outlined,
+              size: 16,
+              color: scheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            chip('今天没体育课', null),
+          ],
         ),
-        chip('今天没体育课', null),
         chip('体育课 · 室内', PeVenue.indoor),
         chip('体育课 · 室外', PeVenue.outdoor),
         if (!selection.overridden && auto != null)
-          Text(
-            '按课表：${auto == PeVenue.outdoor ? '室外' : '室内'}',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.primary,
-            ),
+          AppBadge(
+            label: '按课表：${auto == PeVenue.outdoor ? '室外' : '室内'}',
+            icon: Icons.event_available_outlined,
+            tone: AppBadgeTone.brand,
           ),
-      ],
-    );
-  }
-}
-
-/// 脏衣篓入口放在穿搭推荐旁边（不在 AppBar，也不在衣柜页 AppBar）。
-///
-/// 有推荐时提示可以长按衣服拖进篮子；衣柜为空 / 全在洗时也保留入口，
-/// 否则把最后一件外套放进脏衣篓后就再也进不去洗衣服了。
-class _LaundryEntryRow extends ConsumerWidget {
-  const _LaundryEntryRow();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final locked = ref.watch(outfitLockProvider).value != null;
-    final deck = ref.watch(outfitDeckProvider).value;
-    final showHint = locked || (deck?.isNotEmpty ?? false);
-    return Wrap(
-      alignment: WrapAlignment.end,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 8,
-      runSpacing: 4,
-      children: [
-        if (showHint)
-          Text(
-            '长按衣服拖进脏衣篓',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        const LaundryBasketButton(),
       ],
     );
   }
@@ -192,10 +185,10 @@ class _LoadingCard extends StatelessWidget {
   const _LoadingCard();
 
   @override
-  Widget build(BuildContext context) => Card(
-      margin: EdgeInsets.zero,
-      child: SizedBox(
-        height: 180,
+  Widget build(BuildContext context) => AppCard(
+    padding: EdgeInsets.zero,
+    child: SizedBox(
+      height: 180,
       child: const Center(child: CircularProgressIndicator()),
     ),
   );
@@ -208,19 +201,25 @@ class _ErrorCard extends StatelessWidget {
   final VoidCallback? onRetry;
 
   @override
-  Widget build(BuildContext context) => Card(
-    margin: EdgeInsets.zero,
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        children: [
-          Text(message, style: Theme.of(context).textTheme.titleSmall),
-          if (onRetry != null) ...[
-            const SizedBox(height: 12),
-            OutlinedButton(onPressed: onRetry, child: const Text('重试')),
-          ],
-        ],
-      ),
+  Widget build(BuildContext context) => AppCard(
+    padding: EdgeInsets.zero,
+    child: EmptyState(
+      icon: onRetry == null
+          ? Icons.location_off_outlined
+          : Icons.cloud_off_outlined,
+      title: message,
+      compact: true,
+      padding: const EdgeInsets.all(AppSpacing.xxl),
+      actions: onRetry == null
+          ? null
+          : [
+              PressScale(
+                child: OutlinedButton(
+                  onPressed: onRetry,
+                  child: const Text('重试'),
+                ),
+              ),
+            ],
     ),
   );
 }

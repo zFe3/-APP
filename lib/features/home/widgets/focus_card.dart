@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/providers.dart';
+import '../../../app/widgets/app_widgets.dart';
 import '../../focus/focus_page.dart';
 
 /// 首页「专注」小卡：显示今日专注统计，点开专注页；返回后刷新统计。
@@ -21,62 +22,58 @@ class HomeFocusCard extends ConsumerWidget {
       error: (_, _) => null,
     );
 
-    return Card(
+    return AppCard(
       key: const Key('home-focus-card'),
-      margin: EdgeInsets.zero,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => _open(context, ref),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  Icons.timer_outlined,
-                  size: 22,
-                  color: theme.colorScheme.onPrimaryContainer,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '专注',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      statsLabel ?? '开始一段专注，到点提醒你休息',
-                      key: statsLabel != null
-                          ? const Key('home-focus-stats')
-                          : null,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              FilledButton.tonal(
-                key: const Key('home-focus-open'),
-                onPressed: () => _open(context, ref),
-                child: const Text('开始专注'),
-              ),
-            ],
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+      onTap: () => _open(context, ref),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primaryContainer,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(
+              Icons.timer_outlined,
+              size: 22,
+              color: theme.colorScheme.onPrimaryContainer,
+            ),
           ),
-        ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '专注',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  statsLabel ?? '开始一段专注，到点提醒你休息',
+                  key: statsLabel != null
+                      ? const Key('home-focus-stats')
+                      : null,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          PressScale(
+            child: FilledButton.tonal(
+              key: const Key('home-focus-open'),
+              onPressed: () => _open(context, ref),
+              child: const Text('开始专注'),
+            ),
+          ),
+        ],
       ),
     );
   }

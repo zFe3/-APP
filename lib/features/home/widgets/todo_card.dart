@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/design_tokens.dart';
 import '../../../app/providers.dart';
 import '../../../app/route_observer.dart';
+import '../../../app/widgets/app_widgets.dart';
 import '../../../data/db/app_database.dart';
 import '../../../domain/todo.dart';
 import '../../todo/todo_badge.dart';
@@ -19,97 +21,95 @@ class HomeTodoCard extends ConsumerWidget {
     final boardAsync = ref.watch(todoBoardProvider);
     final now = ref.watch(todoClockProvider)();
 
-    return Card(
+    return AppCard(
       key: const Key('home-todo-card'),
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 12, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.checklist_rounded,
-                  size: 20,
-                  color: theme.colorScheme.primary,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '待办',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const Spacer(),
-                TextButton(
-                  key: const Key('home-todo-view-all'),
-                  onPressed: () => openTodoPage(context),
-                  child: const Text('查看全部'),
-                ),
-              ],
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.sm,
+        AppSpacing.md,
+        AppSpacing.md,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionHeader(
+            leading: Icon(
+              Icons.checklist_rounded,
+              size: 20,
+              color: theme.colorScheme.primary,
             ),
-            boardAsync.when(
-              loading: () => const Padding(
-                padding: EdgeInsets.symmetric(vertical: 10),
-                child: LinearProgressIndicator(minHeight: 2),
+            title: '待办',
+            padding: EdgeInsets.zero,
+            trailing: PressScale(
+              child: TextButton(
+                key: const Key('home-todo-view-all'),
+                onPressed: () => openTodoPage(context),
+                child: const Text('查看全部'),
               ),
-              error: (e, _) => Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '待办加载失败',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.error,
-                      ),
+            ),
+          ),
+          boardAsync.when(
+            loading: () => const Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: LinearProgressIndicator(minHeight: 2),
+            ),
+            error: (e, _) => Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '待办加载失败',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AppSemanticColors.of(context).danger,
                     ),
                   ),
-                  TextButton(
+                ),
+                PressScale(
+                  child: TextButton(
                     onPressed: () => ref.invalidate(todosProvider),
                     child: const Text('重试'),
                   ),
-                ],
-              ),
-              data: (board) {
-                final active = board.todayAndOverdue;
-                final visible = active.take(3).toList();
-                final remaining = active.length - visible.length;
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (visible.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Text(
-                          '今天没有待办',
-                          key: const Key('home-todo-empty'),
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      )
-                    else
-                      for (final todo in visible)
-                        _HomeTodoRow(todo: todo, now: now),
-                    if (remaining > 0)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Text(
-                          '还有 $remaining 条',
-                          key: const Key('home-todo-more'),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
+                ),
+              ],
+            ),
+            data: (board) {
+              final active = board.todayAndOverdue;
+              final visible = active.take(3).toList();
+              final remaining = active.length - visible.length;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (visible.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Text(
+                        '今天没有待办',
+                        key: const Key('home-todo-empty'),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
-                    const SizedBox(height: 4),
-                    _QuickAddTodo(),
-                  ],
-                );
-              },
-            ),
-          ],
-        ),
+                    )
+                  else
+                    for (final todo in visible)
+                      _HomeTodoRow(todo: todo, now: now),
+                  if (remaining > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        '还有 $remaining 条',
+                        key: const Key('home-todo-more'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: AppSpacing.xs),
+                  _QuickAddTodo(),
+                ],
+              );
+            },
+          ),
+        ],
       ),
     );
   }
@@ -124,6 +124,7 @@ class _HomeTodoRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final sem = AppSemanticColors.of(context);
     final dueText = todoDueText(todo, now);
     final overdue = todoGroupOf(todo, now) == TodoGroup.overdue;
     return Row(
@@ -140,7 +141,7 @@ class _HomeTodoRow extends ConsumerWidget {
         ),
         Expanded(
           child: InkWell(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: AppRadius.smAll,
             onTap: () => showTodoEditor(context, todo: todo),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 5),
@@ -148,6 +149,7 @@ class _HomeTodoRow extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(
                         child: Text(
@@ -157,7 +159,7 @@ class _HomeTodoRow extends ConsumerWidget {
                           style: theme.textTheme.bodyMedium,
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: AppSpacing.sm),
                       TodoPriorityBadge(
                         key: Key('home-todo-priority-${todo.id}'),
                         priority: todo.priority,
@@ -172,7 +174,7 @@ class _HomeTodoRow extends ConsumerWidget {
                         key: Key('home-todo-due-${todo.id}'),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: overdue
-                              ? theme.colorScheme.error
+                              ? sem.danger
                               : (todo.dueLabel?.trim().isNotEmpty == true
                                     ? theme.colorScheme.primary
                                     : theme.colorScheme.onSurfaceVariant),
@@ -193,8 +195,7 @@ class _HomeTodoRow extends ConsumerWidget {
       await ref.read(todosProvider.notifier).setDone(todo.id, done);
     } catch (e) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('更新失败：$e')));
+      AppSnackBar.show(context, '更新失败：$e', tone: AppSnackTone.danger);
     }
   }
 }
@@ -285,8 +286,7 @@ class _QuickAddTodoState extends ConsumerState<_QuickAddTodo>
       _dismiss();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('添加失败：$e')));
+      AppSnackBar.show(context, '添加失败：$e', tone: AppSnackTone.danger);
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
