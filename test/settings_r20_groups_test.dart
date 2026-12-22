@@ -9,12 +9,14 @@ import 'package:student_overview/features/settings/settings_page.dart';
 
 import 'support/reminder_fakes.dart';
 
-/// R20 W3：设置页 6 分组（城市与定位 / 提醒 / 课表 / 天气源 / 使用贴士 / 关于）。
+/// R20 W3 + R21 W4：设置页 7 分组（城市与定位 / 提醒 / 课表 / 天气源 /
+/// 使用贴士 / 帮助 / 关于）。
 ///
 /// 覆盖：
-/// - 6 个组标题各恰好 1 个、从上到下按固定顺序；不出现「使用帮助」（留给 R21）；
+/// - 7 个组标题各恰好 1 个、从上到下按固定顺序；「帮助」组含「新手引导」
+///   「使用帮助」两个入口，位置在「使用贴士」之后、「关于」之前；
 /// - 页面用 `SingleChildScrollView + Column` 非懒构建（默认 800×600 首屏外的
-///   天气源/贴士/关于也已构建，`ListView` 不存在）；
+///   天气源/贴士/帮助/关于也已构建，`ListView` 不存在）；
 /// - 「使用贴士」3 条与「关于」静态文案逐字存在、无版本号、静态卡无可点控件；
 /// - 旧入口/Key/文案全部保留，底部「保存」仍恰好 1 个且不在滚动区内。
 void main() {
@@ -30,7 +32,7 @@ void main() {
 
   tearDown(() => db.close());
 
-  const groupTitles = ['城市与定位', '提醒', '课表', '天气源', '使用贴士', '关于'];
+  const groupTitles = ['城市与定位', '提醒', '课表', '天气源', '使用贴士', '帮助', '关于'];
 
   const tipTitles = ['课表导入', '城市与天气', '提醒与后台'];
   const tipBodies = [
@@ -62,17 +64,20 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('6 个分组标题各 1 个、顺序固定；「使用帮助」不存在；非懒构建', (tester) async {
+  testWidgets('7 个分组标题各 1 个、顺序固定；帮助组入口在贴士之后、关于之前；非懒构建', (tester) async {
     await pumpSettings(tester);
 
     for (final title in groupTitles) {
       expect(find.text(title), findsOneWidget, reason: '分组标题「$title」应恰好 1 个');
     }
-    expect(find.text('使用帮助'), findsNothing, reason: '「使用帮助」留给 R21');
-    expect(find.textContaining('使用帮助'), findsNothing);
+    // R21：「帮助」组含「新手引导」「使用帮助」两个入口（原「使用帮助留给 R21」已落地）。
+    expect(find.text('新手引导'), findsOneWidget, reason: '帮助组应有「新手引导」入口');
+    expect(find.text('使用帮助'), findsOneWidget, reason: '帮助组应有「使用帮助」入口');
+    expect(find.byKey(const ValueKey('settings-guide-replay')), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-help-center')), findsOneWidget);
 
-    // 6 组标题都在同一个非懒滚动视图里；顺序：城市与定位 → 提醒 → 课表 →
-    // 天气源 → 使用贴士 → 关于。
+    // 7 组标题都在同一个非懒滚动视图里；顺序：城市与定位 → 提醒 → 课表 →
+    // 天气源 → 使用贴士 → 帮助 → 关于。
     final pageScroll = find.byType(SingleChildScrollView);
     expect(pageScroll, findsOneWidget);
     expect(
@@ -93,6 +98,14 @@ void main() {
       }
       previousTop = top;
     }
+    // 帮助组在「使用贴士」之后、「关于」之前，两个入口也在同一区间内。
+    final tipsTop = tester.getTopLeft(find.text('使用贴士')).dy;
+    final helpTop = tester.getTopLeft(find.text('帮助')).dy;
+    final aboutTop = tester.getTopLeft(find.text('关于')).dy;
+    expect(helpTop, greaterThan(tipsTop), reason: '帮助组应在使用贴士之后');
+    expect(helpTop, lessThan(aboutTop), reason: '帮助组应在关于之前');
+    expect(tester.getTopLeft(find.text('新手引导')).dy, greaterThan(tipsTop));
+    expect(tester.getTopLeft(find.text('新手引导')).dy, lessThan(aboutTop));
     expect(tester.takeException(), isNull);
   });
 

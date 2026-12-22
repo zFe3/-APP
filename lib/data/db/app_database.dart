@@ -5,6 +5,7 @@ import 'package:drift_flutter/drift_flutter.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/constants/enums.dart';
+import '../../core/constants/guide_versions.dart';
 import 'tables/api_usage.dart';
 import 'tables/config.dart';
 import 'tables/focus_session.dart';
@@ -66,8 +67,11 @@ class AppDatabase extends _$AppDatabase {
   /// NULL，**v8 不可降级**，升级前会备份 v7 库（`app.db.v7.bak`）。
   /// v8 → v9：新增 `outfit_locks`（今日锁定快照，`brief_date` 唯一）；旧表
   /// 结构不动，**v9 不可降级**，升级前会备份 v8 库（`app.db.v8.bak`）。
+  /// v9 → v10：`user_profiles` 加 `guide_version`（INTEGER NOT NULL DEFAULT 0，
+  /// 已看过的引导版本）；迁移时旧用户视为「已看当前版本」，不自动弹全屏；
+  /// 旧表旧数据不动（仅加列），**v10 不可降级**，升级前备份 v9 库（`app.db.v9.bak`）。
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -114,6 +118,13 @@ class AppDatabase extends _$AppDatabase {
           if (from < 9 && to >= 9) {
             await m.createTable(outfitLocks);
           }
+          if (from < 10 && to >= 10) {
+            await m.addColumn(userProfiles, userProfiles.guideVersion);
+            // 老用户升级：视为已看过当前版本的引导，不自动弹全屏。
+            await customStatement(
+              'UPDATE user_profiles SET guide_version = $kCurrentGuideVersion',
+            );
+          }
         },
         beforeOpen: (details) async {
           // PRAGMA 是连接级的，必须每次打开都设，建表处的声明不管用
@@ -137,12 +148,12 @@ QueryExecutor _openConnection() => driftDatabase(
 /// 迁移前按旧库的 `user_version` 复制成 `app.db.v{N}.bak`（每个版本只备份一次）。
 ///
 /// 直接读 SQLite 文件头 offset 60 的 user_version，避免打开数据库触发迁移。
-/// 例如 v7 → v8 升级前生成 `app.db.v7.bak`；v4 → v5 仍是 `app.db.v4.bak`。
+/// 例如 v9 → v10 升级前生成 `app.db.v9.bak`；v4 → v5 仍是 `app.db.v4.bak`。
 /// 备份失败不阻断打开；升级失败时用户仍可按「清数据重导」处理。
 Future<void> backupDatabaseBeforeMigration(
   File dbFile,
   String dirPath, {
-  int targetVersion = 9,
+  int targetVersion = 10,
 }) async {
   try {
     if (!await dbFile.exists()) return;

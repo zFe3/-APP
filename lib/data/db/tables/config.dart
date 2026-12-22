@@ -16,6 +16,10 @@ class UserProfiles extends Table {
   IntColumn get notifyHour => integer().withDefault(const Constant(7))();
   IntColumn get notifyMinute => integer().withDefault(const Constant(0))();
   TextColumn get algoVersion => text().withDefault(const Constant('v1'))();
+
+  /// 已看过的引导版本（R21）：0 = 新用户还没看过；等于当前版本 = 不再自动弹。
+  /// 老库迁移时（v9→v10）视为已看当前版本；仅「新手引导」走完/跳过才写入。
+  IntColumn get guideVersion => integer().withDefault(const Constant(0))();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
 

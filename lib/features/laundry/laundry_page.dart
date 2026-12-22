@@ -8,6 +8,8 @@ import '../../app/providers.dart';
 import '../../app/widgets/app_widgets.dart';
 import '../../core/constants/enums.dart';
 import '../../domain/laundry.dart';
+import '../help/help_content.dart';
+import '../help/help_sheet.dart';
 
 /// 脏衣篓：两段「清洗中（待洗）」/「晾晒中」；一键洗衣服 + 每件单独操作。
 class LaundryPage extends ConsumerStatefulWidget {
@@ -40,7 +42,15 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
     final async = ref.watch(laundryProvider);
     final now = ref.watch(laundryClockProvider)();
     return Scaffold(
-      appBar: AppBar(title: const Text('脏衣篓')),
+      appBar: AppBar(
+        title: const Text('脏衣篓'),
+        actions: [
+          AppHelpButton(
+            key: const ValueKey('app-help-button'),
+            onPressed: () => showPageHelp(context, HelpPage.laundry),
+          ),
+        ],
+      ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('读取失败：${e.runtimeType}')),
@@ -562,6 +572,7 @@ class _EmptyBasket extends StatelessWidget {
         icon: Icons.shopping_basket_outlined,
         title: '脏衣篓是空的',
         message: '在首页长按今天穿的衣服拖进篮子，或在衣柜的「更多」里点「放进脏衣篓」。',
+        nextHint: '在首页长按今天穿的衣服，拖进脏衣篓；锁定后拖进去只标「待洗」。',
         actionLabel: '回首页搭配',
         actionIcon: Icons.checkroom,
         onAction: () => Navigator.of(context).maybePop(),

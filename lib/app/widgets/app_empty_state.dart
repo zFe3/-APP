@@ -17,6 +17,7 @@ class EmptyState extends StatelessWidget {
     this.actionKey,
     this.actionIcon,
     this.actions,
+    this.nextHint,
     this.compact = false,
     this.padding,
   });
@@ -32,6 +33,10 @@ class EmptyState extends StatelessWidget {
   /// 多动作形态（主 Filled → 次 Outlined → 文本，按顺序传入按钮）；给了它就不再用
   /// [actionLabel]/[onAction]。按钮本身由调用方构造，Key/类型/文案完全可控。
   final List<Widget>? actions;
+
+  /// 可选「下一步」提示（R21）：渲染在说明与动作之间，前面带一个小箭头；
+  /// 用主色强调。不传时布局与原来完全一致。
+  final String? nextHint;
   final bool compact;
   final EdgeInsetsGeometry? padding;
 
@@ -70,6 +75,33 @@ class EmptyState extends StatelessWidget {
             message!,
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall,
+          ),
+        ],
+        if (nextHint != null && nextHint!.trim().isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 1),
+                child: Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 14,
+                  color: scheme.primary,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Flexible(
+                child: Text(
+                  nextHint!,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
         if (actions != null && actions!.isNotEmpty) ...[

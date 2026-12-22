@@ -6,6 +6,8 @@ import '../../app/providers.dart';
 import '../../app/widgets/app_widgets.dart';
 import '../../data/db/app_database.dart';
 import '../../domain/todo.dart';
+import '../help/help_content.dart';
+import '../help/help_sheet.dart';
 import 'todo_badge.dart';
 import 'todo_editor_sheet.dart';
 
@@ -24,7 +26,15 @@ class TodoPage extends ConsumerWidget {
     final now = ref.watch(todoClockProvider)();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('待办')),
+      appBar: AppBar(
+        title: const Text('待办'),
+        actions: [
+          AppHelpButton(
+            key: const ValueKey('app-help-button'),
+            onPressed: () => showPageHelp(context, HelpPage.todo),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('todo-add-fab'),
         onPressed: () => showTodoEditor(context),
@@ -275,6 +285,7 @@ class _TodoEmpty extends StatelessWidget {
         icon: Icons.checklist_rounded,
         title: '还没有待办',
         message: '点右下角「添加待办」，或在首页快速记一条。',
+        nextHint: '点右下角「添加待办」，或回首页在待办卡里直接输入。',
       ),
     );
   }

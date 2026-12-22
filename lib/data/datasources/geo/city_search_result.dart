@@ -42,7 +42,7 @@ class CitySearchResult {
   /// IANA 时区（如 Asia/Shanghai）；缺失时写库用默认值。
   final String? timezone;
 
-  /// Open-Meteo 的地点 id；逆地理与预设城市没有，为 null。
+  /// Open-Meteo 的地点 id；逆地理结果没有，为 null。
   final String? remoteId;
 
   /// 写 `cities.adm_area` 的文案：`省 · 国家`（缺失只写可得部分）。

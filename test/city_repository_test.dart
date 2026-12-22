@@ -1,7 +1,6 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:student_overview/core/constants/city_presets.dart';
 import 'package:student_overview/data/datasources/geo/city_search_result.dart';
 import 'package:student_overview/data/db/app_database.dart';
 import 'package:student_overview/data/repositories/city_repository.dart';
@@ -173,42 +172,22 @@ void main() {
     expect(await repo.allCities(), hasLength(1));
   });
 
-  test('预设城市写入：首次插入；再次保存/搜索后保存复用同一行', () async {
-    final preset = kCityPresets[2]; // 北京
-    final first = await repo.upsertPreset(preset);
-    expect(first.name, '北京');
-    expect(first.admArea, '北京');
-    expect(first.latitude, preset.latitude);
-    expect(first.longitude, preset.longitude);
-    expect(first.timezone, 'Asia/Shanghai');
-    expect(first.remoteId, isNull);
-
-    final second = await repo.upsertPreset(preset);
-    expect(second.id, first.id);
-    expect(await repo.allCities(), hasLength(1));
-
-    // 先搜索过北京（admArea=北京市 · 中国），再保存预设北京：按坐标复用同一行。
-    final searched = await repo.upsertSearchResult(
-      searchResult(
-        name: '北京',
-        admin1: '北京市',
-        latitude: 39.9042,
-        longitude: 116.4074,
-        remoteId: '1816670',
-      ),
-    );
-    expect(searched.id, first.id);
-    final saved = await repo.upsertPreset(preset);
-    expect(saved.id, first.id);
-    expect(saved.name, '北京');
-    expect(saved.admArea, '北京');
-    expect(await repo.allCities(), hasLength(1));
-  });
-
   test('setDefaultCity：无档案时插入 id=1；有档案时更新并保留提醒设置；defaultCity 查询', () async {
     expect(await repo.defaultCity(), isNull, reason: '没有档案时应为 null');
-    final a = await repo.upsertPreset(kCityPresets[0]);
-    final b = await repo.upsertPreset(kCityPresets[2]);
+    final a = await seedCity(
+      db,
+      name: '大连·凌水',
+      admArea: '辽宁',
+      latitude: 38.95,
+      longitude: 121.58,
+    );
+    final b = await seedCity(
+      db,
+      name: '北京',
+      admArea: '北京',
+      latitude: 39.90,
+      longitude: 116.41,
+    );
 
     await repo.setDefaultCity(a.id);
     var profile = await db.select(db.userProfiles).getSingle();

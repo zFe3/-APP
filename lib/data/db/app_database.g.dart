@@ -8335,6 +8335,18 @@ class $UserProfilesTable extends UserProfiles
     requiredDuringInsert: false,
     defaultValue: const Constant('v1'),
   );
+  static const VerificationMeta _guideVersionMeta = const VerificationMeta(
+    'guideVersion',
+  );
+  @override
+  late final GeneratedColumn<int> guideVersion = GeneratedColumn<int>(
+    'guide_version',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -8367,6 +8379,7 @@ class $UserProfilesTable extends UserProfiles
     notifyHour,
     notifyMinute,
     algoVersion,
+    guideVersion,
     createdAt,
     updatedAt,
   ];
@@ -8439,6 +8452,15 @@ class $UserProfilesTable extends UserProfiles
         ),
       );
     }
+    if (data.containsKey('guide_version')) {
+      context.handle(
+        _guideVersionMeta,
+        guideVersion.isAcceptableOrUnknown(
+          data['guide_version']!,
+          _guideVersionMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -8496,6 +8518,10 @@ class $UserProfilesTable extends UserProfiles
         DriftSqlType.string,
         data['${effectivePrefix}algo_version'],
       )!,
+      guideVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}guide_version'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -8524,6 +8550,10 @@ class UserProfile extends DataClass implements Insertable<UserProfile> {
   final int notifyHour;
   final int notifyMinute;
   final String algoVersion;
+
+  /// 已看过的引导版本（R21）：0 = 新用户还没看过；等于当前版本 = 不再自动弹。
+  /// 老库迁移时（v9→v10）视为已看当前版本；仅「新手引导」走完/跳过才写入。
+  final int guideVersion;
   final DateTime createdAt;
   final DateTime updatedAt;
   const UserProfile({
@@ -8535,6 +8565,7 @@ class UserProfile extends DataClass implements Insertable<UserProfile> {
     required this.notifyHour,
     required this.notifyMinute,
     required this.algoVersion,
+    required this.guideVersion,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -8551,6 +8582,7 @@ class UserProfile extends DataClass implements Insertable<UserProfile> {
     map['notify_hour'] = Variable<int>(notifyHour);
     map['notify_minute'] = Variable<int>(notifyMinute);
     map['algo_version'] = Variable<String>(algoVersion);
+    map['guide_version'] = Variable<int>(guideVersion);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -8568,6 +8600,7 @@ class UserProfile extends DataClass implements Insertable<UserProfile> {
       notifyHour: Value(notifyHour),
       notifyMinute: Value(notifyMinute),
       algoVersion: Value(algoVersion),
+      guideVersion: Value(guideVersion),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -8587,6 +8620,7 @@ class UserProfile extends DataClass implements Insertable<UserProfile> {
       notifyHour: serializer.fromJson<int>(json['notifyHour']),
       notifyMinute: serializer.fromJson<int>(json['notifyMinute']),
       algoVersion: serializer.fromJson<String>(json['algoVersion']),
+      guideVersion: serializer.fromJson<int>(json['guideVersion']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -8603,6 +8637,7 @@ class UserProfile extends DataClass implements Insertable<UserProfile> {
       'notifyHour': serializer.toJson<int>(notifyHour),
       'notifyMinute': serializer.toJson<int>(notifyMinute),
       'algoVersion': serializer.toJson<String>(algoVersion),
+      'guideVersion': serializer.toJson<int>(guideVersion),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -8617,6 +8652,7 @@ class UserProfile extends DataClass implements Insertable<UserProfile> {
     int? notifyHour,
     int? notifyMinute,
     String? algoVersion,
+    int? guideVersion,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => UserProfile(
@@ -8630,6 +8666,7 @@ class UserProfile extends DataClass implements Insertable<UserProfile> {
     notifyHour: notifyHour ?? this.notifyHour,
     notifyMinute: notifyMinute ?? this.notifyMinute,
     algoVersion: algoVersion ?? this.algoVersion,
+    guideVersion: guideVersion ?? this.guideVersion,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -8653,6 +8690,9 @@ class UserProfile extends DataClass implements Insertable<UserProfile> {
       algoVersion: data.algoVersion.present
           ? data.algoVersion.value
           : this.algoVersion,
+      guideVersion: data.guideVersion.present
+          ? data.guideVersion.value
+          : this.guideVersion,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -8669,6 +8709,7 @@ class UserProfile extends DataClass implements Insertable<UserProfile> {
           ..write('notifyHour: $notifyHour, ')
           ..write('notifyMinute: $notifyMinute, ')
           ..write('algoVersion: $algoVersion, ')
+          ..write('guideVersion: $guideVersion, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -8685,6 +8726,7 @@ class UserProfile extends DataClass implements Insertable<UserProfile> {
     notifyHour,
     notifyMinute,
     algoVersion,
+    guideVersion,
     createdAt,
     updatedAt,
   );
@@ -8700,6 +8742,7 @@ class UserProfile extends DataClass implements Insertable<UserProfile> {
           other.notifyHour == this.notifyHour &&
           other.notifyMinute == this.notifyMinute &&
           other.algoVersion == this.algoVersion &&
+          other.guideVersion == this.guideVersion &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -8713,6 +8756,7 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfile> {
   final Value<int> notifyHour;
   final Value<int> notifyMinute;
   final Value<String> algoVersion;
+  final Value<int> guideVersion;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   const UserProfilesCompanion({
@@ -8724,6 +8768,7 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfile> {
     this.notifyHour = const Value.absent(),
     this.notifyMinute = const Value.absent(),
     this.algoVersion = const Value.absent(),
+    this.guideVersion = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
   });
@@ -8736,6 +8781,7 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfile> {
     this.notifyHour = const Value.absent(),
     this.notifyMinute = const Value.absent(),
     this.algoVersion = const Value.absent(),
+    this.guideVersion = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
   }) : createdAt = Value(createdAt),
@@ -8749,6 +8795,7 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfile> {
     Expression<int>? notifyHour,
     Expression<int>? notifyMinute,
     Expression<String>? algoVersion,
+    Expression<int>? guideVersion,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
   }) {
@@ -8761,6 +8808,7 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfile> {
       if (notifyHour != null) 'notify_hour': notifyHour,
       if (notifyMinute != null) 'notify_minute': notifyMinute,
       if (algoVersion != null) 'algo_version': algoVersion,
+      if (guideVersion != null) 'guide_version': guideVersion,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
     });
@@ -8775,6 +8823,7 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfile> {
     Value<int>? notifyHour,
     Value<int>? notifyMinute,
     Value<String>? algoVersion,
+    Value<int>? guideVersion,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
   }) {
@@ -8787,6 +8836,7 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfile> {
       notifyHour: notifyHour ?? this.notifyHour,
       notifyMinute: notifyMinute ?? this.notifyMinute,
       algoVersion: algoVersion ?? this.algoVersion,
+      guideVersion: guideVersion ?? this.guideVersion,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -8819,6 +8869,9 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfile> {
     if (algoVersion.present) {
       map['algo_version'] = Variable<String>(algoVersion.value);
     }
+    if (guideVersion.present) {
+      map['guide_version'] = Variable<int>(guideVersion.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -8839,6 +8892,7 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfile> {
           ..write('notifyHour: $notifyHour, ')
           ..write('notifyMinute: $notifyMinute, ')
           ..write('algoVersion: $algoVersion, ')
+          ..write('guideVersion: $guideVersion, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -16986,6 +17040,7 @@ typedef $$UserProfilesTableCreateCompanionBuilder =
       Value<int> notifyHour,
       Value<int> notifyMinute,
       Value<String> algoVersion,
+      Value<int> guideVersion,
       required DateTime createdAt,
       required DateTime updatedAt,
     });
@@ -16999,6 +17054,7 @@ typedef $$UserProfilesTableUpdateCompanionBuilder =
       Value<int> notifyHour,
       Value<int> notifyMinute,
       Value<String> algoVersion,
+      Value<int> guideVersion,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
     });
@@ -17066,6 +17122,11 @@ class $$UserProfilesTableFilterComposer
 
   ColumnFilters<String> get algoVersion => $composableBuilder(
     column: $table.algoVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get guideVersion => $composableBuilder(
+    column: $table.guideVersion,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -17147,6 +17208,11 @@ class $$UserProfilesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get guideVersion => $composableBuilder(
+    column: $table.guideVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -17219,6 +17285,11 @@ class $$UserProfilesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<int> get guideVersion => $composableBuilder(
+    column: $table.guideVersion,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -17285,6 +17356,7 @@ class $$UserProfilesTableTableManager
                 Value<int> notifyHour = const Value.absent(),
                 Value<int> notifyMinute = const Value.absent(),
                 Value<String> algoVersion = const Value.absent(),
+                Value<int> guideVersion = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
               }) => UserProfilesCompanion(
@@ -17296,6 +17368,7 @@ class $$UserProfilesTableTableManager
                 notifyHour: notifyHour,
                 notifyMinute: notifyMinute,
                 algoVersion: algoVersion,
+                guideVersion: guideVersion,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
               ),
@@ -17309,6 +17382,7 @@ class $$UserProfilesTableTableManager
                 Value<int> notifyHour = const Value.absent(),
                 Value<int> notifyMinute = const Value.absent(),
                 Value<String> algoVersion = const Value.absent(),
+                Value<int> guideVersion = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime updatedAt,
               }) => UserProfilesCompanion.insert(
@@ -17320,6 +17394,7 @@ class $$UserProfilesTableTableManager
                 notifyHour: notifyHour,
                 notifyMinute: notifyMinute,
                 algoVersion: algoVersion,
+                guideVersion: guideVersion,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
               ),

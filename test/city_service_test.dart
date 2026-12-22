@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:student_overview/core/constants/city_presets.dart';
 import 'package:student_overview/data/datasources/geo/city_search_result.dart';
 import 'package:student_overview/data/datasources/geo/reverse_geocoder.dart';
 import 'package:student_overview/data/location/location_service.dart';
@@ -71,7 +70,7 @@ void main() {
     });
   });
 
-  group('CityService.selectSearchResult / selectPreset', () {
+  group('CityService.selectSearchResult', () {
     test(
       'selectSearchResult：写 cities + 设 defaultCityId；同 remoteId 再选只更新',
       () async {
@@ -109,17 +108,6 @@ void main() {
         expect((await h.repository.defaultCity())?.id, city.id);
       },
     );
-
-    test('selectPreset：写预设城市并设默认', () async {
-      final h = CityTestHarness.create();
-      addTearDown(h.dispose);
-
-      final city = await h.service.selectPreset(kCityPresets[2]);
-      expect(city.name, '北京');
-      expect(city.admArea, '北京');
-      expect(city.latitude, kCityPresets[2].latitude);
-      expect((await h.repository.defaultCity())?.id, city.id);
-    });
   });
 
   group('CityService.useCurrentLocation', () {
@@ -297,7 +285,13 @@ void main() {
       // 预设「大连·市区」38.91/121.61 与定位 38.914/121.614 视为同一城市。
       final h2 = CityTestHarness.create();
       addTearDown(h2.dispose);
-      final preset = await h2.repository.upsertPreset(kCityPresets[1]);
+      final preset = await seedCity(
+        h2.db,
+        name: '大连·市区',
+        admArea: '辽宁',
+        latitude: 38.91,
+        longitude: 121.61,
+      );
       h2.location.next = const LocationOutcome.success(
         latitude: 38.914,
         longitude: 121.614,
@@ -312,6 +306,114 @@ void main() {
       expect(near.city!.name, '大连');
       expect(await h2.repository.allCities(), hasLength(1));
       expect((await h2.repository.defaultCity())?.id, preset.id);
+    });
+  });
+
+  group('CityService.resolveCurrentLocation / commitResolvedLocation', () {
+    test('resolve：定位+逆地理成功只返回候选，不写 cities / user_profiles、不设默认', () async {
+      final h = CityTestHarness.create();
+      addTearDown(h.dispose);
+      h.location.next = const LocationOutcome.success(
+        latitude: 38.914,
+        longitude: 121.614,
+      );
+      h.reverse.result = const ReverseGeocodeResult(
+        name: '大连市',
+        admin1: '辽宁省',
+        country: '中国',
+        timezone: 'Asia/Shanghai',
+      );
+
+      final outcome = await h.service.resolveCurrentLocation();
+
+      expect(outcome.ok, isTrue);
+      expect(outcome.fallback, isFalse);
+      expect(outcome.message, '已定位：大连市');
+      final resolved = outcome.resolved!;
+      expect(resolved.name, '大连市');
+      expect(resolved.admArea, '辽宁省 · 中国');
+      expect(resolved.latitude, closeTo(38.914, 1e-9));
+      expect(resolved.longitude, closeTo(121.614, 1e-9));
+      expect(resolved.timezone, 'Asia/Shanghai');
+      expect(resolved.remoteId, isNull);
+      expect(resolved.fallback, isFalse);
+      expect(h.location.locateCalls, 1);
+      expect(h.reverse.calls, 1);
+      expect(await h.repository.allCities(), isEmpty, reason: 'resolve 不写库');
+      expect(await h.repository.defaultCity(), isNull, reason: 'resolve 不设默认');
+      expect(await h.db.select(h.db.userProfiles).get(), isEmpty);
+    });
+
+    test('commit：候选写 cities + 设默认；同候选再次 commit 复用同一行', () async {
+      final h = CityTestHarness.create();
+      addTearDown(h.dispose);
+      h.location.next = const LocationOutcome.success(
+        latitude: 38.914,
+        longitude: 121.614,
+      );
+      h.reverse.result = const ReverseGeocodeResult(
+        name: '大连市',
+        admin1: '辽宁省',
+        country: '中国',
+      );
+      final resolved = (await h.service.resolveCurrentLocation()).resolved!;
+      expect(await h.repository.allCities(), isEmpty);
+
+      final city = await h.service.commitResolvedLocation(resolved);
+
+      expect(city.name, '大连市');
+      expect(city.admArea, '辽宁省 · 中国');
+      expect(city.latitude, closeTo(38.914, 1e-9));
+      expect(city.longitude, closeTo(121.614, 1e-9));
+      expect(city.timezone, 'Asia/Shanghai');
+      expect(city.remoteId, isNull);
+      expect((await h.repository.defaultCity())?.id, city.id);
+      final profile = await h.db.select(h.db.userProfiles).getSingle();
+      expect(profile.id, 1);
+      expect(profile.defaultCityId, city.id);
+      expect(await h.repository.allCities(), hasLength(1));
+
+      final again = await h.service.commitResolvedLocation(resolved);
+      expect(again.id, city.id, reason: '同候选复用同一行');
+      expect(await h.repository.allCities(), hasLength(1));
+    });
+
+    test('降级：resolve 返回「当前位置」候选且不写库；commit 写「当前位置」+ 坐标 + 默认', () async {
+      final h = CityTestHarness.create();
+      addTearDown(h.dispose);
+      h.location.next = const LocationOutcome.success(
+        latitude: 31.23,
+        longitude: 121.47,
+      );
+      h.reverse.error = const ReverseGeocodeException('逆地理编码失败');
+
+      final outcome = await h.service.resolveCurrentLocation();
+
+      expect(outcome.ok, isTrue);
+      expect(outcome.fallback, isTrue);
+      expect(outcome.message, LocationMessages.reverseFallback);
+      final resolved = outcome.resolved!;
+      expect(resolved.name, '当前位置');
+      expect(resolved.admArea, isNull);
+      expect(resolved.latitude, closeTo(31.23, 1e-9));
+      expect(resolved.longitude, closeTo(121.47, 1e-9));
+      expect(resolved.fallback, isTrue);
+      expect(await h.repository.allCities(), isEmpty, reason: 'resolve 不写库');
+      expect(await h.repository.defaultCity(), isNull);
+
+      final city = await h.service.commitResolvedLocation(resolved);
+
+      expect(city.name, '当前位置');
+      expect(city.admArea, isNull);
+      expect(city.latitude, closeTo(31.23, 1e-9));
+      expect(city.longitude, closeTo(121.47, 1e-9));
+      expect(city.timezone, 'Asia/Shanghai');
+      expect((await h.repository.defaultCity())?.id, city.id);
+      expect(await h.repository.allCities(), hasLength(1));
+      expect(
+        (await h.db.select(h.db.userProfiles).getSingle()).defaultCityId,
+        city.id,
+      );
     });
   });
 }

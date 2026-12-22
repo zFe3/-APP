@@ -16,6 +16,9 @@ import '../../domain/timetable/period_times.dart';
 import '../../domain/timetable/review_hints.dart';
 import '../../domain/timetable/timetable_importer.dart';
 import '../../domain/timetable/week_mask.dart';
+import '../guide/guide_anchors.dart';
+import '../help/help_content.dart';
+import '../help/help_sheet.dart';
 import 'pdf_review_page.dart';
 import 'semester_settings_dialog.dart';
 import 'semester_start_dialog.dart';
@@ -170,20 +173,30 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       appBar: AppBar(
         title: const Text('我的课表'),
         actions: [
-          IconButton(
-            key: const ValueKey('import-action'),
-            tooltip: '导入课表',
-            onPressed: _busy ? null : _showImportMenu,
-            icon: const Icon(Icons.upload_file_outlined),
+          GuideAnchor(
+            id: GuideAnchorIds.timetableImport,
+            child: IconButton(
+              key: const ValueKey('import-action'),
+              tooltip: '导入课表',
+              onPressed: _busy ? null : _showImportMenu,
+              icon: const Icon(Icons.upload_file_outlined),
+            ),
           ),
           IconButton(
             tooltip: '清空课表',
             onPressed: _busy ? null : _clear,
             icon: const Icon(Icons.delete_sweep_outlined),
           ),
+          AppHelpButton(
+            key: const ValueKey('app-help-button'),
+            onPressed: () => showPageHelp(context, HelpPage.timetable),
+          ),
         ],
       ),
-      body: _body(context, slots, semester, unscheduled, periods),
+      body: GuideAnchor(
+        id: GuideAnchorIds.timetableBody,
+        child: _body(context, slots, semester, unscheduled, periods),
+      ),
       bottomNavigationBar: _bottomBar(context),
     );
   }
@@ -600,6 +613,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
             '从教务 App 截一张课表，或导入教务 PDF / Excel / CSV / ICS，'
             '这里识别出上课时间和地点，'
             '之后就能自动判断今天有没有体育课。',
+        nextHint: '先导入课表，首页就会自动判断今天有没有体育课。',
         actions: [
           PressScale(
             child: FilledButton.icon(

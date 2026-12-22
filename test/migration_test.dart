@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:student_overview/core/constants/enums.dart';
+import 'package:student_overview/core/constants/guide_versions.dart';
 import 'package:student_overview/data/db/app_database.dart';
 import 'package:student_overview/data/repositories/focus_repository.dart';
 import 'package:student_overview/data/repositories/outfit_repository.dart';
@@ -46,9 +47,9 @@ void main() {
           ),
         );
 
-    // 3. 升级到最新结构并校验（原来这里验证到 v2；schema 升到 v9 后
+    // 3. 升级到最新结构并校验（原来这里验证到 v2；schema 升到 v10 后
     // 旧断言（老数据还在、新表可用）保持不变，只把目标版本换成最新）
-    await verifier.migrateAndValidate(db, 9);
+    await verifier.migrateAndValidate(db, 10);
 
     // 4. 老数据还在，新表可用
     final snapshots = await db.select(db.weatherSnapshots).get();
@@ -87,9 +88,9 @@ void main() {
       "VALUES (1, '[]', 1)",
     );
 
-    // 旧断言（旧课表保留、周次位图归零、节次号留空）不变；schema 升到 v9 后
+    // 旧断言（旧课表保留、周次位图归零、节次号留空）不变；schema 升到 v10 后
     // 校验目标一并迁到最新。
-    await verifier.migrateAndValidate(db, 9);
+    await verifier.migrateAndValidate(db, 10);
 
     final rows = await db.select(db.scheduleSlots).get();
     expect(rows, hasLength(1));
@@ -160,7 +161,7 @@ void main() {
     );
 
     final db = AppDatabase.forTesting(schema.newConnection());
-    await verifier.migrateAndValidate(db, 9);
+    await verifier.migrateAndValidate(db, 10);
 
     final profile = await db.select(db.userProfiles).getSingle();
     expect(profile.notifyEnabled, isTrue, reason: '提醒设置不能因迁移丢失');
@@ -232,7 +233,9 @@ void main() {
     );
 
     final db = AppDatabase.forTesting(schema.newConnection());
-    await verifier.migrateAndValidate(db, 6);
+    // v10 起 user_profiles 多了 guide_version；下面要按当前生成代码整行读
+    // user_profiles，所以校验目标从 6 一并迁到最新 10（断言不变）。
+    await verifier.migrateAndValidate(db, 10);
 
     // 旧表数据逐项保留。
     final profile = await db.select(db.userProfiles).getSingle();
@@ -549,6 +552,112 @@ void main() {
     final connection = await verifier.startAt(9);
     final db = AppDatabase.forTesting(connection);
     await verifier.migrateAndValidate(db, 9);
+    await db.close();
+  });
+
+  test('v9 → v10：旧档案/城市原样保留，guide_version 视为已看当前版本；新列可写；旧表数量不变',
+      () async {
+    final schema = await verifier.schemaAt(9);
+    final raw = schema.rawDatabase;
+    raw.execute(
+      'INSERT INTO cities '
+      '(id, name, adm_area, latitude, longitude, created_at) '
+      "VALUES (1, '大连', '辽宁省', 38.95, 121.58, 1797000000)",
+    );
+    raw.execute(
+      'INSERT INTO cities '
+      '(id, name, latitude, longitude, created_at) '
+      "VALUES (2, '北京', 39.90, 116.40, 1797000000)",
+    );
+    // v9 的旧 10 列（没有 guide_version），并带上非默认值：
+    // 华氏、偏置 0.5、默认城市 1、提醒 06:30 开启、算法版本 v1。
+    raw.execute(
+      'INSERT INTO user_profiles '
+      '(id, temp_unit, temp_bias_c, default_city_id, notify_enabled, '
+      'notify_hour, notify_minute, algo_version, created_at, updated_at) '
+      "VALUES (1, 'F', 0.5, 1, 1, 6, 30, 'v1', 1797000000, 1797000100)",
+    );
+    final tablesBefore = raw
+        .select(
+          "SELECT name FROM sqlite_master WHERE type = 'table' "
+          "AND name NOT LIKE 'sqlite_%' ORDER BY name",
+        )
+        .map((row) => row['name'] as String)
+        .toList();
+
+    final db = AppDatabase.forTesting(schema.newConnection());
+    await verifier.migrateAndValidate(db, 10);
+
+    // 旧表旧数据原样保留（仅 user_profiles 加了一列）。
+    final cities = await db.select(db.cities).get();
+    expect(cities, hasLength(2));
+    expect(cities.map((c) => c.name), containsAll(['大连', '北京']));
+
+    final profile = await db.select(db.userProfiles).getSingle();
+    expect(profile.id, 1);
+    expect(profile.tempUnit, 'F');
+    expect(profile.tempBiasC, 0.5);
+    expect(profile.defaultCityId, 1);
+    expect(profile.notifyEnabled, isTrue);
+    expect(profile.notifyHour, 6);
+    expect(profile.notifyMinute, 30);
+    expect(profile.algoVersion, 'v1');
+    expect(profile.createdAt.millisecondsSinceEpoch ~/ 1000, 1797000000);
+    expect(profile.updatedAt.millisecondsSinceEpoch ~/ 1000, 1797000100);
+
+    // 迁移写库：老用户视为已看过当前版本，不自动弹全屏。
+    expect(kCurrentGuideVersion, 1);
+    expect(profile.guideVersion, kCurrentGuideVersion,
+        reason: '老用户迁移后视为已看当前版本，不自动弹全屏');
+
+    // 新列可写可读：置 0（未看）再写回当前版本。
+    await (db.update(db.userProfiles)..where((t) => t.id.equals(1)))
+        .write(const UserProfilesCompanion(guideVersion: Value(0)));
+    expect((await db.select(db.userProfiles).getSingle()).guideVersion, 0);
+    await (db.update(db.userProfiles)..where((t) => t.id.equals(1)))
+        .write(const UserProfilesCompanion(guideVersion: Value(1)));
+    expect((await db.select(db.userProfiles).getSingle()).guideVersion, 1);
+
+    // 旧表数量不变：迁移只加列，不新增/删除表。
+    final tablesAfter = (await db
+            .customSelect(
+              "SELECT name FROM sqlite_master WHERE type = 'table' "
+              "AND name NOT LIKE 'sqlite_%' ORDER BY name",
+            )
+            .get())
+        .map((row) => row.read<String>('name'))
+        .toList();
+    expect(tablesAfter, tablesBefore);
+
+    await db.close();
+  });
+
+  test('v10 全新建库结构正确：guide_version 默认 0、可写可读', () async {
+    final connection = await verifier.startAt(10);
+    final db = AppDatabase.forTesting(connection);
+    await verifier.migrateAndValidate(db, 10);
+
+    // 默认值由表定义给：不带 guide_version 的插入应落 0（新用户未看过）。
+    await db.customStatement(
+      'INSERT INTO user_profiles (id, created_at, updated_at) '
+      'VALUES (1, 1797000000, 1797000000)',
+    );
+    final fresh = await db.select(db.userProfiles).getSingle();
+    expect(fresh.guideVersion, 0, reason: '新库默认 guide_version = 0');
+    expect(fresh.tempUnit, 'C');
+    expect(fresh.notifyHour, 7);
+
+    // 与「首启引导完成」同路径写入：只改 guide_version + updated_at。
+    await (db.update(db.userProfiles)..where((t) => t.id.equals(1))).write(
+      UserProfilesCompanion(
+        guideVersion: Value(kCurrentGuideVersion),
+        updatedAt: Value(DateTime.fromMillisecondsSinceEpoch(1797000200 * 1000)),
+      ),
+    );
+    final seen = await db.select(db.userProfiles).getSingle();
+    expect(seen.guideVersion, kCurrentGuideVersion);
+    expect(seen.updatedAt.millisecondsSinceEpoch ~/ 1000, 1797000200);
+
     await db.close();
   });
 }

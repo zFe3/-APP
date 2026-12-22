@@ -7,7 +7,6 @@ import '../../app/city_providers.dart';
 import '../../app/design_tokens.dart';
 import '../../app/providers.dart';
 import '../../app/widgets/app_widgets.dart';
-import '../../core/constants/city_presets.dart';
 import '../../data/datasources/weather/weather_clients.dart';
 import '../../data/datasources/weather/weather_exception.dart';
 import '../../data/db/app_database.dart';
@@ -15,11 +14,16 @@ import '../../data/location/location_service.dart';
 import '../../data/reminders/reminder_platform.dart';
 import '../../domain/reminder_settings.dart';
 import '../../domain/reminder_time.dart';
+import '../guide/guide_controller.dart';
+import '../help/help_center_page.dart';
+import '../help/help_content.dart';
+import '../help/help_sheet.dart';
 import '../timetable/semester_settings_dialog.dart';
 import '../timetable/timetable_page.dart';
+import 'city_location_flow.dart';
 import 'city_search_dialog.dart';
 
-/// 设置页：补/改/清和风 Key，切换城市。
+/// 设置页：补/改/清和风 Key，切换城市（定位/搜索），新手引导与使用帮助入口。
 ///
 /// 存在的理由：首启时选了"跳过"的用户必须有回头路，否则等于
 /// 一次性决策——这是用户实测后提的第一个问题。
@@ -34,9 +38,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
     with WidgetsBindingObserver {
   final _hostCtrl = TextEditingController();
   final _keyCtrl = TextEditingController();
-  int? _cityIndex = 0;
   City? _currentCity;
-  bool _presetDirty = false;
   bool _locating = false;
   bool _loading = true;
   bool _saving = false;
@@ -87,47 +89,23 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
     setState(() {
       _hostCtrl.text = creds?.host ?? '';
       _keyCtrl.text = creds?.apiKey ?? '';
-      final idx = kCityPresets.indexWhere((p) => p.name == city?.name);
-      // 有默认城市但不在预设里（GPS/搜索选定）时不高亮任何预设 chip；
-      // 还没有城市时默认选第 0 个（保持首启「保存即写大连·凌水」的旧语义）。
-      _cityIndex = idx >= 0 ? idx : (city == null ? 0 : null);
       _currentCity = city;
-      _presetDirty = false;
       _reminder = reminder;
       _reminderPermissions = permissions;
       _loading = false;
     });
   }
 
-  /// 「测试连接」用的坐标：优先当前选中的预设；没有预设时用当前城市，
-  /// 再没有就退回第 0 个预设。
-  ({String name, double latitude, double longitude}) _testTarget() {
-    final idx = _cityIndex;
-    if (idx != null) {
-      final preset = kCityPresets[idx];
-      return (
-        name: preset.name,
-        latitude: preset.latitude,
-        longitude: preset.longitude,
-      );
-    }
-    final city = _currentCity;
-    if (city != null) {
-      return (
-        name: city.name,
-        latitude: city.latitude,
-        longitude: city.longitude,
-      );
-    }
-    final preset = kCityPresets.first;
-    return (
-      name: preset.name,
-      latitude: preset.latitude,
-      longitude: preset.longitude,
-    );
-  }
-
   Future<void> _test() async {
+    // 先用已设城市判断：没有城市时连 Host/Key 都不必校验，直接提示去选城市。
+    final city = _currentCity;
+    if (city == null) {
+      setState(() {
+        _messageOk = false;
+        _message = '请先设置城市（使用当前位置或搜索城市）';
+      });
+      return;
+    }
     final creds = WeatherCredentials(
       host: _hostCtrl.text.trim(),
       apiKey: _keyCtrl.text.trim(),
@@ -144,10 +122,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       _message = null;
     });
     try {
-      final target = _testTarget();
       final hours = await QWeatherClient(credentials: creds).fetchHourly(
-        latitude: target.latitude,
-        longitude: target.longitude,
+        latitude: city.latitude,
+        longitude: city.longitude,
         hours: 1,
       );
       if (!mounted) return;
@@ -155,7 +132,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
         _messageOk = hours.isNotEmpty;
         _message = hours.isEmpty
             ? '连接成功，但没有返回数据'
-            : '连接成功：${target.name} ${hours.first.tempC.toStringAsFixed(1)}℃';
+            : '连接成功：${city.name} ${hours.first.tempC.toStringAsFixed(1)}℃';
       });
     } on WeatherException catch (e) {
       if (!mounted) return;
@@ -399,85 +376,22 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
         if (!mounted) return;
         setState(() {
           _currentCity = city;
-          _presetDirty = false;
-          final idx = kCityPresets.indexWhere((p) => p.name == city.name);
-          _cityIndex = idx >= 0 ? idx : null;
         });
         _snack(outcome.message);
         return;
       }
-      switch (outcome.failure) {
-        case LocationFailureKind.denied:
-        case LocationFailureKind.deniedForever:
-          await _showLocationPermissionDialog(outcome.message);
-        case LocationFailureKind.serviceDisabled:
-          await _showLocationSettingsDialog(outcome.message);
-        default:
-          _snack(
-            outcome.message.isEmpty ? LocationMessages.failed : outcome.message,
-          );
-      }
+      await handleLocationFailure(
+        context,
+        ref,
+        failure: outcome.failure,
+        message: outcome.message,
+        snack: _snack,
+      );
     } catch (_) {
       if (mounted) _snack(LocationMessages.failed);
     } finally {
       if (mounted) setState(() => _locating = false);
     }
-  }
-
-  /// 权限被拒/永久拒绝：中文说明 + 引导去系统设置开定位权限。
-  Future<void> _showLocationPermissionDialog(String message) async {
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        key: const ValueKey('city-location-denied-dialog'),
-        title: const Text('无法使用当前位置'),
-        content: Text(message.isEmpty ? LocationMessages.denied : message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            key: const ValueKey('city-open-app-settings'),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('去设置'),
-          ),
-        ],
-      ),
-    );
-    if (go != true || !mounted) return;
-    final ok = await ref.read(locationServiceProvider).openAppSettings();
-    if (!mounted) return;
-    if (!ok) _snack('没能打开系统设置，请到系统设置里手动开启定位权限');
-  }
-
-  /// 定位服务关闭：中文说明 + 引导去打开系统定位。
-  Future<void> _showLocationSettingsDialog(String message) async {
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        key: const ValueKey('city-location-settings-off-dialog'),
-        title: const Text('定位服务未开启'),
-        content: Text(
-          message.isEmpty ? LocationMessages.serviceDisabled : message,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            key: const ValueKey('city-open-location-settings'),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('去开启'),
-          ),
-        ],
-      ),
-    );
-    if (go != true || !mounted) return;
-    final ok = await ref.read(locationServiceProvider).openLocationSettings();
-    if (!mounted) return;
-    if (!ok) _snack('没能打开定位设置，请到系统设置里手动打开定位');
   }
 
   /// 打开「搜索城市」对话框；选中后立即写库设默认并刷新。
@@ -493,9 +407,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       if (!mounted) return;
       setState(() {
         _currentCity = city;
-        _presetDirty = false;
-        final idx = kCityPresets.indexWhere((p) => p.name == city.name);
-        _cityIndex = idx >= 0 ? idx : null;
       });
       _snack('已切换到：${city.name}');
     } catch (_) {
@@ -526,39 +437,26 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       await store.save(WeatherCredentials(host: host, apiKey: key));
     }
 
-    final repo = ref.read(cityRepositoryProvider);
-    final existing = await repo.defaultCity();
-    // 预设 chip 是「待保存」的：只有用户重新点了预设，或当前根本没有默认
-    // 城市（首启/老流程）时，保存才写预设城市。GPS/搜索选定立即生效，之后
-    // 按「保存」不得把它覆盖回预设。
-    final writePreset = _presetDirty || existing == null;
-    City? targetCity;
-    var wrotePreset = false;
-    if (writePreset) {
-      final preset = kCityPresets[_cityIndex ?? 0];
-      targetCity = await ref.read(cityServiceProvider).selectPreset(preset);
-      wrotePreset = true;
-    } else {
-      targetCity = existing;
+    // 保存只写/清加密存储：城市由「使用当前位置」/「搜索城市」即时选定并落库，
+    // 这里不写/不覆盖/不新建任何城市行，也不写 user_profiles。
+    final city = _currentCity;
+    if (city != null) {
+      // 关键：改了 Key 必须让当前城市的今日缓存失效，否则 TTL 内还是旧数据；
+      // 没有城市时没有缓存可作废，也不应造出一个城市来。
+      try {
+        await ref
+            .read(weatherRepositoryProvider)
+            .invalidateCache(city.id, DateTime.now());
+      } catch (_) {
+        // 缓存作废失败不阻塞保存；weatherProvider 仍会按新凭据重新取数。
+      }
     }
-    final city = targetCity;
-
-    // 关键：改了 Key/城市必须让今天的缓存失效，否则 TTL 内还是旧数据
-    await ref
-        .read(weatherRepositoryProvider)
-        .invalidateCache(city.id, DateTime.now());
     ref.invalidate(credentialsProvider);
     ref.invalidate(profileProvider);
     ref.invalidate(defaultCityProvider);
     ref.invalidate(weatherProvider);
 
     if (!mounted) return;
-    if (wrotePreset) {
-      setState(() {
-        _currentCity = city;
-        _presetDirty = false;
-      });
-    }
     Navigator.of(context).maybePop();
   }
 
@@ -714,10 +612,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
     );
   }
 
-  /// 「所在城市」卡片：当前城市 + 使用当前位置 + 8 预设 + 搜索城市入口。
+  /// 「所在城市」卡片：当前城市 + 使用当前位置 + 搜索城市入口。
   ///
-  /// 预设 chip 仍是「待保存」（点底部保存才写库）；「使用当前位置」与
-  /// 「搜索城市」选定后立即写库并设默认，之后按保存不会覆盖回预设。
+  /// R21 起不再有内置预设：「使用当前位置」与「搜索城市」选定后立即写库并
+  /// 设默认；底部「保存」只保存和风凭据，不再写/覆盖城市。
   Widget _buildCityCard(ThemeData theme) {
     final currentName = _currentCity?.name;
     return AppCard(
@@ -762,31 +660,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                     : const Icon(Icons.my_location, size: 18),
                 label: Text(_locating ? '定位中…' : '使用当前位置'),
               ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.xs,
-            children: [
-              for (var i = 0; i < kCityPresets.length; i++)
-                ChoiceChip(
-                  label: Text(kCityPresets[i].name),
-                  selected: i == _cityIndex,
-                  onSelected: _locating
-                      ? null
-                      : (_) => setState(() {
-                          _cityIndex = i;
-                          _presetDirty = true;
-                        }),
-                ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
-            children: [
               OutlinedButton.icon(
                 key: const ValueKey('city-search-open'),
                 onPressed: _locating ? null : _openCitySearch,
@@ -797,8 +670,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            '预设城市点「保存」生效；定位或搜索选城市会立即生效。'
-            '搜索只输入城市名（中文或拼音）。',
+            '定位或搜索选城市会立即生效；搜索只输入城市名（中文或拼音）。',
             style: theme.textTheme.bodySmall,
           ),
         ],
@@ -946,6 +818,40 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
     );
   }
 
+  /// 「帮助」分组：新手引导（重看，不写库）+ 使用帮助（帮助中心）。
+  ///
+  /// 放在「使用贴士」之后、「关于」之前；引导宿主由 app 层负责，这里只负责
+  /// 触发 `startReplay()`，不自己 pop/跳路由。
+  Widget _buildHelpCard() {
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          ListTile(
+            key: const ValueKey('settings-guide-replay'),
+            leading: const Icon(Icons.auto_awesome_outlined),
+            title: const Text('新手引导'),
+            subtitle: const Text('重新看一遍快速上手引导'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () =>
+                ref.read(guideControllerProvider.notifier).startReplay(),
+          ),
+          const Divider(height: 1),
+          ListTile(
+            key: const ValueKey('settings-help-center'),
+            leading: const Icon(Icons.help_outline),
+            title: const Text('使用帮助'),
+            subtitle: const Text('功能目录与常见问题'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const HelpCenterPage()),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// 「关于」分组：纯静态信息；不显示版本号、不引依赖。
   Widget _buildAboutCard(ThemeData theme) {
     return AppCard(
@@ -965,7 +871,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
     );
   }
 
-  /// 设置分组：组标题 20 上 / 8 下 + 组内卡片；6 组顺序固定（见 DESIGN.md）。
+  /// 设置分组：组标题 20 上 / 8 下 + 组内卡片；7 组顺序固定（见 DESIGN.md）。
   Widget _buildGroup(String title, Widget card) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -990,8 +896,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
         _hostCtrl.text.trim().isNotEmpty && _keyCtrl.text.trim().isNotEmpty;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('设置')),
-      // 6 组内容全部非懒构建：首屏外的文案/输入框也必须在树里（测试直接
+      appBar: AppBar(
+        title: const Text('设置'),
+        actions: [
+          AppHelpButton(
+            onPressed: () => showPageHelp(context, HelpPage.settings),
+          ),
+        ],
+      ),
+      // 7 组内容全部非懒构建：首屏外的文案/输入框也必须在树里（测试直接
       // find/enterText），因此用 SingleChildScrollView + Column 而不是懒 ListView。
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -1010,12 +923,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                   _buildGroup('课表', _buildTimetableCard(semester)),
                   _buildGroup('天气源', _buildWeatherCard(theme, hasKey: hasKey)),
                   _buildGroup('使用贴士', _buildTipsCard()),
+                  _buildGroup('帮助', _buildHelpCard()),
                   _buildGroup('关于', _buildAboutCard(theme)),
                 ],
               ),
             ),
-      // 底部保存栏固定在 bottomNavigationBar：只保存天气源凭据与待保存预设，
-      // 提醒/学期/定位/搜索各自即时生效；不挪进滚动区、不在天气卡里重复放保存。
+      // 底部保存栏固定在 bottomNavigationBar：只保存天气源凭据；提醒/学期/
+      // 定位/搜索各自即时生效；不挪进滚动区、不在天气卡里重复放保存。
       bottomNavigationBar: _loading
           ? null
           : SafeArea(

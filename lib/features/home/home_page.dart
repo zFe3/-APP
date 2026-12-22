@@ -6,6 +6,11 @@ import '../../app/design_tokens.dart';
 import '../../app/providers.dart';
 import '../../app/widgets/app_widgets.dart';
 import '../../core/constants/enums.dart';
+import '../guide/guide_anchors.dart';
+import '../guide/guide_content.dart';
+import '../guide/guide_controller.dart';
+import '../help/help_content.dart';
+import '../help/help_sheet.dart';
 import '../settings/settings_page.dart';
 import '../todo/todo_page.dart';
 import '../wardrobe/wardrobe_page.dart';
@@ -15,25 +20,53 @@ import 'widgets/today_outfit_section.dart';
 import 'widgets/weather_card.dart';
 
 /// 首页 = 晨报第一屏：天气 + 今天穿什么。
-class HomePage extends ConsumerWidget {
+class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends ConsumerState<HomePage> {
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final weather = ref.watch(weatherProvider);
     final city = ref.watch(defaultCityProvider).value;
     // 与穿搭卡同一个"现在"：天气卡当前天气现象/气温/体感与穿搭卡对齐。
     final now = ref.watch(outfitClockProvider)();
     final theme = Theme.of(context);
 
+    // 引导换步时把目标锚点滚进可视区；只做滚动，不接管引导状态。
+    ref.listen<GuideSession?>(guideControllerProvider, (previous, next) {
+      if (next == null) return;
+      final index = next.stepIndex.clamp(0, kGuideSteps.length - 1);
+      final step = kGuideSteps[index];
+      if (step.page != GuideStepPage.home) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _revealGuideStep(step);
+      });
+    });
+
     return Scaffold(
       appBar: AppBar(
         title: Text(city?.name ?? '今日'),
         actions: [
-          IconButton(
-            tooltip: '衣柜',
-            onPressed: () => _openWardrobe(context),
-            icon: const Icon(Icons.checkroom),
+          GuideAnchor(
+            id: GuideAnchorIds.homeAppBarWardrobe,
+            child: IconButton(
+              tooltip: '衣柜',
+              onPressed: () => _openWardrobe(context),
+              icon: const Icon(Icons.checkroom),
+            ),
           ),
           IconButton(
             tooltip: '刷新天气',
@@ -46,12 +79,19 @@ class HomePage extends ConsumerWidget {
             onPressed: () => openTodoPage(context),
             icon: const Icon(Icons.checklist_rounded),
           ),
-          IconButton(
-            tooltip: '设置',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const SettingsPage()),
+          GuideAnchor(
+            id: GuideAnchorIds.homeAppBarSettings,
+            child: IconButton(
+              tooltip: '设置',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const SettingsPage()),
+              ),
+              icon: const Icon(Icons.settings_outlined),
             ),
-            icon: const Icon(Icons.settings_outlined),
+          ),
+          AppHelpButton(
+            key: const ValueKey('app-help-button'),
+            onPressed: () => showPageHelp(context, HelpPage.home),
           ),
         ],
       ),
@@ -61,34 +101,47 @@ class HomePage extends ConsumerWidget {
           await ref.read(weatherProvider.future);
         },
         child: ListView(
+          controller: _scroll,
           padding: AppSpacing.pagePadding,
           children: [
-            weather.when(
-              loading: () => const _LoadingCard(),
-              error: (e, _) => _ErrorCard(
-                message: '天气加载出错',
-                onRetry: () => ref.invalidate(weatherProvider),
-              ),
-              data: (result) {
-                if (result == null) {
-                  return const _ErrorCard(message: '还没有选择城市');
-                }
-                return WeatherCard(
-                  result: result,
-                  cityName: city?.name ?? '当前城市',
+            GuideAnchor(
+              id: GuideAnchorIds.homeWeather,
+              child: weather.when(
+                loading: () => const _LoadingCard(),
+                error: (e, _) => _ErrorCard(
+                  message: '天气加载出错',
                   onRetry: () => ref.invalidate(weatherProvider),
-                  now: now,
-                );
-              },
+                ),
+                data: (result) {
+                  if (result == null) {
+                    return const _ErrorCard(message: '还没有选择城市');
+                  }
+                  return WeatherCard(
+                    result: result,
+                    cityName: city?.name ?? '当前城市',
+                    onRetry: () => ref.invalidate(weatherProvider),
+                    now: now,
+                  );
+                },
+              ),
             ),
             const SizedBox(height: AppSpacing.md),
             const _PeSelector(),
             const SizedBox(height: AppSpacing.md),
-            const TodayOutfitSection(),
+            const GuideAnchor(
+              id: GuideAnchorIds.homeOutfit,
+              child: TodayOutfitSection(),
+            ),
             const SizedBox(height: AppSpacing.md),
-            const HomeTodoCard(),
+            const GuideAnchor(
+              id: GuideAnchorIds.homeTodo,
+              child: HomeTodoCard(),
+            ),
             const SizedBox(height: AppSpacing.md),
-            const HomeFocusCard(),
+            const GuideAnchor(
+              id: GuideAnchorIds.homeFocus,
+              child: HomeFocusCard(),
+            ),
             const SizedBox(height: AppSpacing.xl),
             Text(
               '推荐基于「体温需求 ≈ 衣物热阻」的估算模型，'
@@ -100,6 +153,51 @@ class HomePage extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  /// 引导换到首页某一步时，把对应锚点滚进可视区（不播持续动画、失败不崩）。
+  ///
+  /// - 待办步：待办卡在首页下方，`ListView` 懒构建，先跳到最底把卡片建出来，
+  ///   下一帧再把 `home-todo` 对齐到顶部；拿不到锚点就停在最底。
+  /// - 其它步：有 `scrollAnchor` 且已挂载就对齐；否则回到顶部。
+  void _revealGuideStep(GuideStep step) {
+    try {
+      if (!_scroll.hasClients) return;
+      if (step.id == 'todo') {
+        _scroll.jumpTo(_scroll.position.maxScrollExtent);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _ensureAnchorVisible(GuideAnchorIds.homeTodo);
+        });
+        return;
+      }
+      final anchor = step.scrollAnchor;
+      if (anchor == null) {
+        _scroll.jumpTo(0);
+        return;
+      }
+      if (!_ensureAnchorVisible(anchor) && _scroll.hasClients) {
+        _scroll.jumpTo(0);
+      }
+    } catch (_) {
+      // 滚动只是辅助；任何异常都不影响引导继续。
+    }
+  }
+
+  /// 把已挂载的锚点对齐到视口顶部；未挂载/失败返回 false。
+  bool _ensureAnchorVisible(String id) {
+    try {
+      final anchorContext = GuideAnchors.keyOf(id).currentContext;
+      if (anchorContext == null) return false;
+      Scrollable.ensureVisible(
+        anchorContext,
+        alignment: 0.0,
+        duration: Duration.zero,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   void _openWardrobe(BuildContext context) {

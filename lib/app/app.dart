@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/guide/quick_start_guide_host.dart';
 import '../features/home/home_page.dart';
 import '../features/onboarding/onboarding_page.dart';
 import 'app_theme.dart';
@@ -20,6 +21,9 @@ class StudentOverviewApp extends ConsumerStatefulWidget {
 class _StudentOverviewAppState extends ConsumerState<StudentOverviewApp>
     with WidgetsBindingObserver {
   bool _firstOpenHandled = false;
+
+  /// 引导宿主需要拿 Navigator 来 push 课表页 / pop 回首页（见 R21 引导）。
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   @override
   void initState() {
@@ -85,7 +89,14 @@ class _StudentOverviewAppState extends ConsumerState<StudentOverviewApp>
     return MaterialApp(
       title: '学生每日总览',
       debugShowCheckedModeBanner: false,
+      navigatorKey: _navigatorKey,
       navigatorObservers: [appRouteObserver],
+      // R21：新手引导宿主盖在 Navigator 之上（遮罩 + 分步卡片），
+      // 不改启动逻辑 / 主题 / 本地化 / home 路由三态。
+      builder: (context, child) => QuickStartGuideHost(
+        navigatorKey: _navigatorKey,
+        child: child ?? const SizedBox.shrink(),
+      ),
       // 中文界面（通知时间选择器、系统返回/对话框按钮等也用中文）。
       locale: const Locale('zh', 'CN'),
       supportedLocales: const [Locale('zh', 'CN')],

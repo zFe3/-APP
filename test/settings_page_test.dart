@@ -9,6 +9,8 @@ import 'package:student_overview/data/repositories/schedule_repository.dart';
 import 'package:student_overview/data/secure_key_store.dart';
 import 'package:student_overview/features/settings/settings_page.dart';
 
+import 'city_test_support.dart';
+
 /// secure storage 在 widget test 里没有平台通道，用内存实现替身
 class _FakeStore implements CredentialStore {
   WeatherCredentials? creds;
@@ -63,7 +65,8 @@ void main() {
     expect(find.text('未配置 · 单源'), findsOneWidget);
   });
 
-  testWidgets('填报 Host + Key 后保存进加密存储，并写档城市', (tester) async {
+  testWidgets('保存凭据不写/不改城市（只写加密存储；城市与档案不被创建或覆盖）', (tester) async {
+    // 场景 1：没有城市/档案时保存凭据 → 只写加密存储，不造城市、不写档案。
     await pumpSettings(tester);
 
     await tester.enterText(
@@ -81,11 +84,45 @@ void main() {
     expect(store.creds!.host, 'abc123.qweatherapi.com');
     expect(store.creds!.apiKey, 'secret-key');
 
-    final profile = await db.select(db.userProfiles).getSingleOrNull();
-    expect(profile, isNotNull, reason: '保存应写入用户档案');
-    expect(profile!.defaultCityId, isNotNull);
-    final city = await db.select(db.cities).getSingle();
-    expect(city.name, '大连·凌水');
+    expect(await db.select(db.cities).get(), isEmpty, reason: '保存凭据不得造城市');
+    expect(
+      await db.select(db.userProfiles).get(),
+      isEmpty,
+      reason: '保存凭据不得写档案',
+    );
+
+    // 场景 2：已有城市/档案时保存凭据 → 城市行、默认城市、档案原样不动。
+    final seeded = await seedCity(
+      db,
+      name: '大连·凌水',
+      admArea: '辽宁',
+      latitude: 38.95,
+      longitude: 121.58,
+    );
+    await seedProfile(db, defaultCityId: seeded.id, notifyEnabled: false);
+    // 先卸掉旧页面（否则 SettingsPage 的 State 会被复用，不会重新 _load）；
+    // 再重新 pump 一个全新的 ProviderScope + SettingsPage。
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await pumpSettings(tester);
+    expect(find.text('当前城市：大连·凌水'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).at(0), 'new.qweatherapi.com');
+    await tester.enterText(find.byType(TextField).at(1), 'new-key');
+    await tester.pump();
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    final cities = await db.select(db.cities).get();
+    expect(cities, hasLength(1), reason: '保存不得新增/覆盖城市');
+    expect(cities.single.id, seeded.id);
+    expect(cities.single.name, '大连·凌水');
+    final profile = await db.select(db.userProfiles).getSingle();
+    expect(profile.defaultCityId, seeded.id, reason: '默认城市不变');
+    expect(store.saves, 2);
+    expect(store.creds!.host, 'new.qweatherapi.com');
+    expect(find.text('当前城市：大连·凌水'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('清除凭据立刻生效', (tester) async {

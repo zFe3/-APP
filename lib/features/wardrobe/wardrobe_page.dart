@@ -11,6 +11,8 @@ import '../../data/db/app_database.dart';
 import '../../domain/demo_wardrobe.dart';
 import '../../domain/laundry.dart';
 import '../../domain/models.dart';
+import '../help/help_content.dart';
+import '../help/help_sheet.dart';
 import 'item_form.dart';
 
 /// 衣柜页：自己录入 / 从常用清单批量添加 / 编辑 / 归档。
@@ -45,7 +47,15 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
     final shoes = ref.watch(shoeRowsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('衣柜')),
+      appBar: AppBar(
+        title: const Text('衣柜'),
+        actions: [
+          AppHelpButton(
+            key: const ValueKey('app-help-button'),
+            onPressed: () => showPageHelp(context, HelpPage.wardrobe),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _openAdd(context, ref),
         icon: const Icon(Icons.add),
@@ -427,6 +437,7 @@ class _EmptyState extends StatelessWidget {
         icon: Icons.checkroom,
         title: '衣柜是空的',
         message: '至少需要一件上身、一件外层、一件下装，才能算出搭配。',
+        nextHint: '添加几件常穿的衣服，回到首页就能看到「今天穿什么」。',
         actions: [
           PressScale(
             child: FilledButton.icon(

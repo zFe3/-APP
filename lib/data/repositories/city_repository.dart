@@ -1,12 +1,11 @@
 import 'package:drift/drift.dart';
 
-import '../../core/constants/city_presets.dart';
 import '../datasources/geo/city_search_result.dart';
 import '../db/app_database.dart';
 
-/// 城市写库的唯一入口（复用 `cities` 表，不改 schema，仍 v9）。
+/// 城市写库的唯一入口（复用 `cities` 表，本表结构未变；当前 schema v10）。
 ///
-/// 去重规则（R18 已定）：
+/// 去重规则（R18 已定，R21 仍在用）：
 /// 1. 同 `remoteId`（Open-Meteo 地点 id）直接复用；
 /// 2. 同名且 `admArea` 不冲突（相同或一方为空）视为同一城市——同名不同省
 ///    （如辽宁朝阳 / 北京朝阳）会各自成行，保证「同名城市能区分」；
@@ -77,18 +76,6 @@ class CityRepository {
       longitude: longitude,
       timezone: timezone,
       remoteId: remoteId,
-    );
-  }
-
-  /// 写入/复用一条内置预设城市（设置页「保存」用；与搜索/GPS 共用去重）。
-  Future<City> upsertPreset(CityPreset preset) {
-    return _upsertCandidate(
-      name: preset.name,
-      admArea: preset.admArea,
-      latitude: preset.latitude,
-      longitude: preset.longitude,
-      timezone: null,
-      remoteId: null,
     );
   }
 
@@ -208,7 +195,7 @@ class CityRepository {
       match ??= sameNameFallback;
     }
 
-    // 3) 坐标近似：取最近的一行（覆盖预设城市与「当前位置」固定行）。
+    // 3) 坐标近似：取最近的一行（覆盖旧城市行与「当前位置」固定行）。
     if (match == null) {
       double? best;
       for (final c in all) {

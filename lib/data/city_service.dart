@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import '../core/constants/city_presets.dart';
 import 'datasources/geo/city_search_result.dart';
 import 'datasources/geo/reverse_geocoder.dart';
 import 'db/app_database.dart';
@@ -65,6 +64,64 @@ class LocationCityOutcome {
   bool get ok => failure == null && city != null;
 }
 
+/// 一次「定位 + 逆地理」得到的候选城市（**尚未写库、未设默认**）。
+///
+/// 逆地理成功：[name]/[admArea]/[latitude]/[longitude]/[timezone]/[remoteId]
+/// 来自逆地理结果；逆地理失败/空名/超时：降级为 [name] = 「当前位置」+
+/// 坐标，[fallback] = true。
+class ResolvedLocation {
+  const ResolvedLocation({
+    required this.name,
+    this.admArea,
+    required this.latitude,
+    required this.longitude,
+    this.timezone,
+    this.remoteId,
+    this.fallback = false,
+  });
+
+  final String name;
+  final String? admArea;
+  final double latitude;
+  final double longitude;
+  final String? timezone;
+  final String? remoteId;
+
+  /// true = 逆地理没识别出城市名，用的是「当前位置」+ 坐标降级候选。
+  final bool fallback;
+}
+
+/// [CityService.resolveCurrentLocation] 的结果：成功带未落库候选，失败带类型
+/// 与中文提示。与 [LocationCityOutcome] 的区别是**还没有写库**：首启页先让用户
+/// 确认城市，点「开始使用」后再用 [CityService.commitResolvedLocation] 落库。
+class LocationResolveOutcome {
+  const LocationResolveOutcome._({
+    this.resolved,
+    this.failure,
+    this.message = '',
+  });
+
+  factory LocationResolveOutcome.resolved(ResolvedLocation resolved) =>
+      LocationResolveOutcome._(
+        resolved: resolved,
+        message: resolved.fallback
+            ? LocationMessages.reverseFallback
+            : '已定位：${resolved.name}',
+      );
+
+  const LocationResolveOutcome.failure(
+    LocationFailureKind failure,
+    String message,
+  ) : this._(failure: failure, message: message);
+
+  final ResolvedLocation? resolved;
+  final LocationFailureKind? failure;
+  final String message;
+
+  bool get ok => failure == null && resolved != null;
+  bool get fallback => resolved?.fallback ?? false;
+}
+
 /// 城市定位/搜索编排：组合城市仓储、定位、地理编码与逆地理。
 ///
 /// 写库后由调用方（设置页）invalidate 相关 providers 并重排每日通知；
@@ -107,19 +164,42 @@ class CityService {
     return city;
   }
 
-  /// 选中一个预设城市（设置页「保存」用）：与搜索/GPS 共用去重逻辑。
-  Future<City> selectPreset(CityPreset preset) async {
-    final city = await repository.upsertPreset(preset);
-    await repository.setDefaultCity(city.id);
-    return city;
-  }
-
   /// 使用当前位置：权限流程 → 定位 → 逆地理（≤4s）→ 写城市并设默认。
   ///
   /// - 逆地理成功：城市名/省/国家 + 坐标写 `cities`（坐标近似去重）；
   /// - 逆地理失败/超时/空名：降级「当前位置」+ 坐标（复用固定行），不阻塞；
   /// - 权限被拒/永久拒绝/定位关闭/超时/失败：不写库，返回对应类型与中文提示。
+  ///
+  /// 等价于 [resolveCurrentLocation] + [commitResolvedLocation]：设置页等
+  /// 「选了就立即生效」的场景直接用它；首启页要先选后确认，分两步调用。
   Future<LocationCityOutcome> useCurrentLocation() async {
+    final resolved = await resolveCurrentLocation();
+    if (!resolved.ok) {
+      return LocationCityOutcome.failure(
+        resolved.failure ?? LocationFailureKind.failed,
+        resolved.message,
+      );
+    }
+    try {
+      final city = await commitResolvedLocation(resolved.resolved!);
+      return LocationCityOutcome.success(
+        city: city,
+        fallback: resolved.resolved!.fallback,
+      );
+    } catch (_) {
+      return const LocationCityOutcome.failure(
+        LocationFailureKind.saveFailed,
+        LocationMessages.saveFailed,
+      );
+    }
+  }
+
+  /// 定位 + 逆地理（前半段，**不写库、不设默认**）：供首启页先拿到候选城市。
+  ///
+  /// 与 [useCurrentLocation] 的权限/服务失败类型、中文提示、逆地理 4s 超时与
+  /// 「当前位置」降级逻辑完全一致；成功只返回 [ResolvedLocation] 候选，用户
+  /// 点「开始使用」时再由 [commitResolvedLocation] 落库。
+  Future<LocationResolveOutcome> resolveCurrentLocation() async {
     LocationOutcome located;
     try {
       located = await location.locate();
@@ -130,7 +210,7 @@ class CityService {
       );
     }
     if (!located.isSuccess) {
-      return LocationCityOutcome.failure(
+      return LocationResolveOutcome.failure(
         located.failure ?? LocationFailureKind.failed,
         located.message ?? LocationMessages.failed,
       );
@@ -150,37 +230,52 @@ class CityService {
     }
 
     if (geo != null) {
-      try {
-        final city = await repository.upsertLocatedCity(
+      return LocationResolveOutcome.resolved(
+        ResolvedLocation(
           name: geo.name.trim(),
           admArea: geo.admArea.isEmpty ? null : geo.admArea,
           latitude: latitude,
           longitude: longitude,
           timezone: geo.timezone,
           remoteId: geo.remoteId,
-        );
-        await repository.setDefaultCity(city.id);
-        return LocationCityOutcome.success(city: city, fallback: false);
-      } catch (_) {
-        return const LocationCityOutcome.failure(
-          LocationFailureKind.saveFailed,
-          LocationMessages.saveFailed,
-        );
-      }
+        ),
+      );
     }
 
-    try {
-      final city = await repository.upsertCurrentPositionFallback(
+    return LocationResolveOutcome.resolved(
+      ResolvedLocation(
+        name: CityRepository.currentPositionName,
         latitude: latitude,
         longitude: longitude,
+        fallback: true,
+      ),
+    );
+  }
+
+  /// 把 [resolveCurrentLocation] 得到的候选落库并设默认，返回城市行。
+  ///
+  /// 正常候选 → [CityRepository.upsertLocatedCity]（坐标近似去重）；
+  /// 降级候选 → [CityRepository.upsertCurrentPositionFallback]（复用固定行）。
+  /// 写库失败向上抛，由调用方转成中文提示（[useCurrentLocation] 会归为
+  /// `saveFailed`，首启页提示「保存失败，请重试」）。
+  Future<City> commitResolvedLocation(ResolvedLocation resolved) async {
+    final City city;
+    if (resolved.fallback) {
+      city = await repository.upsertCurrentPositionFallback(
+        latitude: resolved.latitude,
+        longitude: resolved.longitude,
       );
-      await repository.setDefaultCity(city.id);
-      return LocationCityOutcome.success(city: city, fallback: true);
-    } catch (_) {
-      return const LocationCityOutcome.failure(
-        LocationFailureKind.saveFailed,
-        LocationMessages.saveFailed,
+    } else {
+      city = await repository.upsertLocatedCity(
+        name: resolved.name,
+        admArea: resolved.admArea,
+        latitude: resolved.latitude,
+        longitude: resolved.longitude,
+        timezone: resolved.timezone,
+        remoteId: resolved.remoteId,
       );
     }
+    await repository.setDefaultCity(city.id);
+    return city;
   }
 }
