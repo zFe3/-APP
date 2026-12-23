@@ -66,8 +66,8 @@
 
 ## 新手引导与帮助（R21）
 
-- **首启引导 = 蒙层高亮 + 底部分步卡片**（5 步，`lib/features/guide`）：全屏 `black@0.64` 遮罩按目标锚点挖圆角 16 的洞 + 主色 2px 描边；底部固定卡片（纸面色、顶部圆角 28、`SafeArea`、最高 68% 屏高、正文区可滚）：「第 X / 5 步」胶囊 + 标题 + 正文 + 「跳过 / 上一步 / 下一步（末步「完成」）」；首步「上一步」禁用仍显示；遮罩 `AbsorbPointer` 阻断下层点击。不引新依赖（`Stack` + `CustomPaint` + `Path.combine`）；入场淡入走 `AppMotion.fade`（减弱动效无位移）；测量有界（≤30 帧、稳定 3 帧即停，全缺失 6 帧），不拖死 `pumpAndSettle`。*Why：用户 12-22 拍板「蒙层高亮 + 分步卡片（约 5 步，可跳过、可上一步）」；锚点用 R20 定稿布局。*
-- **锚点**：页面用 `GuideAnchor(id: ...)` 包住目标区域（`GuideAnchorIds` 集中）；首页步骤由 `HomePage` 监听引导状态滚动（天气/穿搭/待办/AppBar 图标），课表步由宿主 push `TimetablePage` 并 pop 回首页；锚点缺失时退化为整屏遮罩 + 卡片，不崩。*Why：滚动页锚点会偏位；只高亮当前可见目标。*
+- **首启引导 = 蒙层高亮 + 底部分步卡片**（5 步，`lib/features/guide`）：全屏 `black@0.64` 遮罩按目标锚点挖圆角 16 的洞 + 主色 2px 描边；底部固定卡片（纸面色、顶部圆角 28、`SafeArea`、最高 68% 屏高、正文区可滚）：「第 X / 5 步」胶囊 + 标题 + 正文 + 「跳过 / 上一步 / 下一步（末步「完成」）」；首步「上一步」禁用仍显示；**遮罩只拦点击**（点下层不误触），**不吞纵向滚动**：蒙层上竖直拖动经 `onScrollBy` 转发给当前页主滚动体（R21 补丁 W1）；卡片自身拦点击/拖动。不引新依赖（`Stack` + `CustomPaint` + `Path.combine`）；入场淡入走 `AppMotion.fade`（减弱动效无位移）；宿主逐帧测量（引导激活时每帧结束重测锚点、变了才 setState；变化后补一帧确认稳定；无 30 帧上限、关闭即停、空闲不排帧、不拖死 `pumpAndSettle`，W2）。*Why：用户 12-22 拍板「蒙层高亮 + 分步卡片（约 5 步，可跳过、可上一步）」；12-23 真机反馈「引导中不能滑、高亮显示不全」→ 可滚 + 洞跟随 + 完整可见。*
+- **锚点与定位**：页面用 `GuideAnchor(id: ...)` 包住目标区域（`GuideAnchorIds` 集中）；首页 `ListView` 用 `scrollCacheExtent: 2400` 整页常驻（首屏外锚点也能量/能滚到）；`GuideScrollArea(page, controller)` 登记各页主滚动体 + 视口（首页 `ListView` / 课表网格·空态）；宿主稳定后按**卡片实际顶边**把目标（本步锚点 ∪ `scrollAnchor`）滚进「卡片以上可见区」，页面底部预留卡片高度（`guideCardBottomInset`）让余下内容能滑到卡片上方；目标比可见区高时先对齐顶部、可继续拖动看余下（W3）。课表步由宿主 push `TimetablePage`（路由包 `PopScope(canPop: false)`）并 pop 回首页；引导期间系统返回被吞（首页 `didPopRoute` 返回 true；课表路由 `maybePop` 走 `doNotPop`），跳过/完成后恢复（W4）。锚点缺失时退化为整屏遮罩 + 卡片，不崩。*Why：滚动页锚点会偏位；只高亮当前可见目标；返回键不打断引导、不退化遮罩。*
 - **持久化与重放**：`user_profiles.guide_version`（schema v9→v10）；新用户首启走完/跳过写当前版本（`kCurrentGuideVersion`），重启不再弹；老用户迁移时视为已看当前版本、不自动弹全屏；设置「新手引导」/ 各页「?」弹层 / 帮助中心「重看引导」随时可重放（先回首页），重放不写库、不改已看状态。*Why：用户 12-22 拍板「老用户不自动弹、可在设置里重复打开」。*
 - **「?」帮助入口**：7 页 AppBar 末尾用 `AppHelpButton`（自定义 `InkResponse` 48×48 + `Tooltip('怎么用')` + `Semantics`，**刻意不用 `IconButton`**，保住首页 4 / 课表 2 个 `IconButton` 的 R20 计数契约）；点开 `showAppBottomSheet`（上限 85% 屏高、整层可滚）：`X怎么用` + 4–6 条（图标 + 小标题 + 正文）+「重看引导（Outlined）/ 知道了（Filled）」。帮助条目集中在 `help_content.dart`（页面 → 条目；帮助中心 8 类主题 + 5 条 FAQ 复用同一数据）；全离线、无埋点、无版本号、不出现开发术语；文案对照当前按钮名。*Why：不遮挡主要操作、空态按钮保留；入口集中在「?」。*
 - **帮助中心**：`HelpCenterPage`（设置「使用帮助」进入）：顶部「第一次用？」+「重看引导」+ `SectionHeader('功能目录')` + 8 类主题卡（天气与穿搭 / 衣柜 / 洗衣·脏衣篓 / 课表 / 待办 / 专注 / 提醒 / 常见问题）。*Why：用户 12-22 拍板目录项。*
@@ -85,7 +85,7 @@
 3. `dart analyze lib test`。
 4. 真机亮/暗各看一遍：首页（含锁定/待洗/手动/拖拽高亮）、设置 6 分组、衣柜/脏衣篓卡片、课表（空态/网格/周次/编辑/校对）、待办（列表/编辑弹层）、专注；确认无 overflow、对比度够、动效不拖沓。
 5. 静态复查：`lib/features` 不应再有裸 `Card(` / `SnackBar(` / `showModalBottomSheet` / 手写 `Color(0x…)`（课表调色板/人体模型/`app` seed 除外；引导蒙层遮罩用 `black@0.64` 属遮罩语义）。
-6. 测试契约：`E:\dev\_tools\r20_ui_contract.md`（高危 TOP24、`pump()` 敏感点、Key/类型/文案唯一性）；改布局/顺序前先查；`settings_page_test` 的 3 处 `ensureVisible` 与 `home_outfit_upper_panel_test` 的面板说明 2 条负断言是 R20 经用户批准的例外；R21 另经审批/规格要求改动：W4 预设相关用例（`settings_city_preset_test` 重写、`settings_page_test` 第 1 条、`city_service_test` 2 条、`city_repository_test` 2 条 + 1 处夹具）、`settings_r20_groups_test`（R21 要求「使用帮助」落地，6→7 组）、迁移版本机械调整（`migration_test`/`db_backup_test`）；其余既有断言不得动（逐条见 `交接/R21-交付.md`）。
+6. 测试契约：`E:\dev\_tools\r20_ui_contract.md`（高危 TOP24、`pump()` 敏感点、Key/类型/文案唯一性）；改布局/顺序前先查；`settings_page_test` 的 3 处 `ensureVisible` 与 `home_outfit_upper_panel_test` 的面板说明 2 条负断言是 R20 经用户批准的例外；R21 另经审批/规格要求改动：W4 预设相关用例（`settings_city_preset_test` 重写、`settings_page_test` 第 1 条、`city_service_test` 2 条、`city_repository_test` 2 条 + 1 处夹具）、`settings_r20_groups_test`（R21 要求「使用帮助」落地，6→7 组）、迁移版本机械调整（`migration_test`/`db_backup_test`）；其余既有断言不得动（逐条见 `交接/R21-交付.md`）。**R21 补丁未改任何既有断言**：921 条原样 + 新增 10 条 `test/guide_patch_test.dart` → 931 全绿。
 
 ## 组件速查
 
@@ -101,8 +101,9 @@
 | 入场/状态过渡 | `AppReveal`（提示淡入）/ `AppStateChange`（状态徽标/锁定文字） |
 | 首页首屏分组入场 | `AppStagger`（最多 4 张；CP2 评估） |
 | 引导锚点 | `GuideAnchor(id: ...)`（`GuideAnchorIds.*`；只包一层 `KeyedSubtree`，不改布局） |
+| 引导滚动/定位 | `GuideScrollArea(page, controller)`（登记主滚动体+视口）；`revealGuideStep(step, cardTop)`（按卡片顶边定位）；`guideCardBottomInset`（页面底部留卡片高度） |
 | 页面「?」帮助 | `AppHelpButton`（非 `IconButton`）+ `showPageHelp(context, HelpPage.xxx)` |
 | 帮助中心 | `HelpCenterPage`（设置「使用帮助」/ `settings-help-center`） |
 | 空态下一步 | `EmptyState(nextHint: '...')`（旧文案逐字保留） |
 
-*更新记录：2026-12-22 初版（R20 W1/W2/W4，CP1）；2026-12-22 CP2 增补：W3 二级页卡片/设置 6 分组（使用贴士/关于）/空态规则、锁标记三处留两处、换装面板说明收一行、AppStagger 未启用、例外断言清单、emil-review 结论；2026-12-22 R21 增补：设置 7 分组（+ 帮助组：新手引导/使用帮助）、新手引导蒙层+分步卡片、7 页「?」帮助与帮助中心、空态 `nextHint`、城市选择精简（定位/搜索，无预设）、例外断言清单扩展。*
+*更新记录：2026-12-22 初版（R20 W1/W2/W4，CP1）；2026-12-22 CP2 增补：W3 二级页卡片/设置 6 分组（使用贴士/关于）/空态规则、锁标记三处留两处、换装面板说明收一行、AppStagger 未启用、例外断言清单、emil-review 结论；2026-12-22 R21 增补：设置 7 分组（+ 帮助组：新手引导/使用帮助）、新手引导蒙层+分步卡片、7 页「?」帮助与帮助中心、空态 `nextHint`、城市选择精简（定位/搜索，无预设）、例外断言清单扩展；2026-12-23 R21 补丁增补：引导中蒙层只拦点击+纵向拖动转发、锚点逐帧测量/洞跟随、按卡片实际顶边定位+页面底部留白、系统返回键吞掉（课表路由 PopScope）、课表空态可滚不溢出、测试 931（既有断言 0 改动）。*
