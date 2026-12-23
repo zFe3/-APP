@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../../app/icons/phosphor_icons.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/widgets/app_widgets.dart';
@@ -36,7 +37,7 @@ class HomeFocusCard extends ConsumerWidget {
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(
-              Icons.timer_outlined,
+              PhosphorRegular.timer,
               size: 22,
               color: theme.colorScheme.onPrimaryContainer,
             ),

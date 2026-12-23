@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../app/icons/phosphor_icons.dart';
 
 import '../../app/design_tokens.dart';
 import '../../app/providers.dart';
@@ -71,7 +72,7 @@ class LaundryBasketButton extends ConsumerWidget {
                               left: 0,
                               bottom: 2,
                               child: Icon(
-                                Icons.shopping_basket_outlined,
+                                PhosphorRegular.basket,
                                 size: 22,
                                 color: fg,
                               ),

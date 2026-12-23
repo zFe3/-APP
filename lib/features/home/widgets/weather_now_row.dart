@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../../app/icons/phosphor_icons.dart';
 
 import '../../../domain/weather_condition.dart';
 
@@ -13,14 +14,14 @@ class WeatherNowRow extends StatelessWidget {
 
   /// 现象 → 图标；未识别用云朵兜底（不抛错）。
   static IconData iconFor(String phenomenon) => switch (phenomenon) {
-        '晴' => Icons.wb_sunny_outlined,
-        '多云' => Icons.wb_cloudy_outlined,
-        '阴' => Icons.cloud_outlined,
-        '雾' => Icons.blur_on,
-        '毛毛雨' || '雨' || '阵雨' => Icons.water_drop_outlined,
-        '雪' => Icons.ac_unit,
-        '雷雨' => Icons.thunderstorm_outlined,
-        _ => Icons.cloud_queue,
+        '晴' => PhosphorRegular.sun,
+        '多云' => PhosphorRegular.cloudSun,
+        '阴' => PhosphorRegular.cloud,
+        '雾' => PhosphorRegular.cloudFog,
+        '毛毛雨' || '雨' || '阵雨' => PhosphorRegular.cloudRain,
+        '雪' => PhosphorRegular.cloudSnow,
+        '雷雨' => PhosphorRegular.cloudLightning,
+        _ => PhosphorRegular.cloud,
       };
 
   @override

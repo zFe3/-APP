@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../app/icons/phosphor_icons.dart';
 
 import '../../app/city_providers.dart';
 import '../../app/design_tokens.dart';
@@ -219,7 +220,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
           const SizedBox(height: AppSpacing.xl),
           _SectionCard(
             title: '所在城市',
-            icon: Icons.location_city_outlined,
+            icon: PhosphorRegular.buildings,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -245,13 +246,13 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                               height: 16,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : const Icon(Icons.my_location, size: 18),
+                          : const Icon(PhosphorRegular.crosshair, size: 18),
                       label: Text(_locating ? '定位中…' : '使用当前位置'),
                     ),
                     OutlinedButton.icon(
                       key: const ValueKey('onboarding-search-city'),
                       onPressed: _locating ? null : _searchCity,
-                      icon: const Icon(Icons.search, size: 18),
+                      icon: const Icon(PhosphorRegular.magnifyingGlass, size: 18),
                       label: const Text('搜索城市'),
                     ),
                   ],
@@ -263,7 +264,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
           _SectionCard(
             title: '和风天气（可选）',
             subtitle: '填了会用两个数据源交叉校验；不填也能用，但气温精度可能降低。',
-            icon: Icons.cloud_outlined,
+            icon: PhosphorRegular.cloud,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -298,7 +299,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                             height: 14,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Icon(Icons.wifi_tethering, size: 18),
+                        : const Icon(PhosphorRegular.plugsConnected, size: 18),
                     label: Text(_testing ? '测试中…' : '测试连接'),
                   ),
                 ),
@@ -445,8 +446,8 @@ class _TestMessage extends StatelessWidget {
         children: [
           Icon(
             ok
-                ? Icons.check_circle_outline_rounded
-                : Icons.error_outline_rounded,
+                ? PhosphorFill.checkCircle
+                : PhosphorFill.xCircle,
             size: AppSizes.iconSm,
             color: accent,
           ),

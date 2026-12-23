@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../icons/phosphor_icons.dart';
 
 /// 页面右上角「?」帮助入口：点开当前页的用法说明（`showPageHelp`）。
 ///
@@ -30,7 +31,7 @@ class AppHelpButton extends StatelessWidget {
             width: 48,
             height: 48,
             child: Icon(
-              Icons.help_outline_rounded,
+              PhosphorRegular.question,
               size: 22,
               color: scheme.onSurfaceVariant,
             ),

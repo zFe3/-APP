@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../app/icons/phosphor_icons.dart';
 
 import '../../app/city_providers.dart';
 import '../../app/design_tokens.dart';
@@ -85,7 +86,7 @@ class _CitySearchDialogState extends ConsumerState<CitySearchDialog> {
                 textInputAction: TextInputAction.search,
                 decoration: const InputDecoration(
                   hintText: '输入城市名（中文或拼音）',
-                  prefixIcon: Icon(Icons.search, size: 20),
+                  prefixIcon: Icon(PhosphorRegular.magnifyingGlass, size: 20),
                   isDense: true,
                 ),
                 onSubmitted: (_) => _search(),
@@ -122,7 +123,7 @@ class _CitySearchDialogState extends ConsumerState<CitySearchDialog> {
                 const SizedBox(height: AppSpacing.md),
                 _inlineNotice(
                   key: const ValueKey('city-search-error'),
-                  icon: Icons.error_outline,
+                  icon: PhosphorRegular.warningCircle,
                   message: _error!,
                   color: theme.colorScheme.error,
                 ),
@@ -131,7 +132,7 @@ class _CitySearchDialogState extends ConsumerState<CitySearchDialog> {
                 const SizedBox(height: AppSpacing.md),
                 _inlineNotice(
                   key: const ValueKey('city-search-empty'),
-                  icon: Icons.search_off_outlined,
+                  icon: PhosphorRegular.magnifyingGlass,
                   message: '没有找到这个城市，换个城市名试试',
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -213,14 +214,14 @@ class _CitySearchDialogState extends ConsumerState<CitySearchDialog> {
           borderRadius: AppThemeTokens.of(context).radii.smAll,
         ),
         child: Icon(
-          Icons.location_city_outlined,
+          PhosphorRegular.buildings,
           size: 18,
           color: theme.colorScheme.onSurfaceVariant,
         ),
       ),
       title: Text(result.name),
       subtitle: area.isEmpty ? null : Text(area),
-      trailing: const Icon(Icons.chevron_right, size: 18),
+      trailing: const Icon(PhosphorRegular.caretRight, size: 18),
       onTap: () => _pick(result),
     );
   }

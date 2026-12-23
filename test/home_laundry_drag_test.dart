@@ -12,6 +12,7 @@ import 'package:student_overview/domain/weather_digest.dart';
 import 'package:student_overview/features/home/home_page.dart';
 import 'package:student_overview/features/laundry/laundry_page.dart';
 import 'package:student_overview/features/wardrobe/wardrobe_page.dart';
+import 'package:student_overview/app/icons/phosphor_icons.dart';
 
 /// R16 W2：脏衣篓入口在穿搭推荐旁；今天穿的衣服可长按拖进篮子；
 /// 拖到别处不误触；衣柜菜单保留兜底入口。
@@ -124,7 +125,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(AppBar),
-        matching: find.byIcon(Icons.shopping_basket_outlined),
+        matching: find.byIcon(PhosphorRegular.basket),
       ),
       findsNothing,
     );

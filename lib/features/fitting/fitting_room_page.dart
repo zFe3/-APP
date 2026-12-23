@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../app/icons/phosphor_icons.dart';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -473,7 +474,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
                   key: Key('fitting-lock-badge'),
                   label: '已锁定',
                   tone: AppBadgeTone.brand,
-                  icon: Icons.lock_outline,
+                  icon: PhosphorFill.lock,
                 ),
               ),
             ),
@@ -534,7 +535,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  Icons.my_location_outlined,
+                  PhosphorRegular.crosshair,
                   size: 14,
                   color: scheme.primary,
                 ),
@@ -554,7 +555,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  Icons.lock_outline,
+                  PhosphorRegular.lock,
                   size: 14,
                   color: scheme.onSurfaceVariant,
                 ),
@@ -750,7 +751,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
                       child: Row(
                         children: [
                           Icon(
-                            Icons.drag_indicator,
+                            PhosphorRegular.dotsSixVertical,
                             size: 13,
                             color: scheme.onSurfaceVariant,
                           ),
@@ -940,7 +941,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
               ),
               if (!locked)
                 Icon(
-                  Icons.drag_indicator,
+                  PhosphorRegular.dotsSixVertical,
                   size: 13,
                   color: scheme.onSurfaceVariant,
                 ),
@@ -992,7 +993,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
       data: item,
       rootOverlay: true,
       feedback: FittingDragFeedback(
-        icon: Icons.drag_indicator,
+        icon: PhosphorRegular.dotsSixVertical,
         text: '${item.name} → 拖到左侧模型',
       ),
       childWhenDragging: Opacity(opacity: 0.35, child: card),
@@ -1063,7 +1064,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
               Padding(
                 padding: const EdgeInsets.only(top: 1),
                 child: Icon(
-                  Icons.inventory_2_outlined,
+                  PhosphorRegular.tray,
                   size: 12,
                   color: scheme.onSurfaceVariant,
                 ),

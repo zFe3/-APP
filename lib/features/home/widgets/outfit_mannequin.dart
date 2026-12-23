@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import '../../../app/icons/phosphor_icons.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -848,7 +849,7 @@ class OutfitMannequin extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.lock, size: 10, color: scheme.onPrimaryContainer),
+                  Icon(PhosphorFill.lock, size: 10, color: scheme.onPrimaryContainer),
                   const SizedBox(width: 2),
                   Text(
                     '已锁定',
@@ -2775,7 +2776,7 @@ class FittingMannequin extends StatelessWidget {
               data: hit.part,
               rootOverlay: true,
               feedback: FittingDragFeedback(
-                icon: Icons.inventory_2_outlined,
+                icon: PhosphorRegular.archive,
                 text: '${hit.part.name} → 放回衣柜',
               ),
               childWhenDragging: const SizedBox.expand(),

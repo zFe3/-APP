@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../../app/icons/phosphor_icons.dart';
 
 import '../../../app/design_tokens.dart';
 import '../../../app/widgets/app_widgets.dart';
@@ -71,7 +72,7 @@ class WeatherCard extends StatelessWidget {
                 AppBadge(
                   label: result.badge,
                   tone: alerting ? AppBadgeTone.warning : AppBadgeTone.neutral,
-                  icon: Icons.schedule_outlined,
+                  icon: PhosphorRegular.clock,
                 ),
               ],
             ],
@@ -109,7 +110,7 @@ class WeatherCard extends StatelessWidget {
             Row(
               children: [
                 Icon(
-                  Icons.thermostat_outlined,
+                  PhosphorRegular.thermometer,
                   size: 14,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -134,20 +135,20 @@ class WeatherCard extends StatelessWidget {
               if (peakWind != null)
                 AppBadge(
                   label: '$peakWind 级风',
-                  icon: Icons.air,
+                  icon: PhosphorRegular.wind,
                   tone: AppBadgeTone.neutral,
                 ),
               if (peakPop != null)
                 AppBadge(
                   label: '降水 ${peakPop.toStringAsFixed(0)}%',
-                  icon: Icons.water_drop_outlined,
+                  icon: PhosphorRegular.drop,
                   tone: AppBadgeTone.neutral,
                 ),
               AppBadge(
                 label: weather.isDualSource ? '双源校验' : '单源',
                 icon: weather.isDualSource
-                    ? Icons.verified_outlined
-                    : Icons.info_outline,
+                    ? PhosphorFill.sealCheck
+                    : PhosphorRegular.info,
                 // 单源是常态（没填和风 Key 也能用），不做警告色；双源才用成功色。
                 tone: weather.isDualSource
                     ? AppBadgeTone.success
@@ -168,7 +169,7 @@ class WeatherCard extends StatelessWidget {
               child: PressScale(
                 child: TextButton.icon(
                   onPressed: onRetry,
-                  icon: const Icon(Icons.refresh, size: 18),
+                  icon: const Icon(PhosphorRegular.arrowsClockwise, size: 18),
                   label: const Text('刷新'),
                 ),
               ),
@@ -190,11 +191,11 @@ class _EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final (icon, title) = switch (result.status) {
       WeatherLoadStatus.quotaExhausted => (
-        Icons.hourglass_disabled,
+        PhosphorRegular.hourglassLow,
         '今日查询次数已用完',
       ),
-      WeatherLoadStatus.failed => (Icons.cloud_off, '天气获取失败'),
-      _ => (Icons.help_outline, '暂无天气数据'),
+      WeatherLoadStatus.failed => (PhosphorRegular.cloudX, '天气获取失败'),
+      _ => (PhosphorRegular.question, '暂无天气数据'),
     };
 
     return AppCard(
@@ -243,7 +244,7 @@ class _Notice extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            warning ? Icons.error_outline : Icons.info_outline,
+            warning ? PhosphorRegular.warning : PhosphorRegular.info,
             size: 16,
             color: iconColor,
           ),

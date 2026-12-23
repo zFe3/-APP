@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../app/icons/phosphor_icons.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -493,7 +494,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
           Row(
             children: [
               const Icon(
-                Icons.notifications_active_outlined,
+                PhosphorRegular.bellRinging,
                 size: AppSizes.iconMd,
               ),
               const SizedBox(width: AppSpacing.sm),
@@ -517,7 +518,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
             contentPadding: EdgeInsets.zero,
             dense: true,
             enabled: !_reminderBusy,
-            leading: const Icon(Icons.schedule_outlined),
+            leading: const Icon(PhosphorRegular.clock),
             title: const Text('通知时间'),
             subtitle: Text(
               '每天 ${_reminder.timeLabel} 通知 · '
@@ -528,7 +529,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
               children: [
                 Text(_reminder.timeLabel, style: theme.textTheme.titleMedium),
                 const SizedBox(width: 2),
-                const Icon(Icons.chevron_right),
+                const Icon(PhosphorRegular.caretRight),
               ],
             ),
             onTap: _reminderBusy ? null : _pickReminderTime,
@@ -537,7 +538,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
           const SizedBox(height: AppSpacing.sm),
           _PermissionRow(
             key: const ValueKey('reminder-permission-notification'),
-            icon: Icons.notifications_outlined,
+            icon: PhosphorRegular.bell,
             label: '通知权限',
             ok: notificationGranted,
             status: notificationGranted ? '已授权' : '未授权，去开启',
@@ -551,7 +552,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
           ),
           _PermissionRow(
             key: const ValueKey('reminder-permission-exact'),
-            icon: Icons.alarm_on_outlined,
+            icon: PhosphorRegular.alarm,
             label: '精确闹钟',
             ok: perms.exactReady,
             status: exactStatus,
@@ -596,13 +597,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
               OutlinedButton.icon(
                 key: const ValueKey('reminder-battery-optimization'),
                 onPressed: _reminderBusy ? null : _openBatteryOptimization,
-                icon: const Icon(Icons.battery_saver_outlined, size: 18),
+                icon: const Icon(PhosphorRegular.batteryCharging, size: 18),
                 label: const Text('电池优化白名单'),
               ),
               OutlinedButton.icon(
                 key: const ValueKey('reminder-autostart'),
                 onPressed: _reminderBusy ? null : _openAutoStart,
-                icon: const Icon(Icons.play_circle_outline, size: 18),
+                icon: const Icon(PhosphorRegular.power, size: 18),
                 label: const Text('自启动'),
               ),
             ],
@@ -628,7 +629,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
             children: [
               Expanded(child: Text('所在城市', style: theme.textTheme.titleSmall)),
               Icon(
-                Icons.location_on_outlined,
+                PhosphorRegular.mapPin,
                 size: AppSizes.iconMd,
                 color: theme.colorScheme.primary,
               ),
@@ -657,13 +658,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                         height: 16,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(Icons.my_location, size: 18),
+                    : const Icon(PhosphorRegular.crosshair, size: 18),
                 label: Text(_locating ? '定位中…' : '使用当前位置'),
               ),
               OutlinedButton.icon(
                 key: const ValueKey('city-search-open'),
                 onPressed: _locating ? null : _openCitySearch,
-                icon: const Icon(Icons.search, size: 18),
+                icon: const Icon(PhosphorRegular.magnifyingGlass, size: 18),
                 label: const Text('搜索城市'),
               ),
             ],
@@ -687,10 +688,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       child: Column(
         children: [
           ListTile(
-            leading: const Icon(Icons.calendar_month_outlined),
+            leading: const Icon(PhosphorRegular.calendarDots),
             title: const Text('我的课表'),
             subtitle: const Text('导入课表截图，自动判断今天有没有体育课'),
-            trailing: const Icon(Icons.chevron_right),
+            trailing: const Icon(PhosphorRegular.caretRight),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const TimetablePage()),
             ),
@@ -698,10 +699,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
           const Divider(height: 1),
           ListTile(
             key: const ValueKey('semester-settings-entry'),
-            leading: const Icon(Icons.edit_calendar_outlined),
+            leading: const Icon(PhosphorRegular.calendarPlus),
             title: const Text('学期设置'),
             subtitle: Text(_semesterSubtitle(semester)),
-            trailing: const Icon(Icons.chevron_right),
+            trailing: const Icon(PhosphorRegular.caretRight),
             onTap: _openSemesterSettings,
           ),
         ],
@@ -764,12 +765,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                         height: 14,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(Icons.wifi_tethering, size: 18),
+                    : const Icon(PhosphorRegular.plugsConnected, size: 18),
                 label: Text(_testing ? '测试中…' : '测试连接'),
               ),
               TextButton.icon(
                 onPressed: _clearCredentials,
-                icon: const Icon(Icons.delete_outline, size: 18),
+                icon: const Icon(PhosphorRegular.trash, size: 18),
                 label: const Text('清除凭据'),
               ),
             ],
@@ -797,19 +798,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _TipRow(
-            icon: Icons.upload_file_outlined,
+            icon: PhosphorRegular.uploadSimple,
             title: '课表导入',
             body: '在「我的课表」右上角导入：截图 OCR，或 PDF / Excel / CSV / ICS；导入后先逐条校对再写入。',
           ),
           SizedBox(height: AppSpacing.md),
           _TipRow(
-            icon: Icons.location_on_outlined,
+            icon: PhosphorRegular.mapPin,
             title: '城市与天气',
             body: '不填和风 Key 也能用 Open-Meteo；填了会双源校验并更早取数。切城市后缓存与推荐会重算。',
           ),
           SizedBox(height: AppSpacing.md),
           _TipRow(
-            icon: Icons.notifications_outlined,
+            icon: PhosphorRegular.bell,
             title: '提醒与后台',
             body: '提醒到点依赖通知权限；精确闹钟未授权可能晚几分钟。华为/荣耀手机建议加入电池优化白名单并允许自启动。',
           ),
@@ -829,20 +830,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
         children: [
           ListTile(
             key: const ValueKey('settings-guide-replay'),
-            leading: const Icon(Icons.auto_awesome_outlined),
+            leading: const Icon(PhosphorRegular.sparkle),
             title: const Text('新手引导'),
             subtitle: const Text('重新看一遍快速上手引导'),
-            trailing: const Icon(Icons.chevron_right),
+            trailing: const Icon(PhosphorRegular.caretRight),
             onTap: () =>
                 ref.read(guideControllerProvider.notifier).startReplay(),
           ),
           const Divider(height: 1),
           ListTile(
             key: const ValueKey('settings-help-center'),
-            leading: const Icon(Icons.help_outline),
+            leading: const Icon(PhosphorRegular.question),
             title: const Text('使用帮助'),
             subtitle: const Text('功能目录与常见问题'),
-            trailing: const Icon(Icons.chevron_right),
+            trailing: const Icon(PhosphorRegular.caretRight),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const HelpCenterPage()),
             ),

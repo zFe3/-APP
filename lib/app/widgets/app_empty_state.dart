@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../icons/phosphor_icons.dart';
 
 import '../design_tokens.dart';
 
@@ -86,7 +87,7 @@ class EmptyState extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 1),
                 child: Icon(
-                  Icons.arrow_forward_rounded,
+                  PhosphorRegular.arrowRight,
                   size: 14,
                   color: scheme.primary,
                 ),

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../app/icons/phosphor_icons.dart';
 
 import '../../app/design_tokens.dart';
 import '../../app/providers.dart';
@@ -190,13 +191,13 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
               key: const ValueKey('import-action'),
               tooltip: '导入课表',
               onPressed: _busy ? null : _showImportMenu,
-              icon: const Icon(Icons.upload_file_outlined),
+              icon: const Icon(PhosphorRegular.uploadSimple),
             ),
           ),
           IconButton(
             tooltip: '清空课表',
             onPressed: _busy ? null : _clear,
-            icon: const Icon(Icons.delete_sweep_outlined),
+            icon: const Icon(PhosphorRegular.trash),
           ),
           AppHelpButton(
             key: const ValueKey('app-help-button'),
@@ -348,7 +349,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                 key: const ValueKey('week-prev'),
                 tooltip: '上一周',
                 onPressed: onPrev,
-                icon: const Icon(Icons.chevron_left),
+                icon: const Icon(PhosphorRegular.caretLeft),
               ),
               Expanded(
                 child: Center(
@@ -374,13 +375,13 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                 key: const ValueKey('week-next'),
                 tooltip: '下一周',
                 onPressed: onNext,
-                icon: const Icon(Icons.chevron_right),
+                icon: const Icon(PhosphorRegular.caretRight),
               ),
               IconButton(
                 key: const ValueKey('semester-settings'),
                 tooltip: '学期设置',
                 onPressed: _openSemesterSettings,
-                icon: const Icon(Icons.edit_calendar_outlined),
+                icon: const Icon(PhosphorRegular.calendarPlus),
               ),
             ],
           ),
@@ -442,7 +443,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                     title: Text(w == currentWeek ? '第 $w 周 · 本周' : '第 $w 周'),
                     trailing: selected
                         ? Icon(
-                            Icons.check,
+                            PhosphorFill.check,
                             color: Theme.of(context).colorScheme.primary,
                           )
                         : null,
@@ -460,7 +461,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                   ),
                   trailing: _showUnscheduled
                       ? Icon(
-                          Icons.check,
+                          PhosphorFill.check,
                           color: Theme.of(context).colorScheme.primary,
                         )
                       : null,
@@ -493,7 +494,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     return _guideAwareCenter(
       context,
       EmptyState(
-        icon: Icons.event_busy_outlined,
+        icon: PhosphorRegular.calendarX,
         title: '现在不在学期内',
         message:
             '开学日是 ${dateToText(start)}，按今天算是第 $currentWeek 周，'
@@ -632,7 +633,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     return _guideAwareCenter(
       context,
       EmptyState(
-        icon: Icons.calendar_month_outlined,
+        icon: PhosphorRegular.calendarDots,
         title: '还没有课表',
         message:
             '从教务 App 截一张课表，或导入教务 PDF / Excel / CSV / ICS，'
@@ -644,19 +645,19 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
             child: FilledButton.icon(
               key: const ValueKey('import-screenshot-empty'),
               onPressed: _busy ? null : _import,
-              icon: const Icon(Icons.photo_library_outlined),
+              icon: const Icon(PhosphorRegular.images),
               label: const Text('从截图导入（OCR）'),
             ),
           ),
           OutlinedButton.icon(
             key: const ValueKey('import-file-empty'),
             onPressed: _busy ? null : _importFile,
-            icon: const Icon(Icons.upload_file_outlined),
+            icon: const Icon(PhosphorRegular.uploadSimple),
             label: const Text('从文件导入（PDF / Excel / ICS）'),
           ),
           TextButton.icon(
             onPressed: () => _editAt(1, 1),
-            icon: const Icon(Icons.edit_outlined),
+            icon: const Icon(PhosphorRegular.pencilSimple),
             label: const Text('或者手动加一门课'),
           ),
         ],
@@ -923,7 +924,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           children: [
             ListTile(
               key: const ValueKey('import-screenshot-item'),
-              leading: const Icon(Icons.photo_library_outlined),
+              leading: const Icon(PhosphorRegular.images),
               title: const Text('从截图导入（OCR）'),
               subtitle: const Text('从相册选一张课表截图，识别后逐条校对'),
               onTap: () =>
@@ -931,7 +932,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
             ),
             ListTile(
               key: const ValueKey('import-file-item'),
-              leading: const Icon(Icons.upload_file_outlined),
+              leading: const Icon(PhosphorRegular.uploadSimple),
               title: const Text('从文件导入（PDF / Excel / ICS）'),
               subtitle: const Text('支持 .pdf / .xlsx / .csv / .ics，按扩展名自动识别'),
               onTap: () => Navigator.of(sheetContext).pop(_ImportKind.file),
@@ -1412,7 +1413,7 @@ class _CourseBlock extends StatelessWidget {
               if (slot.activity.name == 'pe')
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
-                  child: Icon(Icons.directions_run, size: 11, color: ink),
+                  child: Icon(PhosphorRegular.personSimpleRun, size: 11, color: ink),
                 ),
             ],
           ),
@@ -1906,7 +1907,7 @@ class _ReviewPageState extends State<ReviewPage> {
                     ),
                   );
                 }),
-                icon: const Icon(Icons.add),
+                icon: const Icon(PhosphorRegular.plus),
                 label: const Text('加一门课'),
               ),
             );
@@ -1979,7 +1980,7 @@ class _ReviewPageState extends State<ReviewPage> {
                     const Spacer(),
                     IconButton(
                       tooltip: '删掉这条',
-                      icon: const Icon(Icons.close, size: 18),
+                      icon: const Icon(PhosphorRegular.x, size: 18),
                       onPressed: () => setState(() => _rows.removeAt(i)),
                     ),
                   ],
@@ -2023,7 +2024,7 @@ class _ReviewPageState extends State<ReviewPage> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Icon(
-                                  Icons.warning_amber_rounded,
+                                  PhosphorRegular.warning,
                                   size: AppSizes.iconSm,
                                   color: warning.onWarningContainer,
                                 ),

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../app/icons/phosphor_icons.dart';
 
 import '../../app/design_tokens.dart';
 import '../../app/widgets/app_widgets.dart';
@@ -37,7 +38,7 @@ class HelpCenterPage extends ConsumerWidget {
                 Row(
                   children: [
                     Icon(
-                      Icons.auto_awesome_outlined,
+                      PhosphorRegular.sparkle,
                       size: AppSizes.iconMd,
                       color: scheme.primary,
                     ),

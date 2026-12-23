@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../app/icons/phosphor_icons.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -58,7 +59,7 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _openAdd(context, ref),
-        icon: const Icon(Icons.add),
+        icon: const Icon(PhosphorFill.plus),
         label: const Text('添加'),
       ),
       body: rows.when(
@@ -165,7 +166,7 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
     final scheme = Theme.of(context).colorScheme;
     return _itemCard(
       context,
-      icon: Icons.do_not_step_outlined,
+      icon: PhosphorRegular.sneaker,
       iconBackground: scheme.surfaceContainer,
       iconForeground: scheme.onSurfaceVariant,
       name: s.name,
@@ -261,7 +262,7 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
           value: 'laundry',
           child: Row(
             children: [
-              Icon(Icons.shopping_basket_outlined, size: 20),
+              Icon(PhosphorRegular.basket, size: 20),
               SizedBox(width: 8),
               Text('放进脏衣篓'),
             ],
@@ -271,7 +272,7 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
           value: 'archive',
           child: Row(
             children: [
-              Icon(Icons.remove_circle_outline, size: 20),
+              Icon(PhosphorRegular.minusCircle, size: 20),
               SizedBox(width: 8),
               Text('移除'),
             ],
@@ -319,19 +320,19 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.checkroom),
+              leading: const Icon(PhosphorRegular.coatHanger),
               title: const Text('自己录入一件衣物'),
               subtitle: const Text('填名称、类别、厚度，之后可随时修改'),
               onTap: () => Navigator.of(ctx).pop('clothing'),
             ),
             ListTile(
-              leading: const Icon(Icons.do_not_step_outlined),
+              leading: const Icon(PhosphorRegular.sneaker),
               title: const Text('自己录入一双鞋'),
               subtitle: const Text('鞋型、保暖、透气、防滑'),
               onTap: () => Navigator.of(ctx).pop('shoe'),
             ),
             ListTile(
-              leading: const Icon(Icons.playlist_add),
+              leading: const Icon(PhosphorRegular.listPlus),
               title: const Text('从常用清单添加'),
               subtitle: const Text('从示例里勾选你已经有的'),
               onTap: () => Navigator.of(ctx).pop('preset'),
@@ -400,13 +401,13 @@ String _roleLabel(LayerRole role) => switch (role) {
 };
 
 IconData _roleIcon(LayerRole role) => switch (role) {
-  LayerRole.base => Icons.checkroom,
-  LayerRole.insulation => Icons.ac_unit,
-  LayerRole.shell => Icons.wind_power,
-  LayerRole.outerLight => Icons.dry_cleaning,
-  LayerRole.bottom => Icons.accessibility_new,
-  LayerRole.bottomInner => Icons.thermostat,
-  LayerRole.accessory => Icons.watch,
+  LayerRole.base => PhosphorRegular.tShirt,
+  LayerRole.insulation => PhosphorRegular.snowflake,
+  LayerRole.shell => PhosphorRegular.wind,
+  LayerRole.outerLight => PhosphorRegular.hoodie,
+  LayerRole.bottom => PhosphorRegular.pants,
+  LayerRole.bottomInner => PhosphorRegular.thermometerCold,
+  LayerRole.accessory => PhosphorRegular.watch,
 };
 
 /// 衣柜卡片的属性行（与旧 ListTile subtitle 逐字一致，不重复衣物名）。
@@ -434,7 +435,7 @@ class _EmptyState extends StatelessWidget {
     return Center(
       child: EmptyState(
         key: const Key('wardrobe-empty'),
-        icon: Icons.checkroom,
+        icon: PhosphorRegular.coatHanger,
         title: '衣柜是空的',
         message: '至少需要一件上身、一件外层、一件下装，才能算出搭配。',
         nextHint: '添加几件常穿的衣服，回到首页就能看到「今天穿什么」。',
@@ -442,13 +443,13 @@ class _EmptyState extends StatelessWidget {
           PressScale(
             child: FilledButton.icon(
               onPressed: onCustom,
-              icon: const Icon(Icons.edit_outlined),
+              icon: const Icon(PhosphorRegular.pencilSimple),
               label: const Text('录入我自己的衣服'),
             ),
           ),
           OutlinedButton.icon(
             onPressed: onPreset,
-            icon: const Icon(Icons.playlist_add),
+            icon: const Icon(PhosphorRegular.listPlus),
             label: const Text('从常用清单挑几件'),
           ),
         ],

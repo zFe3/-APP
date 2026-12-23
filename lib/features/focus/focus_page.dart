@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../app/icons/phosphor_icons.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -180,7 +181,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
             child: FilledButton.icon(
               key: const Key('focus-start-button'),
               onPressed: () => unawaited(_run(_controller.start)),
-              icon: const Icon(Icons.play_arrow_rounded),
+              icon: const Icon(PhosphorFill.play),
               label: const Text('开始专注'),
             ),
           ),
@@ -190,7 +191,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
           FilledButton.icon(
             key: const Key('focus-pause-button'),
             onPressed: () => unawaited(_run(_controller.pause)),
-            icon: const Icon(Icons.pause_rounded),
+            icon: const Icon(PhosphorFill.pause),
             label: const Text('暂停'),
           ),
         );
@@ -198,7 +199,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
           OutlinedButton.icon(
             key: const Key('focus-reset-button'),
             onPressed: () => unawaited(_run(_controller.reset)),
-            icon: const Icon(Icons.restart_alt_rounded),
+            icon: const Icon(PhosphorRegular.arrowCounterClockwise),
             label: const Text('重置'),
           ),
         );
@@ -207,7 +208,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
             OutlinedButton.icon(
               key: const Key('focus-skip-rest-button'),
               onPressed: () => unawaited(_run(_controller.skipRest)),
-              icon: const Icon(Icons.skip_next_rounded),
+              icon: const Icon(PhosphorRegular.skipForward),
               label: const Text('跳过休息'),
             ),
           );
@@ -217,7 +218,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
           FilledButton.icon(
             key: const Key('focus-resume-button'),
             onPressed: () => unawaited(_run(_controller.resume)),
-            icon: const Icon(Icons.play_arrow_rounded),
+            icon: const Icon(PhosphorFill.play),
             label: const Text('继续'),
           ),
         );
@@ -225,7 +226,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
           OutlinedButton.icon(
             key: const Key('focus-reset-button'),
             onPressed: () => unawaited(_run(_controller.reset)),
-            icon: const Icon(Icons.restart_alt_rounded),
+            icon: const Icon(PhosphorRegular.arrowCounterClockwise),
             label: const Text('重置'),
           ),
         );
@@ -234,7 +235,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
             OutlinedButton.icon(
               key: const Key('focus-skip-rest-button'),
               onPressed: () => unawaited(_run(_controller.skipRest)),
-              icon: const Icon(Icons.skip_next_rounded),
+              icon: const Icon(PhosphorRegular.skipForward),
               label: const Text('跳过休息'),
             ),
           );
@@ -269,7 +270,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
       ),
       child: Row(
         children: [
-          Icon(Icons.local_fire_department_outlined, size: 18, color: sem.info),
+          Icon(PhosphorRegular.fire, size: 18, color: sem.info),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
@@ -295,7 +296,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
           Row(
             children: [
               Icon(
-                Icons.tune_rounded,
+                PhosphorRegular.slidersHorizontal,
                 size: AppSizes.iconMd,
                 color: theme.colorScheme.primary,
               ),
@@ -380,11 +381,11 @@ class _TimerCard extends StatelessWidget {
     final phaseMinutes = isRest ? state.restMinutes : state.focusMinutes;
     final accent = isRest ? scheme.tertiary : scheme.primary;
     final statusIcon = switch (state.status) {
-      FocusStatus.ready => Icons.timer_outlined,
+      FocusStatus.ready => PhosphorRegular.timer,
       FocusStatus.running =>
-        isRest ? Icons.coffee_outlined : Icons.center_focus_strong_outlined,
-      FocusStatus.paused => Icons.pause_circle_outline,
-      FocusStatus.done => Icons.check_circle_outline,
+        isRest ? PhosphorRegular.coffee : PhosphorRegular.target,
+      FocusStatus.paused => PhosphorFill.pauseCircle,
+      FocusStatus.done => PhosphorFill.checkCircle,
     };
     final timerColor = switch (state.status) {
       FocusStatus.paused => scheme.onSurfaceVariant,
@@ -463,7 +464,7 @@ class _TimerCard extends StatelessWidget {
               child: Row(
                 children: [
                   Icon(
-                    Icons.notifications_active_outlined,
+                    PhosphorRegular.bellRinging,
                     size: 18,
                     color: scheme.onPrimaryContainer,
                   ),
@@ -511,7 +512,7 @@ class _AlertSection extends StatelessWidget {
             _AlertBanner(
               key: const Key('focus-alert-warning'),
               tone: _AlertTone.warning,
-              icon: Icons.notifications_off_outlined,
+              icon: PhosphorRegular.bellSlash,
               text: '通知权限未开：到点只有页内提示与震动',
               actions: [
                 FilledButton.tonal(
@@ -528,7 +529,7 @@ class _AlertSection extends StatelessWidget {
             _AlertBanner(
               key: const Key('focus-channel-warning'),
               tone: _AlertTone.danger,
-              icon: Icons.volume_off_outlined,
+              icon: PhosphorRegular.speakerSlash,
               text: '「专注计时」通知渠道被静音/关闭：到点可能没有声音与通知',
               actions: [
                 TextButton(
@@ -652,7 +653,7 @@ class _ExactAlarmHint extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.info_outline_rounded, size: 18, color: sem.warning),
+          Icon(PhosphorRegular.warning, size: 18, color: sem.warning),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(

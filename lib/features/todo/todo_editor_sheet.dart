@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../app/icons/phosphor_icons.dart';
 
 import '../../app/design_tokens.dart';
 import '../../app/providers.dart';
@@ -452,7 +453,7 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            Icons.error_outline_rounded,
+            PhosphorRegular.warningCircle,
             size: AppSizes.iconSm,
             color: sem.danger,
           ),
@@ -539,7 +540,7 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
                   IconButton(
                     tooltip: '关闭',
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close),
+                    icon: const Icon(PhosphorRegular.x),
                   ),
                 ],
               ),
@@ -648,13 +649,13 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
               if (_mode == _TimeMode.today)
                 _summaryBlock(
                   key: const Key('todo-range-summary'),
-                  icon: Icons.today_outlined,
+                  icon: PhosphorRegular.calendarDot,
                   text: '开始：$startLabel；截止：今天。',
                 ),
               if (_mode == _TimeMode.none)
                 _summaryBlock(
                   key: const Key('todo-range-summary'),
-                  icon: Icons.event_busy_outlined,
+                  icon: PhosphorRegular.calendarX,
                   text: _startDate == null
                       ? '不设截止日期，立即生效，一直在「今天」。'
                       : '不设截止日期，从$startLabel起一直在「今天」。',
@@ -668,27 +669,27 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
                     OutlinedButton.icon(
                       key: const Key('todo-pick-start'),
                       onPressed: _pickStartDate,
-                      icon: const Icon(Icons.play_circle_outline, size: 18),
+                      icon: const Icon(PhosphorRegular.playCircle, size: 18),
                       label: Text('开始：$startLabel'),
                     ),
                     if (_dueDate == null)
                       OutlinedButton.icon(
                         key: const Key('todo-pick-date'),
                         onPressed: _pickDueDate,
-                        icon: const Icon(Icons.event_outlined, size: 18),
+                        icon: const Icon(PhosphorRegular.calendarX, size: 18),
                         label: const Text('截止：可选（不设）'),
                       )
                     else ...[
                       OutlinedButton.icon(
                         key: const Key('todo-pick-date'),
                         onPressed: _pickDueDate,
-                        icon: const Icon(Icons.event_outlined, size: 18),
+                        icon: const Icon(PhosphorRegular.calendarDot, size: 18),
                         label: Text('截止：${_dateLabel(_dueDate!, now)}'),
                       ),
                       OutlinedButton.icon(
                         key: const Key('todo-pick-time'),
                         onPressed: _pickTime,
-                        icon: const Icon(Icons.schedule_outlined, size: 18),
+                        icon: const Icon(PhosphorRegular.clock, size: 18),
                         label: Text(
                           _dueTime == null
                               ? '时间（可选）'
@@ -727,7 +728,7 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
               if (_mode == _TimeMode.beforeClass) ...[
                 _summaryBlock(
                   key: const Key('todo-start-summary'),
-                  icon: Icons.play_circle_outline,
+                  icon: PhosphorRegular.playCircle,
                   text: '开始：$startLabel',
                 ),
                 const SizedBox(height: AppSpacing.sm),
@@ -830,7 +831,7 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
                       style: TextButton.styleFrom(
                         foregroundColor: theme.colorScheme.error,
                       ),
-                      icon: const Icon(Icons.delete_outline),
+                      icon: const Icon(PhosphorRegular.trash),
                       label: const Text('删除待办'),
                     ),
                   const Spacer(),

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../app/icons/phosphor_icons.dart';
 
 import '../../app/design_tokens.dart';
 import '../../app/providers.dart';
@@ -38,18 +39,18 @@ class TodoPage extends ConsumerWidget {
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('todo-add-fab'),
         onPressed: () => showTodoEditor(context),
-        icon: const Icon(Icons.add),
+        icon: const Icon(PhosphorFill.plus),
         label: const Text('添加待办'),
       ),
       body: boardAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(
           child: EmptyState(
-            icon: Icons.error_outline_rounded,
+            icon: PhosphorRegular.warningCircle,
             title: '待办加载失败',
             message: '$e',
             actionLabel: '重试',
-            actionIcon: Icons.refresh_rounded,
+            actionIcon: PhosphorRegular.arrowsClockwise,
             onAction: () => ref.invalidate(todosProvider),
           ),
         ),
@@ -253,7 +254,7 @@ class _TodoRow extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.sm),
               child: Icon(
-                Icons.chevron_right,
+                PhosphorRegular.caretRight,
                 size: AppSizes.iconMd,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -282,7 +283,7 @@ class _TodoEmpty extends StatelessWidget {
     return Center(
       child: EmptyState(
         key: const Key('todo-empty'),
-        icon: Icons.checklist_rounded,
+        icon: PhosphorRegular.listChecks,
         title: '还没有待办',
         message: '点右下角「添加待办」，或在首页快速记一条。',
         nextHint: '点右下角「添加待办」，或回首页在待办卡里直接输入。',

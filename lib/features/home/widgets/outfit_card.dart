@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../../app/icons/phosphor_icons.dart';
 
 import '../../../app/design_tokens.dart';
 import '../../../app/widgets/app_widgets.dart';
@@ -100,7 +101,7 @@ class OutfitCard extends StatelessWidget {
         children: [
           SectionHeader(
             leading: Icon(
-              Icons.checkroom_outlined,
+              PhosphorRegular.tShirt,
               size: 20,
               color: scheme.primary,
             ),
@@ -131,7 +132,7 @@ class OutfitCard extends StatelessWidget {
                             : scheme.primary,
                       ),
                       icon: Icon(
-                        locked ? Icons.lock : Icons.lock_open,
+                        locked ? PhosphorFill.lock : PhosphorRegular.lockOpen,
                         size: 18,
                       ),
                       label: AppStateChange(
@@ -237,7 +238,7 @@ class OutfitCard extends StatelessWidget {
               child: _Banner(
                 key: const Key('outfit-manual-hint'),
                 lines: [view.manualHint!],
-                icon: Icons.info_outline,
+                icon: PhosphorRegular.info,
                 tone: _BannerTone.warning,
               ),
             ),
@@ -248,7 +249,7 @@ class OutfitCard extends StatelessWidget {
               child: _Banner(
                 key: const Key('outfit-notice'),
                 lines: [notice!],
-                icon: Icons.swap_horiz,
+                icon: PhosphorRegular.arrowsLeftRight,
                 tone: _BannerTone.info,
               ),
             ),
@@ -259,27 +260,27 @@ class OutfitCard extends StatelessWidget {
           _Line(
             label: '上身',
             value: _WornParts(parts: upperParts, badgeFor: badgeFor),
-            icon: Icons.checkroom,
+            icon: PhosphorRegular.tShirt,
           ),
           if (outerParts.isNotEmpty)
             _Line(
               label: '外层',
               value: _WornParts(parts: outerParts, badgeFor: badgeFor),
-              icon: Icons.ac_unit,
+              icon: PhosphorRegular.coatHanger,
             ),
           // 连体衣自带下摆，没有下装那一行
           if (lowerParts.isNotEmpty)
             _Line(
               label: '下装',
               value: _WornParts(parts: lowerParts, badgeFor: badgeFor),
-              icon: Icons.accessibility_new,
+              icon: PhosphorRegular.pants,
             ),
           _Line(
             label: '鞋',
             value: shoe == null
                 ? Text('—', style: theme.textTheme.bodyMedium)
                 : _WornParts(parts: [shoe], badgeFor: badgeFor),
-            icon: Icons.do_not_step_outlined,
+            icon: PhosphorRegular.sneaker,
           ),
           if (accessoryParts.isNotEmpty)
             _Line(
@@ -289,7 +290,7 @@ class OutfitCard extends StatelessWidget {
                 badgeFor: badgeFor,
                 note: '（参与保暖计算）',
               ),
-              icon: Icons.watch,
+              icon: PhosphorRegular.watch,
             ),
           if (optionalParts.isNotEmpty)
             _Line(
@@ -299,7 +300,7 @@ class OutfitCard extends StatelessWidget {
                 badgeFor: badgeFor,
                 note: '（不影响保暖，按需自取）',
               ),
-              icon: Icons.lightbulb_outline,
+              icon: PhosphorRegular.lightbulb,
             ),
           if (view.zoneLine != null || view.hasWeather) ...[
             const SizedBox(height: AppSpacing.sm),
@@ -309,7 +310,7 @@ class OutfitCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.md),
             Row(
               children: [
-                Icon(Icons.schedule_outlined, size: 16, color: scheme.primary),
+                Icon(PhosphorRegular.clock, size: 16, color: scheme.primary),
                 const SizedBox(width: AppSpacing.xs),
                 Text(
                   view.isPe ? '体育课穿脱' : '一天里的穿脱',
@@ -325,7 +326,7 @@ class OutfitCard extends StatelessWidget {
             AppReveal(
               child: _Banner(
                 lines: view.warnings,
-                icon: Icons.info_outline,
+                icon: PhosphorRegular.info,
                 tone: _BannerTone.warning,
               ),
             ),
@@ -335,7 +336,7 @@ class OutfitCard extends StatelessWidget {
             AppReveal(
               child: _Banner(
                 lines: view.gaps,
-                icon: Icons.inventory_2_outlined,
+                icon: PhosphorRegular.tray,
                 tone: _BannerTone.neutral,
               ),
             ),
@@ -356,7 +357,7 @@ class OutfitCard extends StatelessWidget {
                     child: TextButton.icon(
                       key: const Key('outfit-shuffle-button'),
                       onPressed: shuffleActive ? onShuffle : null,
-                      icon: const Icon(Icons.autorenew, size: 18),
+                      icon: const Icon(PhosphorRegular.arrowsClockwise, size: 18),
                       label: Text(
                         shuffleHint == null ? '换一套' : '换一套 $shuffleHint',
                       ),
@@ -376,7 +377,7 @@ class OutfitCard extends StatelessWidget {
                       minimumSize: const Size(0, AppSizes.touchTarget),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    icon: const Icon(Icons.checkroom_outlined, size: 18),
+                    icon: const Icon(PhosphorRegular.tShirt, size: 18),
                     label: const Text('换装'),
                   ),
                 ),
@@ -432,7 +433,7 @@ class OutfitEmptyCard extends StatelessWidget {
         children: [
           SectionHeader(
             leading: Icon(
-              Icons.checkroom_outlined,
+              PhosphorRegular.tShirt,
               size: 20,
               color: scheme.primary,
             ),
@@ -441,7 +442,7 @@ class OutfitEmptyCard extends StatelessWidget {
             trailing: const LaundryBasketButton(),
           ),
           EmptyState(
-            icon: Icons.checkroom,
+            icon: PhosphorRegular.coatHanger,
             title: '还不能给出搭配',
             message: reason ?? '衣柜里至少要有一件上身、一件外层、一件下装。',
             compact: true,
@@ -525,7 +526,7 @@ class _PhaseLine extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 2),
             child: Icon(
-              Icons.timeline,
+              PhosphorRegular.listDashes,
               size: 14,
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -689,7 +690,7 @@ class _PartChip extends StatelessWidget {
         children: [
           if (draggable) ...[
             Icon(
-              Icons.drag_indicator,
+              PhosphorRegular.dotsSixVertical,
               size: 12,
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -741,7 +742,7 @@ class _DragFeedback extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.shopping_basket_outlined,
+              PhosphorRegular.basket,
               size: 16,
               color: theme.colorScheme.onPrimary,
             ),

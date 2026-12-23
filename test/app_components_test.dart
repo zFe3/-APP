@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:student_overview/app/app_theme.dart';
 import 'package:student_overview/app/design_tokens.dart';
 import 'package:student_overview/app/widgets/app_widgets.dart';
+import 'package:student_overview/app/icons/phosphor_icons.dart';
 
 /// R20 W2：通用组件（AppCard / SectionHeader / EmptyState / AppBadge /
 /// AppSnackBar / showAppBottomSheet）的渲染、交互、主题与减弱动效验收。
@@ -814,11 +815,11 @@ void main() {
         return row.children.whereType<Icon>().single.icon;
       }
 
-      expect(iconOf(AppSnackTone.neutral), Icons.info_outline);
-      expect(iconOf(AppSnackTone.success), Icons.check_circle_outline);
-      expect(iconOf(AppSnackTone.warning), Icons.error_outline);
-      expect(iconOf(AppSnackTone.danger), Icons.error_outline);
-      expect(iconOf(AppSnackTone.info), Icons.info_outline);
+      expect(iconOf(AppSnackTone.neutral), PhosphorFill.info);
+      expect(iconOf(AppSnackTone.success), PhosphorFill.checkCircle);
+      expect(iconOf(AppSnackTone.warning), PhosphorFill.warning);
+      expect(iconOf(AppSnackTone.danger), PhosphorFill.xCircle);
+      expect(iconOf(AppSnackTone.info), PhosphorFill.info);
 
       expect(built(AppSnackTone.success).duration, AppSnackBar.defaultDuration);
       expect(built(AppSnackTone.info).duration, AppSnackBar.defaultDuration);
@@ -840,7 +841,7 @@ void main() {
 
       expect(find.byType(SnackBar), findsOneWidget);
       expect(find.text('已保存'), findsOneWidget);
-      expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
+      expect(find.byIcon(PhosphorFill.checkCircle), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await disposeSnackBars(tester);
@@ -920,7 +921,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300)); // 第二条入场 250ms
       expect(find.text('第一条提示'), findsNothing);
       expect(find.text('第二条提示'), findsOneWidget);
-      expect(find.byIcon(Icons.info_outline), findsOneWidget);
+      expect(find.byIcon(PhosphorFill.info), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await disposeSnackBars(tester);
@@ -939,7 +940,7 @@ void main() {
 
       expect(find.byType(SnackBar), findsOneWidget);
       expect(find.text('保存失败，请再试一次'), findsOneWidget);
-      expect(find.byIcon(Icons.error_outline), findsOneWidget);
+      expect(find.byIcon(PhosphorFill.xCircle), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await disposeSnackBars(tester);
@@ -958,7 +959,7 @@ void main() {
 
       expect(find.byType(SnackBar), findsOneWidget);
       expect(find.text('减弱动效提示'), findsOneWidget);
-      expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
+      expect(find.byIcon(PhosphorFill.checkCircle), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await disposeSnackBars(tester);

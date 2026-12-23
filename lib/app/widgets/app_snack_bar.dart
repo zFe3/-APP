@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../icons/phosphor_icons.dart';
 
 import '../design_tokens.dart';
 
@@ -60,11 +61,11 @@ abstract final class AppSnackBar {
     // 语义图标统一取「暗色语义色」才够亮（对比度 ≥ 3:1）。
     final iconPalette = AppSemanticColors.dark;
     final (icon, iconColor) = switch (tone) {
-      AppSnackTone.neutral => (Icons.info_outline, scheme.onInverseSurface),
-      AppSnackTone.success => (Icons.check_circle_outline, iconPalette.success),
-      AppSnackTone.warning => (Icons.error_outline, iconPalette.warning),
-      AppSnackTone.danger => (Icons.error_outline, iconPalette.danger),
-      AppSnackTone.info => (Icons.info_outline, iconPalette.info),
+      AppSnackTone.neutral => (PhosphorFill.info, scheme.onInverseSurface),
+      AppSnackTone.success => (PhosphorFill.checkCircle, iconPalette.success),
+      AppSnackTone.warning => (PhosphorFill.warning, iconPalette.warning),
+      AppSnackTone.danger => (PhosphorFill.xCircle, iconPalette.danger),
+      AppSnackTone.info => (PhosphorFill.info, iconPalette.info),
     };
     final text = Text(
       message,

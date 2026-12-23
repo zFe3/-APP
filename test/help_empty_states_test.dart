@@ -9,6 +9,7 @@ import 'package:student_overview/features/laundry/laundry_page.dart';
 import 'package:student_overview/features/timetable/timetable_page.dart';
 import 'package:student_overview/features/todo/todo_page.dart';
 import 'package:student_overview/features/wardrobe/wardrobe_page.dart';
+import 'package:student_overview/app/icons/phosphor_icons.dart';
 
 /// R21 W3：空态补齐「下一步提示」。
 ///
@@ -71,7 +72,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(EmptyState),
-        matching: find.byIcon(Icons.arrow_forward_rounded),
+        matching: find.byIcon(PhosphorRegular.arrowRight),
       ),
       findsOneWidget,
     );
@@ -90,7 +91,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(EmptyState),
-        matching: find.byIcon(Icons.arrow_forward_rounded),
+        matching: find.byIcon(PhosphorRegular.arrowRight),
       ),
       findsOneWidget,
     );
@@ -112,7 +113,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(EmptyState),
-        matching: find.byIcon(Icons.arrow_forward_rounded),
+        matching: find.byIcon(PhosphorRegular.arrowRight),
       ),
       findsOneWidget,
     );
@@ -134,7 +135,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(EmptyState),
-        matching: find.byIcon(Icons.arrow_forward_rounded),
+        matching: find.byIcon(PhosphorRegular.arrowRight),
       ),
       findsOneWidget,
     );
@@ -163,7 +164,7 @@ void main() {
     expect(find.text('还没有内容'), findsOneWidget);
     expect(find.text('先做第一步。'), findsOneWidget);
     expect(find.text('下一步这样做。'), findsOneWidget);
-    expect(find.byIcon(Icons.arrow_forward_rounded), findsOneWidget);
+    expect(find.byIcon(PhosphorRegular.arrowRight), findsOneWidget);
     final messageTop = tester.getTopLeft(find.text('先做第一步。')).dy;
     final hintTop = tester.getTopLeft(find.text('下一步这样做。')).dy;
     final actionTop = tester.getTopLeft(find.text('去添加')).dy;
@@ -184,7 +185,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.arrow_forward_rounded), findsNothing);
+    expect(find.byIcon(PhosphorRegular.arrowRight), findsNothing);
     expect(find.text('下一步这样做。'), findsNothing);
     expect(find.byType(OutlinedButton), findsNothing);
     expect(tester.takeException(), isNull);

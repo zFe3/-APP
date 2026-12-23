@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Flutter 自带一个同名的 Feedback（触感反馈），这里说的是穿衣反馈，藏掉前者的。
 import 'package:material_ui/material_ui.dart' hide Feedback;
+import '../../app/icons/phosphor_icons.dart';
 
 import '../../app/design_tokens.dart';
 import '../../app/providers.dart';
@@ -68,19 +69,19 @@ class _HomePageState extends ConsumerState<HomePage> {
             child: IconButton(
               tooltip: '衣柜',
               onPressed: () => _openWardrobe(context),
-              icon: const Icon(Icons.checkroom),
+              icon: const Icon(PhosphorRegular.coatHanger),
             ),
           ),
           IconButton(
             tooltip: '刷新天气',
             onPressed: () => ref.invalidate(weatherProvider),
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(PhosphorRegular.arrowsClockwise),
           ),
           IconButton(
             key: const Key('home-todo-button'),
             tooltip: '待办',
             onPressed: () => openTodoPage(context),
-            icon: const Icon(Icons.checklist_rounded),
+            icon: const Icon(PhosphorRegular.listChecks),
           ),
           GuideAnchor(
             id: GuideAnchorIds.homeAppBarSettings,
@@ -89,7 +90,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(builder: (_) => const SettingsPage()),
               ),
-              icon: const Icon(Icons.settings_outlined),
+              icon: const Icon(PhosphorRegular.gear),
             ),
           ),
           AppHelpButton(
@@ -230,7 +231,7 @@ class _PeSelector extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.school_outlined,
+              PhosphorRegular.graduationCap,
               size: 16,
               color: scheme.onSurfaceVariant,
             ),
@@ -243,7 +244,7 @@ class _PeSelector extends ConsumerWidget {
         if (!selection.overridden && auto != null)
           AppBadge(
             label: '按课表：${auto == PeVenue.outdoor ? '室外' : '室内'}',
-            icon: Icons.event_available_outlined,
+            icon: PhosphorRegular.calendarCheck,
             tone: AppBadgeTone.brand,
           ),
       ],
@@ -275,8 +276,8 @@ class _ErrorCard extends StatelessWidget {
     padding: EdgeInsets.zero,
     child: EmptyState(
       icon: onRetry == null
-          ? Icons.location_off_outlined
-          : Icons.cloud_off_outlined,
+          ? PhosphorRegular.mapPin
+          : PhosphorRegular.cloudX,
       title: message,
       compact: true,
       padding: const EdgeInsets.all(AppSpacing.xxl),

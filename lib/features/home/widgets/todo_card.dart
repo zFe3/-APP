@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../../app/icons/phosphor_icons.dart';
 
 import '../../../app/design_tokens.dart';
 import '../../../app/providers.dart';
@@ -34,7 +35,7 @@ class HomeTodoCard extends ConsumerWidget {
         children: [
           SectionHeader(
             leading: Icon(
-              Icons.checklist_rounded,
+              PhosphorRegular.listChecks,
               size: 20,
               color: theme.colorScheme.primary,
             ),
@@ -305,12 +306,12 @@ class _QuickAddTodoState extends ConsumerState<_QuickAddTodo>
       decoration: InputDecoration(
         hintText: '添加今天的待办',
         isDense: true,
-        prefixIcon: const Icon(Icons.add_task_outlined, size: 20),
+        prefixIcon: const Icon(PhosphorRegular.listPlus, size: 20),
         suffixIcon: IconButton(
           key: const Key('home-todo-quick-add-button'),
           tooltip: '添加待办',
           onPressed: _submitting ? null : _submit,
-          icon: const Icon(Icons.add, size: 20),
+          icon: const Icon(PhosphorRegular.plus, size: 20),
         ),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       ),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../app/icons/phosphor_icons.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -199,7 +200,7 @@ class _BasketList extends StatelessWidget {
         SectionHeader(
           key: const Key('laundry-section-cleaning'),
           leading: Icon(
-            Icons.local_laundry_service_outlined,
+            PhosphorRegular.washingMachine,
             size: 18,
             color: theme.colorScheme.primary,
           ),
@@ -224,7 +225,7 @@ class _BasketList extends StatelessWidget {
         SectionHeader(
           key: const Key('laundry-section-drying'),
           leading: Icon(
-            Icons.dry_outlined,
+            PhosphorRegular.wind,
             size: 18,
             color: theme.colorScheme.primary,
           ),
@@ -297,7 +298,7 @@ class _BasketSummary extends StatelessWidget {
           child: FilledButton.icon(
             key: const Key('laundry-wash-all'),
             onPressed: onWashAll,
-            icon: const Icon(Icons.local_laundry_service_outlined, size: 18),
+            icon: const Icon(PhosphorRegular.washingMachine, size: 18),
             label: const Text('洗衣服'),
           ),
         ),
@@ -403,8 +404,8 @@ class _LaundryTile extends StatelessWidget {
                 alignment: Alignment.center,
                 child: Icon(
                   item.kind == LaundryKind.shoe
-                      ? Icons.do_not_step_outlined
-                      : Icons.checkroom,
+                      ? PhosphorRegular.sneaker
+                      : PhosphorRegular.coatHanger,
                   size: 20,
                   color: iconFg,
                 ),
@@ -455,7 +456,7 @@ class _LaundryTile extends StatelessWidget {
                       key: Key('laundry-wash-one-$_id'),
                       onPressed: () => actions.markDrying(item),
                       icon: const Icon(
-                        Icons.local_laundry_service_outlined,
+                        PhosphorRegular.washingMachine,
                         size: 16,
                       ),
                       label: const Text('已洗完'),
@@ -486,7 +487,7 @@ class _LaundryTile extends StatelessWidget {
                           ),
                       ],
                       child: _ActionPill(
-                        icon: Icons.timer_outlined,
+                        icon: PhosphorRegular.timer,
                         label: '晾 ${effectiveDryDays(item.dryDays)} 天',
                       ),
                     ),
@@ -551,7 +552,7 @@ class _ActionPill extends StatelessWidget {
             ),
           ),
           Icon(
-            Icons.arrow_drop_down,
+            PhosphorRegular.caretDown,
             size: 18,
             color: theme.colorScheme.primary,
           ),
@@ -569,12 +570,12 @@ class _EmptyBasket extends StatelessWidget {
     return Center(
       child: EmptyState(
         key: const Key('laundry-empty'),
-        icon: Icons.shopping_basket_outlined,
+        icon: PhosphorRegular.basket,
         title: '脏衣篓是空的',
         message: '在首页长按今天穿的衣服拖进篮子，或在衣柜的「更多」里点「放进脏衣篓」。',
         nextHint: '在首页长按今天穿的衣服，拖进脏衣篓；锁定后拖进去只标「待洗」。',
         actionLabel: '回首页搭配',
-        actionIcon: Icons.checkroom,
+        actionIcon: PhosphorRegular.tShirt,
         onAction: () => Navigator.of(context).maybePop(),
       ),
     );

@@ -6,6 +6,7 @@ import 'package:student_overview/data/repositories/weather_repository.dart';
 import 'package:student_overview/domain/weather_merger.dart';
 import 'package:student_overview/features/home/widgets/weather_card.dart';
 import 'package:student_overview/features/home/widgets/weather_now_row.dart';
+import 'package:student_overview/app/icons/phosphor_icons.dart';
 
 HourlyPoint _h(
   int hour, {
@@ -144,15 +145,15 @@ void main() {
   });
 
   test('现象图标映射稳定（晴/多云/阴/雾/雨/雪/雷雨/未知）', () {
-    expect(WeatherNowRow.iconFor('晴'), Icons.wb_sunny_outlined);
-    expect(WeatherNowRow.iconFor('多云'), Icons.wb_cloudy_outlined);
-    expect(WeatherNowRow.iconFor('阴'), Icons.cloud_outlined);
-    expect(WeatherNowRow.iconFor('雾'), Icons.blur_on);
-    expect(WeatherNowRow.iconFor('毛毛雨'), Icons.water_drop_outlined);
-    expect(WeatherNowRow.iconFor('雨'), Icons.water_drop_outlined);
-    expect(WeatherNowRow.iconFor('阵雨'), Icons.water_drop_outlined);
-    expect(WeatherNowRow.iconFor('雪'), Icons.ac_unit);
-    expect(WeatherNowRow.iconFor('雷雨'), Icons.thunderstorm_outlined);
-    expect(WeatherNowRow.iconFor('浮尘'), Icons.cloud_queue);
+    expect(WeatherNowRow.iconFor('晴'), PhosphorRegular.sun);
+    expect(WeatherNowRow.iconFor('多云'), PhosphorRegular.cloudSun);
+    expect(WeatherNowRow.iconFor('阴'), PhosphorRegular.cloud);
+    expect(WeatherNowRow.iconFor('雾'), PhosphorRegular.cloudFog);
+    expect(WeatherNowRow.iconFor('毛毛雨'), PhosphorRegular.cloudRain);
+    expect(WeatherNowRow.iconFor('雨'), PhosphorRegular.cloudRain);
+    expect(WeatherNowRow.iconFor('阵雨'), PhosphorRegular.cloudRain);
+    expect(WeatherNowRow.iconFor('雪'), PhosphorRegular.cloudSnow);
+    expect(WeatherNowRow.iconFor('雷雨'), PhosphorRegular.cloudLightning);
+    expect(WeatherNowRow.iconFor('浮尘'), PhosphorRegular.cloud);
   });
 }

@@ -15,6 +15,7 @@ import 'package:student_overview/features/onboarding/onboarding_page.dart';
 import 'package:student_overview/features/todo/todo_page.dart';
 
 import 'support/focus_fakes.dart';
+import 'package:student_overview/app/icons/phosphor_icons.dart';
 
 /// secure storage 在 widget test 里没有平台通道，用内存实现替身。
 class _FakeStore implements CredentialStore {
@@ -145,7 +146,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: row, matching: find.byIcon(Icons.chevron_right)),
+      find.descendant(of: row, matching: find.byIcon(PhosphorRegular.caretRight)),
       findsOneWidget,
     );
 

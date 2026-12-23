@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'icons/phosphor_icons.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -139,7 +140,7 @@ class _StartupError extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.error_outline, size: 40),
+              const Icon(PhosphorRegular.warningCircle, size: 40),
               const SizedBox(height: 12),
               const Text('启动失败', style: TextStyle(fontSize: 18)),
               const SizedBox(height: 8),
