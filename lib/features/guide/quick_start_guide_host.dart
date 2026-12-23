@@ -11,6 +11,7 @@ import '../timetable/timetable_page.dart';
 import 'guide_anchors.dart';
 import 'guide_content.dart';
 import 'guide_controller.dart';
+import 'guide_reveal.dart';
 import 'quick_start_guide_overlay.dart';
 
 /// 新手引导宿主：挂在 `MaterialApp.builder` 里、盖在 Navigator 之上。
@@ -21,12 +22,19 @@ import 'quick_start_guide_overlay.dart';
 ///    等首启完成 invalidate `profileProvider` 后再触发）。
 /// 2. **路由联动**：课表步（第 3 步）自动 push `TimetablePage`；离开课表步
 ///    或引导结束 / 从设置·帮助中心重放时 `popUntil(isFirst)` 回首页。
-/// 3. **锚点测量**：按当前步骤的锚点 id 连续测量若干帧（容忍路由转场、滚动、
-///    入场动画），矩形变化才 setState；有上限并会自己停下，不会拖死
-///    `pumpAndSettle`。锚点缺失时只画整屏遮罩 + 卡片（优雅降级）。
-///
-/// 首页滚动由首页自己监听步骤（`scrollAnchor`）；本宿主不滚动页面。
-/// 系统返回键在引导期间不强制拦截（已知边界，见 R21 报告）。
+/// 3. **逐帧测量**（R21 补丁 W2）：引导激活期间挂一个 persistent frame
+///    callback，每帧结束后按当前步骤重测锚点（含滚动、异步加载、转场），
+///    矩形变了才 setState；变化后补一帧确认稳定。引导关闭即摘掉，空闲时
+///    不排帧，不会拖住 `pumpAndSettle`；不再有「稳定就停、之后失效」的
+///    30 帧上限。
+/// 4. **目标完整可见**（W3）：锚点稳定后按卡片实际顶边把目标滚进「卡片
+///    以上可见区」（见 [revealGuideStep]）；页面底部预留卡片高度，余下内容
+///    可继续拖动看全。
+/// 5. **遮挡与滚动**（W1）：蒙层只拦点击；蒙层上的纵向拖动经 [onScrollBy]
+///    转发给当前页主滚动体（见 [GuideScrollTargets]）。
+/// 6. **系统返回键**（W4）：引导激活期间 `didPopRoute` 吞掉返回（不 pop
+///    首页）；课表步的课表路由用 `PopScope(canPop: false)` 挡住 `maybePop`
+///    （不 pop 课表、不退化整屏遮罩）；跳过 / 完成 / 下一步离开后恢复。
 class QuickStartGuideHost extends ConsumerStatefulWidget {
   const QuickStartGuideHost({
     super.key,
@@ -45,14 +53,15 @@ class QuickStartGuideHost extends ConsumerStatefulWidget {
       _QuickStartGuideHostState();
 }
 
-class _QuickStartGuideHostState extends ConsumerState<QuickStartGuideHost> {
+class _QuickStartGuideHostState extends ConsumerState<QuickStartGuideHost>
+    with WidgetsBindingObserver {
   /// 首启自动弹本次运行只处理一次。
   bool _autoHandled = false;
 
   /// 是否由引导宿主推入了课表页（离开课表步 / 引导结束时负责 pop 回首页）。
   bool _timetablePushed = false;
 
-  /// 步骤/会话变化后的同步（路由 + 清理 + 测量）每帧只排一次。
+  /// 步骤/会话变化后的路由同步每帧只排一次。
   bool _syncScheduled = false;
 
   /// 上一次已同步的会话键（`stepIndex:replay`；null = 无引导）。
@@ -61,9 +70,53 @@ class _QuickStartGuideHostState extends ConsumerState<QuickStartGuideHost> {
   /// 当前步骤量到的锚点矩形（id → 屏幕矩形）；未量到的不画洞。
   Map<String, Rect> _anchorRects = <String, Rect>{};
 
-  /// 测量循环代数：步骤一变就 +1，让正在等下一帧的旧循环重新计数。
-  int _measureToken = 0;
-  bool _measureScheduled = false;
+  /// 上一帧各锚点的有序矩形（含 null），用于判断「锚点是否已稳定」。
+  List<Rect?>? _lastOrderedAnchors;
+
+  /// 已经把定位（W3）做完的步骤键；null / 旧值 = 本步还没定位。
+  String? _revealKey;
+
+  /// 量卡片实际顶边 / 高度用的 Key（卡片在 overlay 里）。
+  final GlobalKey _cardKey = GlobalKey(debugLabel: 'guide-card-measure');
+
+  /// 是否正在逐帧测量（引导激活 = true；关闭后回调直接返回，不做任何事）。
+  ///
+  /// `SchedulerBinding` 没有移除 persistent 回调的接口，所以回调只在
+  /// initState 挂一次、由该开关控制启停；它不会自己排帧，空闲时不产生帧。
+  bool _measuring = false;
+  late final FrameCallback _frameHook = _onGuideFrame;
+
+  // ---------------------------------------------------------------------------
+  // 生命周期 / 系统返回键（W4）
+  // ---------------------------------------------------------------------------
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    SchedulerBinding.instance.addPersistentFrameCallback(_frameHook);
+    attachGuideHost();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _measuring = false;
+    _setCardInset(0);
+    detachGuideHost();
+    super.dispose();
+  }
+
+  /// 引导激活期间吞掉系统返回：不 pop 当前页。
+  ///
+  /// 首页是首个路由，`WidgetsApp` 的 `maybePop` 返回 false 后才轮到本宿主；
+  /// 课表步的课表路由由 push 时的 `PopScope(canPop: false)` 直接挡住
+  /// `maybePop`（见 [_syncRoute]），不会先被 `WidgetsApp` pop 掉。
+  @override
+  Future<bool> didPopRoute() async {
+    if (!mounted) return false;
+    return ref.read(guideControllerProvider) != null;
+  }
 
   // ---------------------------------------------------------------------------
   // 首启自动弹
@@ -85,7 +138,7 @@ class _QuickStartGuideHostState extends ConsumerState<QuickStartGuideHost> {
   }
 
   // ---------------------------------------------------------------------------
-  // 步骤变化 → 路由同步 + 锚点测量
+  // 步骤变化 → 路由同步
   // ---------------------------------------------------------------------------
 
   void _scheduleSync() {
@@ -100,18 +153,8 @@ class _QuickStartGuideHostState extends ConsumerState<QuickStartGuideHost> {
           : '${session.stepIndex}:${session.replay}';
       if (key != _syncKey) {
         _syncKey = key;
-        // 步骤切换：先清掉上一步的洞（避免旧位置残留），再重新测量。
-        if (_anchorRects.isNotEmpty) {
-          setState(() => _anchorRects = <String, Rect>{});
-        }
       }
       _syncRoute();
-      if (session != null) {
-        _requestMeasure();
-      } else {
-        // 引导结束：让可能还在跑的测量循环下一帧自行退出。
-        _measureToken++;
-      }
     });
   }
 
@@ -128,13 +171,19 @@ class _QuickStartGuideHostState extends ConsumerState<QuickStartGuideHost> {
       _timetablePushed = false;
       return;
     }
-    final step = kGuideSteps[session.stepIndex.clamp(0, kGuideSteps.length - 1)];
+    final step =
+        kGuideSteps[session.stepIndex.clamp(0, kGuideSteps.length - 1)];
     if (step.page == GuideStepPage.timetable) {
       if (!_timetablePushed) {
         _timetablePushed = true;
         unawaited(
           nav.push(
-            MaterialPageRoute<void>(builder: (_) => const TimetablePage()),
+            MaterialPageRoute<void>(
+              // 引导期间系统返回不 pop 课表（W4）：PopScope 让 maybePop 走
+              // doNotPop 并消费掉；引导结束 / 离开课表步由宿主 popUntil 回首页。
+              builder: (_) =>
+                  const PopScope(canPop: false, child: TimetablePage()),
+            ),
           ),
         );
       }
@@ -148,38 +197,30 @@ class _QuickStartGuideHostState extends ConsumerState<QuickStartGuideHost> {
   }
 
   // ---------------------------------------------------------------------------
-  // 锚点测量（容忍转场/滚动：逐帧量，连续稳定即停，有上限）
+  // 逐帧测量 + 定位（W2 / W3）
   // ---------------------------------------------------------------------------
 
-  void _requestMeasure() {
-    _measureToken++;
-    if (_measureScheduled) return;
-    _measureScheduled = true;
+  /// 只在本帧锚点刚变、还没定位完时补一帧确认稳定；空闲时不排帧。
+  void _scheduleMeasureFrame() {
+    if (!_measuring) return;
     SchedulerBinding.instance.scheduleFrame();
-    SchedulerBinding.instance.addPostFrameCallback(
-      (_) => _measureTick(1, null, 0, _measureToken),
-    );
   }
 
-  /// 量一帧。`frame` 从 1 起；`prev` 是上一帧各锚点的矩形（含 null）；
-  /// `stable` 是连续与上一帧一致的次数；`token` 用来识别步骤是否又变了。
-  void _measureTick(int frame, List<Rect?>? prev, int stable, int token) {
-    if (!mounted) {
-      _measureScheduled = false;
-      return;
-    }
-    if (token != _measureToken) {
-      // 测量途中步骤又变了：按最新步骤重新计数。
-      token = _measureToken;
-      prev = null;
-      stable = 0;
-    }
+  void _onGuideFrame(Duration _) {
+    if (!mounted || !_measuring) return;
     final session = ref.read(guideControllerProvider);
     if (session == null) {
-      _measureScheduled = false;
+      // 引导关闭：摘掉逐帧测量并清掉残留（页面底部留白归零）。
+      _measuring = false;
+      _resetGuideGeometry();
       return;
     }
-    final step = kGuideSteps[session.stepIndex.clamp(0, kGuideSteps.length - 1)];
+    _tick(session);
+  }
+
+  void _tick(GuideSession session) {
+    final step =
+        kGuideSteps[session.stepIndex.clamp(0, kGuideSteps.length - 1)];
     final measured = <String, Rect>{};
     final ordered = <Rect?>[];
     for (final id in step.anchors) {
@@ -187,32 +228,77 @@ class _QuickStartGuideHostState extends ConsumerState<QuickStartGuideHost> {
       ordered.add(rect);
       if (rect != null) measured[id] = rect;
     }
-    // 只保留当前步骤的锚点；矩形变了才 setState。
+    // 矩形变了才 setState；连续滚动 / 转场时逐帧跟随。
     if (!_sameRectMaps(_anchorRects, measured)) {
       setState(() => _anchorRects = measured);
     }
 
-    final unchanged =
-        prev != null && _sameNullableRects(prev, ordered);
-    final nextStable = unchanged ? stable + 1 : 0;
-    final allMissing = measured.isEmpty;
+    // 卡片实际高度 → 页面底部留白（内容滚到卡片上方，余下的才看得到）。
+    final card = _cardBox();
+    if (card != null) _setCardInset(card.size.height);
 
-    // 连续 3 帧一致（stable >= 2）即停；最多 30 帧；
-    // 锚点全缺失（未挂载/当前页没有）时最多量 6 帧就放弃，只画整屏遮罩。
-    const maxFrames = 30;
-    const maxMissingFrames = 6;
-    const stableNeeded = 2;
-    final done = frame >= maxFrames ||
-        (unchanged && nextStable >= stableNeeded) ||
-        (allMissing && frame >= maxMissingFrames);
-    if (done) {
-      _measureScheduled = false;
+    final unchanged =
+        _lastOrderedAnchors != null &&
+        _sameNullableRects(_lastOrderedAnchors!, ordered);
+    _lastOrderedAnchors = ordered;
+
+    final key = '${session.stepIndex}:${session.replay}';
+    if (key == _revealKey) return;
+    if (!unchanged) {
+      // 本帧锚点刚变（转场 / 滚动 / 懒加载中）：再要一帧确认稳定，避免拿
+      // 转场中途的坐标去滚页面。
+      _scheduleMeasureFrame();
       return;
     }
-    SchedulerBinding.instance.scheduleFrame();
-    SchedulerBinding.instance.addPostFrameCallback(
-      (_) => _measureTick(frame + 1, ordered, nextStable, token),
+    // 锚点已稳定：按卡片实际顶边把目标滚进「卡片以上可见区」。
+    if (revealGuideStep(step: step, cardTop: _guideCardTop())) {
+      _revealKey = key;
+    } else {
+      // 页面 / 锚点还没就绪（如课表页正在 push）：下一帧再试。
+      _scheduleMeasureFrame();
+    }
+  }
+
+  void _resetGuideGeometry() {
+    _lastOrderedAnchors = null;
+    _revealKey = null;
+    _setCardInset(0);
+    if (_anchorRects.isNotEmpty) {
+      setState(() => _anchorRects = <String, Rect>{});
+    }
+  }
+
+  RenderBox? _cardBox() {
+    final ro = _cardKey.currentContext?.findRenderObject();
+    if (ro is! RenderBox || !ro.attached || !ro.hasSize) return null;
+    return ro;
+  }
+
+  double? _guideCardTop() => _cardBox()?.localToGlobal(Offset.zero).dy;
+
+  void _setCardInset(double value) {
+    if ((guideCardBottomInset.value - value).abs() <= 0.5) return;
+    guideCardBottomInset.value = value;
+  }
+
+  /// 蒙层上的竖直拖动 → 当前步骤所在页的主滚动体（W1）。
+  void _scrollGuidePage(double fingerDelta) {
+    final session = ref.read(guideControllerProvider);
+    if (session == null) return;
+    final step =
+        kGuideSteps[session.stepIndex.clamp(0, kGuideSteps.length - 1)];
+    final controller = GuideScrollTargets.of(step.page)?.controller;
+    if (controller == null || !controller.hasClients) return;
+    final position = controller.position;
+    if (!position.hasContentDimensions) return;
+    // 手指上移（负）= 内容上移 = 滚动偏移增加。
+    final next = (position.pixels - fingerDelta).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
     );
+    if ((next - position.pixels).abs() > 0.01) {
+      position.jumpTo(next.toDouble());
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -224,18 +310,23 @@ class _QuickStartGuideHostState extends ConsumerState<QuickStartGuideHost> {
     final profile = ref.watch(profileProvider);
     _maybeAutoStart(profile);
 
-    // 状态机变化（开始/上一步/下一步/跳过/完成/重放）→ 路由与测量同步。
+    // 状态机变化（开始/上一步/下一步/跳过/完成/重放）→ 路由同步。
     ref.listen<GuideSession?>(guideControllerProvider, (prev, next) {
       if (prev == next) return;
       _scheduleSync();
     });
 
     final session = ref.watch(guideControllerProvider);
-    final key =
-        session == null ? null : '${session.stepIndex}:${session.replay}';
+    final key = session == null
+        ? null
+        : '${session.stepIndex}:${session.replay}';
     if (key != _syncKey && !_syncScheduled) {
       // 宿主重建时若引导已在进行（例如宿主晚于会话挂载）：补一次同步。
       _scheduleSync();
+    }
+    if (session != null && !_measuring) {
+      // 引导刚激活：逐帧回调早已挂上（本帧结束后就会跑），这里只开开关。
+      _measuring = true;
     }
 
     final step = session == null
@@ -251,20 +342,13 @@ class _QuickStartGuideHostState extends ConsumerState<QuickStartGuideHost> {
       fit: StackFit.expand,
       children: [
         // 整个 Navigator 在引导层之下；引导期间遮罩阻断下层点击。
-        // 锚点尺寸变化（内容异步加载/展开）时重跑一次有界测量，避免高亮洞停在旧尺寸。
-        NotificationListener<SizeChangedLayoutNotification>(
-          onNotification: (_) {
-            if (ref.read(guideControllerProvider) != null) {
-              _requestMeasure();
-            }
-            return false;
-          },
-          child: widget.child,
-        ),
+        widget.child,
         if (session != null)
           QuickStartGuideOverlay(
             stepIndex: session.stepIndex,
             holes: holes,
+            cardKey: _cardKey,
+            onScrollBy: _scrollGuidePage,
             onSkip: () {
               unawaited(ref.read(guideControllerProvider.notifier).skip());
             },

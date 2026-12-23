@@ -9,6 +9,7 @@ import '../../core/constants/enums.dart';
 import '../guide/guide_anchors.dart';
 import '../guide/guide_content.dart';
 import '../guide/guide_controller.dart';
+import '../guide/guide_reveal.dart';
 import '../help/help_content.dart';
 import '../help/help_sheet.dart';
 import '../settings/settings_page.dart';
@@ -44,15 +45,17 @@ class _HomePageState extends ConsumerState<HomePage> {
     final now = ref.watch(outfitClockProvider)();
     final theme = Theme.of(context);
 
-    // 引导换步时把目标锚点滚进可视区；只做滚动，不接管引导状态。
+    // 引导宿主在树里时由宿主统一做逐帧测量 + 卡片感知定位；这里只服务
+    // 「没有宿主」的单页/嵌入场景（如帮助页测试单独挂 HomePage）：换步后按
+    // 当前步骤做一次基础定位（没有卡片 → 以视口底为界，见 revealGuideStep）。
     ref.listen<GuideSession?>(guideControllerProvider, (previous, next) {
-      if (next == null) return;
+      if (next == null || guideHostAttached) return;
       final index = next.stepIndex.clamp(0, kGuideSteps.length - 1);
       final step = kGuideSteps[index];
       if (step.page != GuideStepPage.home) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        _revealGuideStep(step);
+        revealGuideStep(step: step, cardTop: null);
       });
     });
 
@@ -95,109 +98,78 @@ class _HomePageState extends ConsumerState<HomePage> {
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          ref.invalidate(weatherProvider);
-          await ref.read(weatherProvider.future);
-        },
-        child: ListView(
-          controller: _scroll,
-          padding: AppSpacing.pagePadding,
-          children: [
-            GuideAnchor(
-              id: GuideAnchorIds.homeWeather,
-              child: weather.when(
-                loading: () => const _LoadingCard(),
-                error: (e, _) => _ErrorCard(
-                  message: '天气加载出错',
-                  onRetry: () => ref.invalidate(weatherProvider),
-                ),
-                data: (result) {
-                  if (result == null) {
-                    return const _ErrorCard(message: '还没有选择城市');
-                  }
-                  return WeatherCard(
-                    result: result,
-                    cityName: city?.name ?? '当前城市',
-                    onRetry: () => ref.invalidate(weatherProvider),
-                    now: now,
-                  );
-                },
+      // 引导换步 / 滚动时由宿主按卡片实际顶边把目标滚进「卡片以上可见区」；
+      // 这里只登记主滚动体，并把卡片高度留到列表底部（内容能滚到卡片上方）。
+      body: GuideScrollArea(
+        page: GuideStepPage.home,
+        controller: _scroll,
+        child: ValueListenableBuilder<double>(
+          valueListenable: guideCardBottomInset,
+          builder: (context, inset, _) => RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(weatherProvider);
+              await ref.read(weatherProvider.future);
+            },
+            child: ListView(
+              controller: _scroll,
+              // 首页内容不长：整页常驻（≈ 内容总高），引导才量得到/滚得到
+              // 待办、专注等首屏外的锚点，洞与定位才稳定。
+              scrollCacheExtent: const ScrollCacheExtent.pixels(2400),
+              padding: AppSpacing.pagePadding.copyWith(
+                bottom: AppSpacing.pagePadding.bottom + inset,
               ),
+              children: [
+                GuideAnchor(
+                  id: GuideAnchorIds.homeWeather,
+                  child: weather.when(
+                    loading: () => const _LoadingCard(),
+                    error: (e, _) => _ErrorCard(
+                      message: '天气加载出错',
+                      onRetry: () => ref.invalidate(weatherProvider),
+                    ),
+                    data: (result) {
+                      if (result == null) {
+                        return const _ErrorCard(message: '还没有选择城市');
+                      }
+                      return WeatherCard(
+                        result: result,
+                        cityName: city?.name ?? '当前城市',
+                        onRetry: () => ref.invalidate(weatherProvider),
+                        now: now,
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                const _PeSelector(),
+                const SizedBox(height: AppSpacing.md),
+                const GuideAnchor(
+                  id: GuideAnchorIds.homeOutfit,
+                  child: TodayOutfitSection(),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                const GuideAnchor(
+                  id: GuideAnchorIds.homeTodo,
+                  child: HomeTodoCard(),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                const GuideAnchor(
+                  id: GuideAnchorIds.homeFocus,
+                  child: HomeFocusCard(),
+                ),
+                const SizedBox(height: AppSpacing.xl),
+                Text(
+                  '推荐基于「体温需求 ≈ 衣物热阻」的估算模型，'
+                  '参数尚未用真实反馈标定，仅供参考。',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
             ),
-            const SizedBox(height: AppSpacing.md),
-            const _PeSelector(),
-            const SizedBox(height: AppSpacing.md),
-            const GuideAnchor(
-              id: GuideAnchorIds.homeOutfit,
-              child: TodayOutfitSection(),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            const GuideAnchor(
-              id: GuideAnchorIds.homeTodo,
-              child: HomeTodoCard(),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            const GuideAnchor(
-              id: GuideAnchorIds.homeFocus,
-              child: HomeFocusCard(),
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            Text(
-              '推荐基于「体温需求 ≈ 衣物热阻」的估算模型，'
-              '参数尚未用真实反馈标定，仅供参考。',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
-            ),
-          ],
+          ),
         ),
       ),
     );
-  }
-
-  /// 引导换到首页某一步时，把对应锚点滚进可视区（不播持续动画、失败不崩）。
-  ///
-  /// - 待办步：待办卡在首页下方，`ListView` 懒构建，先跳到最底把卡片建出来，
-  ///   下一帧再把 `home-todo` 对齐到顶部；拿不到锚点就停在最底。
-  /// - 其它步：有 `scrollAnchor` 且已挂载就对齐；否则回到顶部。
-  void _revealGuideStep(GuideStep step) {
-    try {
-      if (!_scroll.hasClients) return;
-      if (step.id == 'todo') {
-        _scroll.jumpTo(_scroll.position.maxScrollExtent);
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
-          _ensureAnchorVisible(GuideAnchorIds.homeTodo);
-        });
-        return;
-      }
-      final anchor = step.scrollAnchor;
-      if (anchor == null) {
-        _scroll.jumpTo(0);
-        return;
-      }
-      if (!_ensureAnchorVisible(anchor) && _scroll.hasClients) {
-        _scroll.jumpTo(0);
-      }
-    } catch (_) {
-      // 滚动只是辅助；任何异常都不影响引导继续。
-    }
-  }
-
-  /// 把已挂载的锚点对齐到视口顶部；未挂载/失败返回 false。
-  bool _ensureAnchorVisible(String id) {
-    try {
-      final anchorContext = GuideAnchors.keyOf(id).currentContext;
-      if (anchorContext == null) return false;
-      Scrollable.ensureVisible(
-        anchorContext,
-        alignment: 0.0,
-        duration: Duration.zero,
-      );
-      return true;
-    } catch (_) {
-      return false;
-    }
   }
 
   void _openWardrobe(BuildContext context) {

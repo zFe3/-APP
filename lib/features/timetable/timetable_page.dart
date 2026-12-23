@@ -17,6 +17,8 @@ import '../../domain/timetable/review_hints.dart';
 import '../../domain/timetable/timetable_importer.dart';
 import '../../domain/timetable/week_mask.dart';
 import '../guide/guide_anchors.dart';
+import '../guide/guide_content.dart';
+import '../guide/guide_reveal.dart';
 import '../help/help_content.dart';
 import '../help/help_sheet.dart';
 import 'pdf_review_page.dart';
@@ -144,6 +146,15 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   bool _busy = false;
   String? _error;
 
+  /// 引导转发拖动 / 定位用的主滚动控制器（网格 / 未排课 / 引导期空态共用）。
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
   /// 识别到哪一步了（给人看的中文），以及逐块识别的进度。
   String? _stage;
   int _stageDone = 0;
@@ -193,9 +204,19 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           ),
         ],
       ),
-      body: GuideAnchor(
-        id: GuideAnchorIds.timetableBody,
-        child: _body(context, slots, semester, unscheduled, periods),
+      // 引导：蒙层上的纵向拖动转发给 `_scroll`；卡片高度变化时重建 body，
+      // 让空态按「卡片以上可见区」居中 / 网格底部留出卡片高度（非引导时等价原样）。
+      body: GuideScrollArea(
+        page: GuideStepPage.timetable,
+        controller: _scroll,
+        child: GuideAnchor(
+          id: GuideAnchorIds.timetableBody,
+          child: ValueListenableBuilder<double>(
+            valueListenable: guideCardBottomInset,
+            builder: (context, _, _) =>
+                _body(context, slots, semester, unscheduled, periods),
+          ),
+        ),
       ),
       bottomNavigationBar: _bottomBar(context),
     );
@@ -469,8 +490,9 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     int maxWeek, {
     required bool hasUnscheduled,
   }) {
-    return Center(
-      child: EmptyState(
+    return _guideAwareCenter(
+      context,
+      EmptyState(
         icon: Icons.event_busy_outlined,
         title: '现在不在学期内',
         message:
@@ -504,11 +526,13 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   ) {
     final theme = Theme.of(context);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(
+      controller: _scroll,
+      padding: EdgeInsets.fromLTRB(
         AppSpacing.lg,
         AppSpacing.lg,
         AppSpacing.lg,
-        32,
+        // 引导期间卡片占住底部：底部多留卡片高度，内容能滚到卡片上方。
+        32 + guideCardBottomInset.value,
       ),
       children: [
         const SectionHeader(title: '未排课'),
@@ -605,8 +629,9 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   }
 
   Widget _empty(BuildContext context) {
-    return Center(
-      child: EmptyState(
+    return _guideAwareCenter(
+      context,
+      EmptyState(
         icon: Icons.calendar_month_outlined,
         title: '还没有课表',
         message:
@@ -639,6 +664,29 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     );
   }
 
+  /// 整页空态：内容放得下时等价于原来的 `Center(child)`（视觉不变）；
+  /// 矮屏内容超高时可上下滚动（不再 RenderFlex overflow）；
+  /// 引导期间卡片占住底部：按「卡片以上可见区」居中并留出卡片高度，
+  /// 内容能滚到卡片上方（滚到底不会被卡片盖住一截）。
+  Widget _guideAwareCenter(BuildContext context, Widget child) {
+    final inset = guideCardBottomInset.value;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final visibleHeight = constraints.maxHeight > inset
+            ? constraints.maxHeight - inset
+            : 0.0;
+        return SingleChildScrollView(
+          controller: _scroll,
+          padding: EdgeInsets.only(bottom: inset),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: visibleHeight),
+            child: Center(child: child),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _grid(
     BuildContext context,
     List<ScheduleSlot> rows,
@@ -667,7 +715,10 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
         _WeekHeader(),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
+            controller: _scroll,
+            padding: EdgeInsets.only(
+              bottom: AppSpacing.xxl + guideCardBottomInset.value,
+            ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

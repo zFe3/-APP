@@ -7,7 +7,9 @@ import 'guide_content.dart';
 ///
 /// 只负责画和回调；步骤状态由 [GuideController] 管，锚点矩形由宿主
 /// `QuickStartGuideHost` 量好后通过 [holes] 传进来（坐标为屏幕逻辑像素）。
-/// 遮罩本身阻断下层点击：只有卡片里的按钮可点，且不依赖 Navigator 路由。
+/// 遮罩阻断下层**点击**（只有卡片里的按钮可点，且不依赖 Navigator 路由）；
+/// 遮罩上的**纵向拖动**不吞掉：经 [onScrollBy] 转发给当前页的主滚动体，
+/// 引导期间页面仍可上下滑动（R21 补丁 W1）。
 class QuickStartGuideOverlay extends StatelessWidget {
   const QuickStartGuideOverlay({
     super.key,
@@ -16,6 +18,8 @@ class QuickStartGuideOverlay extends StatelessWidget {
     required this.onSkip,
     required this.onPrev,
     required this.onNext,
+    this.onScrollBy,
+    this.cardKey,
   });
 
   /// 当前步骤下标（0 起）；越界时收敛到首/末步，避免脏状态崩。
@@ -27,6 +31,13 @@ class QuickStartGuideOverlay extends StatelessWidget {
   final VoidCallback onSkip;
   final VoidCallback onPrev;
   final VoidCallback onNext;
+
+  /// 蒙层上竖直拖动的转发回调：参数是手指位移（逻辑像素，向上为负）。
+  /// 宿主据此滚动当前页；不传时蒙层只拦点击、拖动无效。
+  final ValueChanged<double>? onScrollBy;
+
+  /// 量卡片实际顶边 / 高度用的 Key（宿主据此避让底部卡片，见 W3）。
+  final GlobalKey? cardKey;
 
   @override
   Widget build(BuildContext context) {
@@ -50,20 +61,23 @@ class QuickStartGuideOverlay extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // 1) 遮罩 + 镂空：AbsorbPointer 吞掉整屏点击，下层页面不可操作。
+            // 1) 遮罩 + 镂空：吞掉整屏点击（下层页面不可操作），但把纵向拖动
+            //    转给当前页滚动体（不再用 AbsorbPointer 把拖动手势也吞掉）。
             Positioned.fill(
-              child: AbsorbPointer(
-                absorbing: true,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {},
-                  child: CustomPaint(
-                    key: const Key('guide-spotlight'),
-                    painter: GuideSpotlightPainter(
-                      holes: holes,
-                      barrierColor: Colors.black.withValues(alpha: 0.64),
-                      strokeColor: scheme.primary,
-                    ),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                // 点遮罩 = 什么都不做（只拦下层点击）；纵向拖动转发给当前页。
+                onTap: () {},
+                onVerticalDragUpdate: (details) {
+                  final dy = details.primaryDelta;
+                  if (dy != null) onScrollBy?.call(dy);
+                },
+                child: CustomPaint(
+                  key: const Key('guide-spotlight'),
+                  painter: GuideSpotlightPainter(
+                    holes: holes,
+                    barrierColor: Colors.black.withValues(alpha: 0.64),
+                    strokeColor: scheme.primary,
                   ),
                 ),
               ),
@@ -74,109 +88,118 @@ class QuickStartGuideOverlay extends StatelessWidget {
               right: 0,
               bottom: 0,
               child: ConstrainedBox(
+                key: cardKey,
                 // 小屏 / 大字号时卡片最多占约 2/3 屏，正文区内部滚动，按钮始终可见。
                 constraints: BoxConstraints(maxHeight: screenHeight * 0.68),
-                child: Material(
-                  key: const Key('guide-card'),
-                  color: AppColors.cardOf(context),
-                  surfaceTintColor: Colors.transparent,
-                  elevation: 10,
-                  shadowColor: Colors.black.withValues(alpha: 0.4),
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: AppRadius.sheetTop,
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: SafeArea(
-                    top: false,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.xl,
-                        AppSpacing.lg,
-                        AppSpacing.xl,
-                        AppSpacing.lg,
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.md,
-                                  vertical: AppSpacing.xs,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: scheme.primaryContainer,
-                                  borderRadius: AppRadius.pillAll,
-                                ),
-                                child: Text(
-                                  guideProgressLabel(index),
-                                  key: const Key('guide-progress'),
-                                  style: theme.textTheme.labelMedium?.copyWith(
-                                    color: scheme.onPrimaryContainer,
-                                    fontWeight: FontWeight.w600,
+                // 卡片自身只拦点击/拖动，不让空白处穿透到下面的页面（拖动改由
+                // 卡片正文区滚自己的内容；按钮照常可点）。
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {},
+                  onVerticalDragUpdate: (_) {},
+                  child: Material(
+                    key: const Key('guide-card'),
+                    color: AppColors.cardOf(context),
+                    surfaceTintColor: Colors.transparent,
+                    elevation: 10,
+                    shadowColor: Colors.black.withValues(alpha: 0.4),
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: AppRadius.sheetTop,
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.xl,
+                          AppSpacing.lg,
+                          AppSpacing.xl,
+                          AppSpacing.lg,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.md,
+                                    vertical: AppSpacing.xs,
                                   ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          // 正文区可滚动：小屏 / 长文案时不会顶掉按钮，也不会 overflow。
-                          Flexible(
-                            child: SingleChildScrollView(
-                              key: const Key('guide-scroll'),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    step.title,
-                                    key: const Key('guide-title'),
-                                    style: theme.textTheme.titleMedium
+                                  decoration: BoxDecoration(
+                                    color: scheme.primaryContainer,
+                                    borderRadius: AppRadius.pillAll,
+                                  ),
+                                  child: Text(
+                                    guideProgressLabel(index),
+                                    key: const Key('guide-progress'),
+                                    style: theme.textTheme.labelMedium
                                         ?.copyWith(
-                                          fontWeight: FontWeight.w700,
-                                          color: scheme.onSurface,
+                                          color: scheme.onPrimaryContainer,
+                                          fontWeight: FontWeight.w600,
                                         ),
                                   ),
-                                  const SizedBox(height: AppSpacing.sm),
-                                  Text(
-                                    step.body,
-                                    key: const Key('guide-body'),
-                                    style: theme.textTheme.bodyMedium
-                                        ?.copyWith(
-                                          color: scheme.onSurfaceVariant,
-                                          height: 1.55,
-                                        ),
-                                  ),
-                                ],
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            // 正文区可滚动：小屏 / 长文案时不会顶掉按钮，也不会 overflow。
+                            Flexible(
+                              child: SingleChildScrollView(
+                                key: const Key('guide-scroll'),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      step.title,
+                                      key: const Key('guide-title'),
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                            color: scheme.onSurface,
+                                          ),
+                                    ),
+                                    const SizedBox(height: AppSpacing.sm),
+                                    Text(
+                                      step.body,
+                                      key: const Key('guide-body'),
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            color: scheme.onSurfaceVariant,
+                                            height: 1.55,
+                                          ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          Row(
-                            children: [
-                              TextButton(
-                                key: const Key('guide-skip'),
-                                onPressed: onSkip,
-                                child: const Text('跳过'),
-                              ),
-                              const Spacer(),
-                              TextButton(
-                                key: const Key('guide-prev'),
-                                // 首步禁用但仍显示（保持按钮位置稳定）。
-                                onPressed: isFirst ? null : onPrev,
-                                child: const Text('上一步'),
-                              ),
-                              const SizedBox(width: AppSpacing.sm),
-                              FilledButton(
-                                key: const Key('guide-next'),
-                                onPressed: onNext,
-                                child: Text(isLast ? '完成' : '下一步'),
-                              ),
-                            ],
-                          ),
-                        ],
+                            const SizedBox(height: AppSpacing.md),
+                            Row(
+                              children: [
+                                TextButton(
+                                  key: const Key('guide-skip'),
+                                  onPressed: onSkip,
+                                  child: const Text('跳过'),
+                                ),
+                                const Spacer(),
+                                TextButton(
+                                  key: const Key('guide-prev'),
+                                  // 首步禁用但仍显示（保持按钮位置稳定）。
+                                  onPressed: isFirst ? null : onPrev,
+                                  child: const Text('上一步'),
+                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                                FilledButton(
+                                  key: const Key('guide-next'),
+                                  onPressed: onNext,
+                                  child: Text(isLast ? '完成' : '下一步'),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
