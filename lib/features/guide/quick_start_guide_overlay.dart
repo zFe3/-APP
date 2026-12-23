@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/design_tokens.dart';
+import '../../app/widgets/app_motion.dart';
 import 'guide_content.dart';
 
 /// 新手引导蒙层：全屏半透明遮罩 + 目标锚点镂空高亮 + 底部固定分步卡片。
@@ -73,14 +74,11 @@ class QuickStartGuideOverlay extends StatelessWidget {
                   final dy = details.primaryDelta;
                   if (dy != null) onScrollBy?.call(dy);
                 },
-                child: CustomPaint(
-                  key: const Key('guide-spotlight'),
-                  painter: GuideSpotlightPainter(
-                    holes: holes,
-                    barrierColor: Colors.black.withValues(alpha: 0.64),
-                    strokeColor: scheme.primary,
-                    holeRadius: tokens.radii.lg,
-                  ),
+                child: _AnimatedSpotlight(
+                  holes: holes,
+                  barrierColor: Colors.black.withValues(alpha: 0.64),
+                  strokeColor: scheme.primary,
+                  holeRadius: tokens.radii.lg,
                 ),
               ),
             ),
@@ -111,9 +109,14 @@ class QuickStartGuideOverlay extends StatelessWidget {
                       ),
                     ),
                     clipBehavior: Clip.antiAlias,
-                    child: SafeArea(
-                      top: false,
-                      child: Padding(
+                    // 步骤切换：新内容 200ms 淡入 + 轻微上移（AppReveal；减弱动效
+                    // 只剩 120ms 淡入、无位移）。旧内容不保留第二份 → 不会出现同 Key
+                    // 双实例；离开直接切换（比进入更快，不拖住状态机/测试）。
+                    child: AppReveal(
+                      key: ValueKey('guide-card-enter-$index'),
+                      child: SafeArea(
+                        top: false,
+                        child: Padding(
                         // B 换肤适配：上下内边距 lg→md、两处组间距 md→sm、正文行高
                         // 1.55→1.45，抵消字号 14→15 的增高，保持 R21 矮屏（320×480）
                         // 「空态入口可滚到卡片上方且不被滚出屏幕」的几何余量。
@@ -129,24 +132,29 @@ class QuickStartGuideOverlay extends StatelessWidget {
                           children: [
                             Row(
                               children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: AppSpacing.md,
-                                    vertical: AppSpacing.xs,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: scheme.primaryContainer,
-                                    borderRadius:
-                                        BorderRadius.circular(tokens.radii.pill),
-                                  ),
-                                  child: Text(
-                                    guideProgressLabel(index),
-                                    key: const Key('guide-progress'),
-                                    style: theme.textTheme.labelMedium
-                                        ?.copyWith(
-                                          color: scheme.onPrimaryContainer,
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                                AppReveal(
+                                  key: ValueKey('guide-progress-enter-$index'),
+                                  duration: AppMotion.fast,
+                                  offsetY: 2,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: AppSpacing.md,
+                                      vertical: AppSpacing.xs,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: scheme.primaryContainer,
+                                      borderRadius:
+                                          BorderRadius.circular(tokens.radii.pill),
+                                    ),
+                                    child: Text(
+                                      guideProgressLabel(index),
+                                      key: const Key('guide-progress'),
+                                      style: theme.textTheme.labelMedium
+                                          ?.copyWith(
+                                            color: scheme.onPrimaryContainer,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
                                   ),
                                 ),
                               ],
@@ -186,27 +194,34 @@ class QuickStartGuideOverlay extends StatelessWidget {
                             const SizedBox(height: AppSpacing.sm),
                             Row(
                               children: [
-                                TextButton(
-                                  key: const Key('guide-skip'),
-                                  onPressed: onSkip,
-                                  child: const Text('跳过'),
+                                PressScale(
+                                  child: TextButton(
+                                    key: const Key('guide-skip'),
+                                    onPressed: onSkip,
+                                    child: const Text('跳过'),
+                                  ),
                                 ),
                                 const Spacer(),
-                                TextButton(
-                                  key: const Key('guide-prev'),
-                                  // 首步禁用但仍显示（保持按钮位置稳定）。
-                                  onPressed: isFirst ? null : onPrev,
-                                  child: const Text('上一步'),
+                                PressScale(
+                                  child: TextButton(
+                                    key: const Key('guide-prev'),
+                                    // 首步禁用但仍显示（保持按钮位置稳定）。
+                                    onPressed: isFirst ? null : onPrev,
+                                    child: const Text('上一步'),
+                                  ),
                                 ),
                                 const SizedBox(width: AppSpacing.sm),
-                                FilledButton(
-                                  key: const Key('guide-next'),
-                                  onPressed: onNext,
-                                  child: Text(isLast ? '完成' : '下一步'),
+                                PressScale(
+                                  child: FilledButton(
+                                    key: const Key('guide-next'),
+                                    onPressed: onNext,
+                                    child: Text(isLast ? '完成' : '下一步'),
+                                  ),
                                 ),
                               ],
                             ),
                           ],
+                        ),
                         ),
                       ),
                     ),
@@ -218,6 +233,109 @@ class QuickStartGuideOverlay extends StatelessWidget {
         ),
         builder: (context, t, child) => Opacity(opacity: t, child: child),
       ),
+    );
+  }
+}
+
+/// 高亮洞过渡：同数量（如滚动/换锚点）时 ~200ms 矩形插值；数量变化/空/减弱动效
+/// 直接切换（保持 R21「单帧测量即最新洞」的断言与滚动手感）。
+///
+/// - 用 `AnimationController`（非循环）：滚动中每次 holes 更新从当前显示值续到新值；
+///   滚动停止后 200ms 内收敛；结束后不再排帧（空闲可 `pumpAndSettle`）。
+/// - 减弱动效（`MediaQuery.disableAnimations`）不插值，洞直接到位。
+class _AnimatedSpotlight extends StatefulWidget {
+  const _AnimatedSpotlight({
+    required this.holes,
+    required this.barrierColor,
+    required this.strokeColor,
+    required this.holeRadius,
+  });
+
+  final List<Rect> holes;
+  final Color barrierColor;
+  final Color strokeColor;
+  final double holeRadius;
+
+  @override
+  State<_AnimatedSpotlight> createState() => _AnimatedSpotlightState();
+}
+
+class _AnimatedSpotlightState extends State<_AnimatedSpotlight>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: AppMotion.base,
+  );
+
+  late List<Rect> _from;
+  late List<Rect> _to;
+  bool _animating = false;
+  bool _reduced = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _from = List<Rect>.of(widget.holes);
+    _to = List<Rect>.of(widget.holes);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduced = AppMotion.reduced(context);
+  }
+
+  @override
+  void didUpdateWidget(covariant _AnimatedSpotlight oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_sameRects(oldWidget.holes, widget.holes)) return;
+    final canAnimate = !_reduced &&
+        oldWidget.holes.isNotEmpty &&
+        widget.holes.isNotEmpty &&
+        oldWidget.holes.length == widget.holes.length;
+    _controller.stop();
+    if (!canAnimate) {
+      // 首帧/多洞↔单洞/空列表/减弱动效：直接到位（R21 单帧断言仍成立）。
+      _from = List<Rect>.of(widget.holes);
+      _to = List<Rect>.of(widget.holes);
+      _animating = false;
+      return;
+    }
+    _from = _displayedHoles();
+    _to = List<Rect>.of(widget.holes);
+    _animating = true;
+    _controller.forward(from: 0);
+  }
+
+  List<Rect> _displayedHoles() {
+    if (!_animating) return _to;
+    final t = AppMotion.easeOut.transform(_controller.value);
+    return <Rect>[
+      for (var i = 0; i < _to.length; i++) Rect.lerp(_from[i], _to[i], t)!,
+    ];
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        return CustomPaint(
+          key: const Key('guide-spotlight'),
+          painter: GuideSpotlightPainter(
+            holes: _displayedHoles(),
+            barrierColor: widget.barrierColor,
+            strokeColor: widget.strokeColor,
+            holeRadius: widget.holeRadius,
+          ),
+        );
+      },
     );
   }
 }
