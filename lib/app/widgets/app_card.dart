@@ -12,7 +12,7 @@ enum AppCardTone {
   inset,
 }
 
-/// 统一卡片：圆角 16、纸面色、1px 描边、亮色极轻阴影；可点卡片带 0.985 按压反馈。
+/// 统一卡片：圆角/描边/阴影从主题包令牌读（默认 B：20、1px、柔影两层）；可点卡片带 0.985 按压反馈。
 ///
 /// 替换各页裸 `Card`，保证「窗口（画布）/ 卡片（纸面）/ 内容」三层一致。
 class AppCard extends StatelessWidget {
@@ -23,7 +23,7 @@ class AppCard extends StatelessWidget {
     this.margin = EdgeInsets.zero,
     this.onTap,
     this.tone = AppCardTone.raised,
-    this.radius = AppRadius.lg,
+    this.radius,
     this.pressScale = AppMotion.cardPressScale,
     this.color,
     this.semanticLabel,
@@ -35,7 +35,8 @@ class AppCard extends StatelessWidget {
   final EdgeInsetsGeometry margin;
   final VoidCallback? onTap;
   final AppCardTone tone;
-  final double radius;
+  /// 覆盖主题包的卡片圆角（默认取 `AppThemeTokens.shapes.cardRadius`）。
+  final double? radius;
   final double pressScale;
   final Color? color;
 
@@ -48,7 +49,9 @@ class AppCard extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final radiusBorder = BorderRadius.circular(radius);
+    final tokens = AppThemeTokens.of(context);
+    final radiusBorder =
+        BorderRadius.circular(radius ?? tokens.shapes.cardRadius);
     final bg = color ??
         (tone == AppCardTone.inset
             ? AppColors.sunkenOf(context)
@@ -67,11 +70,13 @@ class AppCard extends StatelessWidget {
           : InkWell(onTap: onTap, child: Padding(padding: padding, child: child)),
     );
 
-    if (tone == AppCardTone.raised && !isDark) {
+    if (tone == AppCardTone.raised &&
+        !isDark &&
+        tokens.cardShadows.isNotEmpty) {
       body = DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: radiusBorder,
-          boxShadow: AppShadows.lightCard,
+          boxShadow: tokens.cardShadows,
         ),
         child: body,
       );

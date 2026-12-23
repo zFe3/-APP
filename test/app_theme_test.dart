@@ -35,18 +35,18 @@ void main() {
 
     test('字阶：display/title/body/caption 的 size/weight/height 且颜色显式', () {
       final t = theme.textTheme;
-      expect(t.displayMedium!.fontSize, 44);
+      expect(t.displayMedium!.fontSize, 46);
       expect(t.displayMedium!.fontWeight, FontWeight.w700);
       expect(t.displayMedium!.height, 1.05);
       expect(t.titleLarge!.fontSize, 20);
       expect(t.titleLarge!.fontWeight, FontWeight.w700);
       expect(t.titleMedium!.fontSize, 16);
       expect(t.titleMedium!.fontWeight, FontWeight.w600);
-      expect(t.bodyMedium!.fontSize, 14);
-      expect(t.bodyMedium!.height, 1.5);
+      expect(t.bodyMedium!.fontSize, 15);
+      expect(t.bodyMedium!.height, 1.55);
       expect(t.bodySmall!.fontSize, 13);
       expect(t.bodySmall!.color, AppColors.lightOnVariant);
-      expect(t.labelLarge!.fontSize, 14);
+      expect(t.labelLarge!.fontSize, 13.5);
       expect(t.labelLarge!.fontWeight, FontWeight.w600);
       // 亮色下所有正文/标题样式都必须显式带颜色，不能落回纯黑/纯白。
       expect(t.titleMedium!.color, AppColors.lightOn);
@@ -109,14 +109,14 @@ void main() {
       expect(enabled.borderSide.color, AppColors.lightOutlineVariant);
     });
 
-    test('芯片：默认太阳底、选中 primaryContainer、8 圆角', () {
+    test('芯片：默认太阳底、选中 primaryContainer、全 pill 999', () {
       final chip = theme.chipTheme;
       expect(chip.backgroundColor, AppColors.lightSunken);
       expect(chip.selectedColor, AppColors.lightPrimaryContainer);
       expect(chip.checkmarkColor, AppColors.lightPrimary);
       expect(
         chip.shape,
-        const RoundedRectangleBorder(borderRadius: AppRadius.smAll),
+        const RoundedRectangleBorder(borderRadius: AppRadius.pillAll),
       );
     });
 
@@ -143,7 +143,7 @@ void main() {
       expect(dialog.backgroundColor, AppColors.lightCard);
       expect(
         (dialog.shape! as RoundedRectangleBorder).borderRadius,
-        AppRadius.xlAll,
+        AppRadius.lgAll,
       );
 
       final tile = theme.listTileTheme;
@@ -161,7 +161,7 @@ void main() {
       expect(theme.brightness, Brightness.dark);
       expect(s.brightness, Brightness.dark);
       expect(s.primary, AppColors.darkPrimary);
-      expect(s.onPrimary, const Color(0xFF350D06));
+      expect(s.onPrimary, const Color(0xFF04382F));
       expect(s.surface, AppColors.darkCanvas);
       expect(s.surfaceContainerLowest, AppColors.darkCard);
       expect(s.surfaceContainer, AppColors.darkSunken);

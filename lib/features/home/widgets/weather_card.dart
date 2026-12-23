@@ -238,7 +238,7 @@ class _Notice extends StatelessWidget {
         horizontal: AppSpacing.md,
         vertical: AppSpacing.sm,
       ),
-      decoration: BoxDecoration(color: bg, borderRadius: AppRadius.smAll),
+      decoration: BoxDecoration(color: bg, borderRadius: AppThemeTokens.of(context).radii.smAll),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

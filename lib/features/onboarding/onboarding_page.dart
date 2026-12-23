@@ -390,7 +390,7 @@ class _SectionCard extends StatelessWidget {
                   height: 32,
                   decoration: BoxDecoration(
                     color: scheme.primaryContainer,
-                    borderRadius: AppRadius.smAll,
+                    borderRadius: AppThemeTokens.of(context).radii.smAll,
                   ),
                   alignment: Alignment.center,
                   child: Icon(icon, size: 18, color: scheme.onPrimaryContainer),
@@ -439,7 +439,7 @@ class _TestMessage extends StatelessWidget {
         horizontal: AppSpacing.md,
         vertical: AppSpacing.sm,
       ),
-      decoration: BoxDecoration(color: bg, borderRadius: AppRadius.mdAll),
+      decoration: BoxDecoration(color: bg, borderRadius: AppThemeTokens.of(context).radii.mdAll),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

@@ -398,7 +398,7 @@ class _LaundryTile extends StatelessWidget {
                 height: 36,
                 decoration: BoxDecoration(
                   color: iconBg,
-                  borderRadius: AppRadius.mdAll,
+                  borderRadius: AppThemeTokens.of(context).radii.mdAll,
                 ),
                 alignment: Alignment.center,
                 child: Icon(
@@ -537,7 +537,7 @@ class _ActionPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
         border: Border.all(color: theme.colorScheme.outlineVariant),
-        borderRadius: AppRadius.smAll,
+        borderRadius: AppThemeTokens.of(context).radii.smAll,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

@@ -93,7 +93,7 @@ class HelpEntryTile extends StatelessWidget {
           height: 32,
           decoration: BoxDecoration(
             color: AppColors.sunkenOf(context),
-            borderRadius: AppRadius.smAll,
+            borderRadius: AppThemeTokens.of(context).radii.smAll,
           ),
           alignment: Alignment.center,
           child: Icon(entry.icon, size: 18, color: scheme.primary),

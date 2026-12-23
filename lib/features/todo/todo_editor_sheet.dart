@@ -407,7 +407,7 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
     final theme = Theme.of(context);
     return AppCard(
       tone: AppCardTone.inset,
-      radius: AppRadius.md,
+      radius: AppThemeTokens.of(context).radii.md,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,
         vertical: AppSpacing.sm,
@@ -446,7 +446,7 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
       ),
       decoration: BoxDecoration(
         color: sem.dangerContainer,
-        borderRadius: AppRadius.mdAll,
+        borderRadius: AppThemeTokens.of(context).radii.mdAll,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,

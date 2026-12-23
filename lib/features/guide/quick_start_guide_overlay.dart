@@ -43,6 +43,7 @@ class QuickStartGuideOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = AppThemeTokens.of(context);
     final index = stepIndex.clamp(0, kGuideSteps.length - 1);
     final step = kGuideSteps[index];
     final isFirst = index == 0;
@@ -78,6 +79,7 @@ class QuickStartGuideOverlay extends StatelessWidget {
                     holes: holes,
                     barrierColor: Colors.black.withValues(alpha: 0.64),
                     strokeColor: scheme.primary,
+                    holeRadius: tokens.radii.lg,
                   ),
                 ),
               ),
@@ -99,22 +101,27 @@ class QuickStartGuideOverlay extends StatelessWidget {
                   onVerticalDragUpdate: (_) {},
                   child: Material(
                     key: const Key('guide-card'),
-                    color: AppColors.cardOf(context),
+                    color: tokens.scheme.surfaceContainerLowest,
                     surfaceTintColor: Colors.transparent,
                     elevation: 10,
                     shadowColor: Colors.black.withValues(alpha: 0.4),
-                    shape: const RoundedRectangleBorder(
-                      borderRadius: AppRadius.sheetTop,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(tokens.radii.sheet),
+                      ),
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: SafeArea(
                       top: false,
                       child: Padding(
+                        // B 换肤适配：上下内边距 lg→md、两处组间距 md→sm、正文行高
+                        // 1.55→1.45，抵消字号 14→15 的增高，保持 R21 矮屏（320×480）
+                        // 「空态入口可滚到卡片上方且不被滚出屏幕」的几何余量。
                         padding: const EdgeInsets.fromLTRB(
                           AppSpacing.xl,
-                          AppSpacing.lg,
+                          AppSpacing.md,
                           AppSpacing.xl,
-                          AppSpacing.lg,
+                          AppSpacing.md,
                         ),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -129,7 +136,8 @@ class QuickStartGuideOverlay extends StatelessWidget {
                                   ),
                                   decoration: BoxDecoration(
                                     color: scheme.primaryContainer,
-                                    borderRadius: AppRadius.pillAll,
+                                    borderRadius:
+                                        BorderRadius.circular(tokens.radii.pill),
                                   ),
                                   child: Text(
                                     guideProgressLabel(index),
@@ -143,7 +151,7 @@ class QuickStartGuideOverlay extends StatelessWidget {
                                 ),
                               ],
                             ),
-                            const SizedBox(height: AppSpacing.md),
+                            const SizedBox(height: AppSpacing.sm),
                             // 正文区可滚动：小屏 / 长文案时不会顶掉按钮，也不会 overflow。
                             Flexible(
                               child: SingleChildScrollView(
@@ -168,14 +176,14 @@ class QuickStartGuideOverlay extends StatelessWidget {
                                       style: theme.textTheme.bodyMedium
                                           ?.copyWith(
                                             color: scheme.onSurfaceVariant,
-                                            height: 1.55,
+                                            height: 1.45,
                                           ),
                                     ),
                                   ],
                                 ),
                               ),
                             ),
-                            const SizedBox(height: AppSpacing.md),
+                            const SizedBox(height: AppSpacing.sm),
                             Row(
                               children: [
                                 TextButton(
@@ -223,11 +231,13 @@ class GuideSpotlightPainter extends CustomPainter {
     required this.holes,
     required this.barrierColor,
     required this.strokeColor,
+    this.holeRadius = AppRadius.lg,
   });
 
   final List<Rect> holes;
   final Color barrierColor;
   final Color strokeColor;
+  final double holeRadius;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -237,7 +247,7 @@ class GuideSpotlightPainter extends CustomPainter {
       final cutouts = Path();
       for (final hole in holes) {
         cutouts.addRRect(
-          RRect.fromRectAndRadius(hole, const Radius.circular(AppRadius.lg)),
+          RRect.fromRectAndRadius(hole, Radius.circular(holeRadius)),
         );
       }
       overlay = Path.combine(PathOperation.difference, overlay, cutouts);
@@ -251,7 +261,7 @@ class GuideSpotlightPainter extends CustomPainter {
         ..color = strokeColor;
       for (final hole in holes) {
         canvas.drawRRect(
-          RRect.fromRectAndRadius(hole, const Radius.circular(AppRadius.lg)),
+          RRect.fromRectAndRadius(hole, Radius.circular(holeRadius)),
           stroke,
         );
       }
@@ -262,6 +272,7 @@ class GuideSpotlightPainter extends CustomPainter {
   bool shouldRepaint(covariant GuideSpotlightPainter oldDelegate) {
     return oldDelegate.barrierColor != barrierColor ||
         oldDelegate.strokeColor != strokeColor ||
+        oldDelegate.holeRadius != holeRadius ||
         !_sameRects(oldDelegate.holes, holes);
   }
 }

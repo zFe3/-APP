@@ -734,7 +734,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
               Container(
                 decoration: BoxDecoration(
                   color: scheme.surfaceContainer,
-                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  borderRadius: BorderRadius.circular(AppThemeTokens.of(context).radii.md),
                   border: Border.all(color: scheme.outlineVariant),
                 ),
                 clipBehavior: Clip.antiAlias,
@@ -804,7 +804,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
                       key: const Key('fitting-wardrobe-drop-highlight'),
                       decoration: BoxDecoration(
                         color: scheme.primary.withValues(alpha: 0.10),
-                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        borderRadius: BorderRadius.circular(AppThemeTokens.of(context).radii.md),
                         border: Border.all(color: scheme.primary, width: 2),
                       ),
                     ),

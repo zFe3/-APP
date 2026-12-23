@@ -107,7 +107,7 @@ class _TopicCard extends StatelessWidget {
                 height: 32,
                 decoration: BoxDecoration(
                   color: scheme.primaryContainer,
-                  borderRadius: AppRadius.smAll,
+                  borderRadius: AppThemeTokens.of(context).radii.smAll,
                 ),
                 alignment: Alignment.center,
                 child: Icon(

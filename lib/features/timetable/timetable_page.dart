@@ -1375,7 +1375,7 @@ class _CourseBlock extends StatelessWidget {
 
     return Material(
       color: fill,
-      borderRadius: AppRadius.smAll,
+      borderRadius: AppThemeTokens.of(context).radii.smAll,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -2011,7 +2011,7 @@ class _ReviewPageState extends State<ReviewPage> {
                     ),
                     decoration: BoxDecoration(
                       color: warning.warningContainer,
-                      borderRadius: AppRadius.smAll,
+                      borderRadius: AppThemeTokens.of(context).radii.smAll,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,

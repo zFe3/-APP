@@ -119,7 +119,7 @@ class _SectionHeader extends StatelessWidget {
             height: 16,
             decoration: BoxDecoration(
               color: accent,
-              borderRadius: AppRadius.pillAll,
+              borderRadius: AppThemeTokens.of(context).radii.pillAll,
             ),
           ),
           const SizedBox(width: AppSpacing.sm),
@@ -188,7 +188,7 @@ class _TodoRow extends ConsumerWidget {
             ),
             Expanded(
               child: InkWell(
-                borderRadius: AppRadius.mdAll,
+                borderRadius: AppThemeTokens.of(context).radii.mdAll,
                 onTap: () => showTodoEditor(context, todo: todo),
                 child: Padding(
                   padding: const EdgeInsets.only(

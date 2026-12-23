@@ -173,7 +173,7 @@ class OutfitCard extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   color: scheme.primaryContainer.withValues(alpha: 0.7),
-                  borderRadius: AppRadius.smAll,
+                  borderRadius: AppThemeTokens.of(context).radii.smAll,
                 ),
                 // 锁定态只保留两处锁标记：卡头「已锁定」按钮 + 人形上的锁徽标；
                 // 这条提示只留文字和浅底，不再重复锁图标（用户 12-22 小修）。
@@ -493,7 +493,7 @@ class _MetaBlock extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: AppColors.sunkenOf(context),
-        borderRadius: AppRadius.smAll,
+        borderRadius: AppThemeTokens.of(context).radii.smAll,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -804,7 +804,7 @@ class _Banner extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: AppRadius.smAll,
+        borderRadius: AppThemeTokens.of(context).radii.smAll,
         border: Border.all(color: border, width: 1),
       ),
       child: Row(

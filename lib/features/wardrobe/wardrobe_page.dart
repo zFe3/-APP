@@ -213,7 +213,7 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
             height: 36,
             decoration: BoxDecoration(
               color: iconBackground,
-              borderRadius: AppRadius.mdAll,
+              borderRadius: AppThemeTokens.of(context).radii.mdAll,
             ),
             alignment: Alignment.center,
             child: Icon(icon, size: 20, color: iconForeground),

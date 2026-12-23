@@ -42,7 +42,7 @@ class LaundryBasketButton extends ConsumerWidget {
             curve: AppMotion.easeOut,
             decoration: BoxDecoration(
               color: bg,
-              borderRadius: AppRadius.pillAll,
+              borderRadius: AppThemeTokens.of(context).radii.pillAll,
               // 描边宽度固定为 1：高亮只变色，不改外框几何（拖拽落点中心不漂移）。
               border: Border.all(color: borderColor, width: 1),
             ),

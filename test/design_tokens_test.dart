@@ -40,9 +40,9 @@ void main() {
       expect(AppSpacing.xl, 20);
       expect(AppSpacing.xxl, 24);
       expect(AppRadius.sm, 8);
-      expect(AppRadius.md, 12);
-      expect(AppRadius.lg, 16);
-      expect(AppRadius.xl, 20);
+      expect(AppRadius.md, 14);
+      expect(AppRadius.lg, 20);
+      expect(AppRadius.xl, 24);
       expect(AppRadius.sheet, 28);
     });
 

@@ -337,7 +337,7 @@ void main() {
 
       final title = tester.widget<Text>(find.text('今日推荐'));
       expect(title.style?.fontWeight, FontWeight.w700);
-      expect(title.style?.fontSize, 16);
+      expect(title.style?.fontSize, 18);
       expect(title.style?.color, AppColors.lightOn);
       final subtitle = tester.widget<Text>(find.text('按天气与课表挑一套'));
       expect(subtitle.style?.fontSize, 13);
@@ -718,17 +718,23 @@ void main() {
       );
 
       final brandSoft = badgeDecoration(tester, const Key('badge-brand-soft'));
-      expect(brandSoft.color, AppColors.lightPrimaryContainer);
+      expect(
+        brandSoft.color,
+        AppColors.colorScheme(Brightness.light).secondaryContainer,
+      );
       expect(
         badgeText(tester, const Key('badge-brand-soft')).style?.color,
-        AppColors.lightOnPrimaryContainer,
+        AppColors.colorScheme(Brightness.light).onSecondaryContainer,
       );
 
       final brandFilled = badgeDecoration(
         tester,
         const Key('badge-brand-filled'),
       );
-      expect(brandFilled.color, AppColors.lightPrimary);
+      expect(
+        brandFilled.color,
+        AppColors.colorScheme(Brightness.light).secondary,
+      );
       expect(brandFilled.border, isNull);
       expect(
         badgeText(tester, const Key('badge-brand-filled')).style?.color,

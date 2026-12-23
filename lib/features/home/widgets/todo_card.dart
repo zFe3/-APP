@@ -141,7 +141,7 @@ class _HomeTodoRow extends ConsumerWidget {
         ),
         Expanded(
           child: InkWell(
-            borderRadius: AppRadius.smAll,
+            borderRadius: AppThemeTokens.of(context).radii.smAll,
             onTap: () => showTodoEditor(context, todo: todo),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 5),

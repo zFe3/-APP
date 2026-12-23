@@ -179,7 +179,7 @@ class _CitySearchDialogState extends ConsumerState<CitySearchDialog> {
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: AppColors.sunkenOf(context),
-        borderRadius: AppRadius.mdAll,
+        borderRadius: AppThemeTokens.of(context).radii.mdAll,
       ),
       child: Row(
         children: [
@@ -210,7 +210,7 @@ class _CitySearchDialogState extends ConsumerState<CitySearchDialog> {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: AppColors.sunkenOf(context),
-          borderRadius: AppRadius.smAll,
+          borderRadius: AppThemeTokens.of(context).radii.smAll,
         ),
         child: Icon(
           Icons.location_city_outlined,

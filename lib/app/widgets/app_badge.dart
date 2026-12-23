@@ -2,7 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../design_tokens.dart';
 
-/// 状态徽标语义色：与 `AppSemanticColors` 对齐；对比度都 ≥ 4.5:1（见 token 单测）。
+/// 状态徽标语义色：与主题包语义色对齐；对比度都 ≥ 4.5:1（见 token 单测）。
+///
+/// `brand` 在 B 晨光青绿里是「暖签名」：亮/暗都取 `secondary`（陶土红/暖橘），
+/// 不是主色青绿；主色语义请用 `outline` 或自定义。
 enum AppBadgeTone { neutral, brand, success, warning, danger, info, outline }
 
 /// 小号状态徽标：待洗/手洗/已锁定/优先级/缓存/刚刚好等。
@@ -32,8 +35,9 @@ class AppBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final tokens = AppThemeTokens.of(context);
     final scheme = theme.colorScheme;
-    final sem = AppSemanticColors.of(context);
+    final sem = tokens.semantic;
     final (bg, fg, border) = switch (tone) {
       AppBadgeTone.neutral => (
           filled ? scheme.onSurfaceVariant : AppColors.sunkenOf(context),
@@ -41,9 +45,9 @@ class AppBadge extends StatelessWidget {
           filled ? null : scheme.outlineVariant,
         ),
       AppBadgeTone.brand => (
-          filled ? scheme.primary : scheme.primaryContainer,
-          filled ? scheme.onPrimary : scheme.onPrimaryContainer,
-          filled ? null : scheme.primaryContainer,
+          filled ? scheme.secondary : scheme.secondaryContainer,
+          filled ? scheme.onSecondary : scheme.onSecondaryContainer,
+          filled ? null : scheme.secondaryContainer,
         ),
       AppBadgeTone.success => (
           filled ? sem.success : sem.successContainer,
@@ -72,15 +76,15 @@ class AppBadge extends StatelessWidget {
         ),
     };
     return Container(
-      // 徽标内边距 8/2：横向用标尺 sm=8；纵向 2 是 11px 小字保持紧凑的微调例外
-      // （4 会把徽标撑到 ~22dp，比卡头/行高更抢眼，见 DESIGN.md 例外清单）。
+      // 徽标内边距 8/2：横向用标尺 sm=8；纵向 2 是 12px 小字保持紧凑的微调例外
+      // （4 会把徽标撑到 ~24dp，比卡头/行高更抢眼，见 DESIGN.md 例外清单）。
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.sm,
         vertical: 2,
       ),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        borderRadius: BorderRadius.circular(tokens.shapes.badgeRadius),
         border: border == null ? null : Border.all(color: border),
       ),
       child: Row(
@@ -96,7 +100,7 @@ class AppBadge extends StatelessWidget {
             style: theme.textTheme.labelSmall?.copyWith(
               color: fg,
               fontWeight: FontWeight.w700,
-              fontSize: 11,
+              fontSize: tokens.typeScale.labelSmall,
               height: 1.25,
             ),
           ),

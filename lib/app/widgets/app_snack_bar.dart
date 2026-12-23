@@ -56,10 +56,9 @@ abstract final class AppSnackBar {
     Duration? duration,
   }) {
     final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    // SnackBar 用反色底：亮色主题下是深底，图标取「暗色语义色」才够亮；
-    // 暗色主题下是浅底，图标取「亮色语义色」才够深。
-    final iconPalette = isDark ? AppSemanticColors.light : AppSemanticColors.dark;
+    // B 主题包的反色底在两个亮度下都是深青绿（亮 `#0B4A42` / 暗 `#145046`），
+    // 语义图标统一取「暗色语义色」才够亮（对比度 ≥ 3:1）。
+    final iconPalette = AppSemanticColors.dark;
     final (icon, iconColor) = switch (tone) {
       AppSnackTone.neutral => (Icons.info_outline, scheme.onInverseSurface),
       AppSnackTone.success => (Icons.check_circle_outline, iconPalette.success),

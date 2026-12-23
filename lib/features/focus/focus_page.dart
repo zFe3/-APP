@@ -265,7 +265,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
       ),
       decoration: BoxDecoration(
         color: sem.infoContainer,
-        borderRadius: AppRadius.mdAll,
+        borderRadius: AppThemeTokens.of(context).radii.mdAll,
       ),
       child: Row(
         children: [
@@ -394,7 +394,7 @@ class _TimerCard extends StatelessWidget {
 
     return AppCard(
       margin: EdgeInsets.zero,
-      radius: AppRadius.xl,
+      radius: AppThemeTokens.of(context).radii.xl,
       padding: const EdgeInsets.all(AppSpacing.xl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -440,7 +440,7 @@ class _TimerCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           ClipRRect(
-            borderRadius: AppRadius.pillAll,
+            borderRadius: AppThemeTokens.of(context).radii.pillAll,
             child: LinearProgressIndicator(
               value: progress,
               minHeight: 6,
@@ -458,7 +458,7 @@ class _TimerCard extends StatelessWidget {
               ),
               decoration: BoxDecoration(
                 color: scheme.primaryContainer,
-                borderRadius: AppRadius.mdAll,
+                borderRadius: AppThemeTokens.of(context).radii.mdAll,
               ),
               child: Row(
                 children: [
@@ -601,7 +601,7 @@ class _AlertBanner extends StatelessWidget {
         AppSpacing.sm,
         AppSpacing.xs,
       ),
-      decoration: BoxDecoration(color: bg, borderRadius: AppRadius.mdAll),
+      decoration: BoxDecoration(color: bg, borderRadius: AppThemeTokens.of(context).radii.mdAll),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -648,7 +648,7 @@ class _ExactAlarmHint extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: sem.warningContainer,
-        borderRadius: AppRadius.mdAll,
+        borderRadius: AppThemeTokens.of(context).radii.mdAll,
       ),
       child: Row(
         children: [
@@ -738,7 +738,7 @@ class _CustomDurationDialogState extends State<_CustomDurationDialog> {
               ),
               decoration: BoxDecoration(
                 color: AppColors.sunkenOf(context),
-                borderRadius: AppRadius.mdAll,
+                borderRadius: AppThemeTokens.of(context).radii.mdAll,
               ),
               child: Text(
                 '当前：专注 ${widget.focusMinutes} 分钟 · 休息 ${widget.restMinutes} 分钟',
