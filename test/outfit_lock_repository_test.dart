@@ -196,7 +196,12 @@ void main() {
         );
         expect(restored, isNotNull);
         expect(restored!.isManual, isTrue);
-        expect(restored.fitLabel, kManualFitLabel);
+        // R22：手动方案卡片不再固定「手动搭配」，改为冷热结论；按 -10℃ 这套
+        // （薄长袖 c2 + 卫衣 c4 + 手选薄外套 + 加绒冬裤 c14）评估 = 上身偏薄 → 可能偏冷。
+        expect(restored.fitLabel, '可能偏冷');
+        expect(restored.rNeed, closeTo(0.62625, 1e-9));
+        // 手选薄外套 windBlock=0（demo 薄外套是 0.35），所以比 c5 版略低。
+        expect(restored.rWear, closeTo(0.497405625, 1e-9));
         expect(restored.manualHint, kManualOutfitHint);
         expect(restored.hasWeather, isTrue);
         expect(restored.windScale, 3);

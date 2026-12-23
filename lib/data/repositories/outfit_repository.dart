@@ -3,12 +3,14 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../core/constants/enums.dart';
+import '../../domain/fitting.dart';
 import '../../domain/models.dart';
 import '../../domain/outfit_service.dart';
 import '../../domain/outfit_view.dart';
 import '../../domain/weather_condition.dart';
 import '../../domain/weather_digest.dart';
 import '../db/app_database.dart';
+import 'wardrobe_repository.dart';
 
 /// 一条落库的推荐（只保留这一轮要用的字段）。
 class OutfitLog {
@@ -173,6 +175,9 @@ class OutfitRepository {
     DateTime day, {
     WeatherDigest? digest,
     WeatherNow? weatherNow,
+    Activity activity = Activity.lesson,
+    PeVenue? peVenue,
+    double rBias = 0,
   }) async {
     final key = _dateKey(day);
     final row =
@@ -341,9 +346,10 @@ class OutfitRepository {
       );
     }
 
-    return OutfitView(
+    final baseView = OutfitView(
       parts: parts,
-      fitLabel: kManualFitLabel,
+      // 无天气时给不出冷热结论：fitLabel 留空，卡片只显示「手动」徽标。
+      fitLabel: '',
       zoneLine: null,
       windScale: digest?.windScale ?? 0,
       precipProb: digest?.precipProb ?? 0,
@@ -362,6 +368,30 @@ class OutfitRepository {
       weatherLabel: weatherNow?.phenomenon,
       currentTempC: weatherNow?.tempC,
       currentFeelsC: weatherNow?.feelsC,
+    );
+    if (digest == null) return baseView;
+    // R22：有天气时按现有保暖模型重算这套（只调用 outfit_engine/thermal_model；
+    // 无公式改动）。rNeed/rWear 与冷热结论都与首页推荐同口径（含 rBias/体育课）。
+    final context = FittingContext(
+      wardrobe: clothingRows.map(clothingToDomain).toList(),
+      shoes: shoeDict.map(shoeToDomain).toList(),
+    );
+    final evaluation = evaluateFitting(
+      view: baseView,
+      context: context,
+      weather: fittingWeatherInput(
+        commuteFeels: digest.commuteFeels,
+        windScale: digest.windScale,
+        precipProbPct: digest.precipProb,
+        activity: activity,
+        peVenue: peVenue,
+      ),
+      rBias: rBias,
+    );
+    return buildFittingManualView(
+      source: baseView,
+      parts: parts,
+      evaluation: evaluation,
     );
   }
 

@@ -7,14 +7,12 @@ import '../../../app/design_tokens.dart';
 import '../../../app/providers.dart';
 import '../../../app/widgets/app_widgets.dart';
 import '../../../core/constants/enums.dart';
-import '../../../data/repositories/wardrobe_repository.dart';
 import '../../../domain/laundry.dart';
-import '../../../domain/outfit_candidates.dart';
 import '../../../domain/outfit_service.dart';
 import '../../../domain/outfit_view.dart';
+import '../../fitting/fitting_room_page.dart';
 import '../../wardrobe/wardrobe_page.dart';
 import 'outfit_card.dart';
-import 'upper_outfit_candidates.dart';
 
 /// 首页今日穿搭区：锁定 / 手动方案 / 推荐队列三态，共用一张卡和一个人体模型。
 ///
@@ -32,13 +30,6 @@ class TodayOutfitSection extends ConsumerStatefulWidget {
 class _TodayOutfitSectionState extends ConsumerState<TodayOutfitSection> {
   int _index = 0;
   int _manualBaseIndex = 0;
-  String? _candidateTargetId;
-  bool _candidateLoading = false;
-  List<OutfitCandidate> _candidates = const [];
-  // 上身换装面板：长按上身任一部件时，同时列出外层/内层两组候选。
-  bool _upperPanel = false;
-  List<UpperSlotCandidates> _upperOuterGroups = const [];
-  List<UpperSlotCandidates> _upperInnerGroups = const [];
   String? _notice;
   bool _busy = false;
 
@@ -147,9 +138,10 @@ class _TodayOutfitSectionState extends ConsumerState<TodayOutfitSection> {
           onShuffle: () {},
           shuffleEnabled: false,
           onAdjust: _openWardrobe,
+          // 锁定时「换装」按钮禁用；长按模型只给中文提示（不开试衣间）。
+          onOpenFitting: null,
           badgeFor: badgeFor,
           onPartLongPress: (_) => _showLockedHint(),
-          highlightPartId: null,
         ),
         const SizedBox(height: 10),
         _OutfitFeedbackBar(view: view, locked: true),
@@ -164,10 +156,6 @@ class _TodayOutfitSectionState extends ConsumerState<TodayOutfitSection> {
     required List<OutfitRecommendation> deck,
     required String? Function(String partId) badgeFor,
   }) {
-    final editor = _buildEditor(view);
-    final targetExists =
-        _candidateTargetId != null &&
-        view.partById(_candidateTargetId!) != null;
     final canShuffle = manual ? deck.isNotEmpty : deck.length > 1;
     final hint = deck.length > 1
         ? '${(_index.clamp(0, deck.length - 1)) + 1}/${deck.length}'
@@ -185,39 +173,14 @@ class _TodayOutfitSectionState extends ConsumerState<TodayOutfitSection> {
           shuffleHint: manual ? null : hint,
           shuffleEnabled: !_busy,
           badgeFor: badgeFor,
-          onPartLongPress: (part) => _openCandidates(part, view),
-          onCandidateAccepted: _onCandidateAccepted,
-          highlightPartId: targetExists ? _candidateTargetId : null,
-          editor: targetExists ? editor : null,
+          onPartLongPress: (part) => _openFittingRoom(focusPart: part),
+          onOpenFitting: _busy ? null : _openFittingRoom,
           notice: _notice,
           showLaundryHint: deck.isNotEmpty,
         ),
         const SizedBox(height: 10),
         _OutfitFeedbackBar(view: view, rec: rec, manual: manual, locked: false),
       ],
-    );
-  }
-
-  Widget? _buildEditor(OutfitView view) {
-    final id = _candidateTargetId;
-    if (id == null) return null;
-    final target = view.partById(id);
-    if (target == null) return null;
-    if (_upperPanel) {
-      return UpperCandidateTray(
-        current: view,
-        outerGroups: _upperOuterGroups,
-        innerGroups: _upperInnerGroups,
-        loading: _candidateLoading,
-        highlightPartId: id,
-        onClose: _closeCandidates,
-      );
-    }
-    return _CandidateTray(
-      target: target,
-      candidates: _candidates,
-      loading: _candidateLoading,
-      onClose: _closeCandidates,
     );
   }
 
@@ -256,7 +219,6 @@ class _TodayOutfitSectionState extends ConsumerState<TodayOutfitSection> {
     if (view == null) return;
     setState(() {
       _busy = true;
-      _resetCandidates();
       _notice = null;
     });
     try {
@@ -279,7 +241,6 @@ class _TodayOutfitSectionState extends ConsumerState<TodayOutfitSection> {
     if (_busy) return;
     setState(() {
       _busy = true;
-      _resetCandidates();
       _notice = null;
     });
     try {
@@ -326,7 +287,6 @@ class _TodayOutfitSectionState extends ConsumerState<TodayOutfitSection> {
       final rec = deck[nextIndex];
       setState(() {
         _busy = true;
-        _resetCandidates();
         _notice = null;
       });
       try {
@@ -359,7 +319,6 @@ class _TodayOutfitSectionState extends ConsumerState<TodayOutfitSection> {
     if (deck.length < 2) return;
     setState(() {
       _index = (_index + 1) % deck.length;
-      _resetCandidates();
       _notice = null;
     });
   }
@@ -388,168 +347,41 @@ class _TodayOutfitSectionState extends ConsumerState<TodayOutfitSection> {
     return (_manualBaseIndex + 1) % deck.length;
   }
 
-  Future<void> _openCandidates(
-    OutfitPartView target,
-    OutfitView current,
-  ) async {
+  /// R22：打开试衣间（双栏拖拽换装）。
+  ///
+  /// 入口一：穿搭卡「换装」按钮（不带定位）；入口二：长按模型任一部位
+  /// （[focusPart] 带入定位到该部位/层）。试衣间内部自己保存手动方案并
+  /// invalidate `manualOutfitProvider` / `todayOutfitProvider`，返回后首页
+  /// 直接读最新手动套。
+  Future<void> _openFittingRoom({OutfitPartView? focusPart}) async {
     if (_busy) return;
     if (ref.read(outfitLockProvider).value != null) {
       _showLockedHint();
       return;
     }
-    final upper = isUpperLayerSlot(target.slot);
-    setState(() {
-      _candidateTargetId = target.id;
-      _candidateLoading = true;
-      _candidates = const [];
-      _upperPanel = upper;
-      _upperOuterGroups = const [];
-      _upperInnerGroups = const [];
-      _notice = null;
-    });
-    try {
-      if (upper) {
-        // 上身换装：长按外层或内层任一部件，都同时列出外层、内层两组。
-        // 备选只来自「可穿」列表：清洗中/晾晒中已在 rows() 中排除。
-        final rows = await ref.read(wardrobeRowsProvider.future);
-        if (!mounted || _candidateTargetId != target.id || !_upperPanel) {
-          return;
-        }
-        if (ref.read(outfitLockProvider).value != null) {
-          setState(_resetCandidates);
-          return;
-        }
-        final wardrobe = rows.map(clothingToDomain).toList();
-        final outer = upperLayerCandidates(
-          current: current,
-          wardrobe: wardrobe,
-          outer: true,
-        );
-        final inner = upperLayerCandidates(
-          current: current,
-          wardrobe: wardrobe,
-          outer: false,
-        );
-        if (!mounted || _candidateTargetId != target.id || !_upperPanel) {
-          return;
-        }
-        setState(() {
-          _candidateLoading = false;
-          _upperOuterGroups = outer;
-          _upperInnerGroups = inner;
-        });
-        return;
-      }
-
-      final rows = await ref.read(wardrobeRowsProvider.future);
-      final shoes = await ref.read(shoeRowsProvider.future);
-      if (!mounted || _candidateTargetId != target.id) return;
-      if (ref.read(outfitLockProvider).value != null) {
-        setState(() {
-          _candidateTargetId = null;
-          _candidateLoading = false;
-        });
-        return;
-      }
-      // 备选只来自「可穿」列表：清洗中/晾晒中已在 rows()/shoeRows() 中排除。
-      final list = candidatesForPart(
-        target: target,
-        current: current,
-        wardrobe: rows.map(clothingToDomain).toList(),
-        shoes: shoes.map(shoeToDomain).toList(),
-      );
-      if (!mounted || _candidateTargetId != target.id) return;
-      setState(() {
-        _candidateLoading = false;
-        _candidates = list;
-      });
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _candidateLoading = false;
-          _candidates = const [];
-          // 上身面板加载失败时直接收起，避免把「没加载出来」误显示成「没有可换的」。
-          if (_upperPanel) _resetCandidates();
-        });
-        _snack('备选加载失败，请再试一次', tone: AppSnackTone.danger);
-      }
-    }
-  }
-
-  /// 收起备选面板并清掉候选状态（锁定/换一套/替换成功时也走这里）。
-  void _resetCandidates() {
-    _candidateTargetId = null;
-    _candidates = const [];
-    _candidateLoading = false;
-    _upperPanel = false;
-    _upperOuterGroups = const [];
-    _upperInnerGroups = const [];
-  }
-
-  void _closeCandidates() {
-    setState(_resetCandidates);
-  }
-
-  Future<void> _onCandidateAccepted(
-    OutfitPartView target,
-    OutfitCandidate candidate,
-  ) async {
-    if (_busy) return;
-    if (ref.read(outfitLockProvider).value != null) {
-      _showLockedHint();
-      return;
-    }
-    final current = _displayedView();
-    if (current == null) return;
-    // 落点与候选所属件都必须在当前这套里；否则是过期界面，忽略。
-    if (current.partById(target.id) == null) return;
-    final candidateTarget = current.partById(candidate.targetPartId);
-    if (candidateTarget == null) return;
-    // 替换件必须与候选所属槽位一致，否则 replaceTarget 也不会生效。
-    if (candidateTarget.slot != candidate.part.slot) return;
-    // 非上身只认同一件；上身允许拖到同层任一部位，替换候选所属槽位
-    // （candidate.targetPartId），而不是落点槽位。
-    if (candidate.targetPartId != target.id &&
-        !sameUpperLayer(target.slot, candidate.part.slot)) {
-      return;
-    }
-    final next = current.replaceTarget(
-      targetPartId: candidate.targetPartId,
-      replacement: candidate.part,
+    final view = _displayedView();
+    if (view == null) return;
+    final wasManual = ref.read(manualOutfitProvider).value != null;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => FittingRoomPage(
+          initialView: view,
+          focusPart: focusPart,
+          focusSlot: focusPart?.slot,
+        ),
+      ),
     );
-    if (identical(next, current)) return;
-
-    setState(() {
-      _busy = true;
-      _resetCandidates();
-      _notice = null;
-    });
-    try {
-      final now = ref.read(outfitClockProvider)();
-      final city = await ref.read(defaultCityProvider.future);
-      await ref
-          .read(outfitRepositoryProvider)
-          .saveManualOutfit(
-            view: next,
-            day: now,
-            cityName: city?.name ?? '',
-            cityId: city?.id,
-          );
-      _manualBaseIndex = _index;
-      // 重读后再展示，避免旧推荐闪一下。
-      final _ = await ref.refresh(manualOutfitProvider.future);
-      ref.invalidate(todayOutfitProvider);
-      // 拖拽替换成功：一次中震（每语义一次）。
-      HapticFeedback.mediumImpact();
-    } catch (_) {
-      if (mounted) _snack('替换没成功，请再试一次', tone: AppSnackTone.danger);
-    } finally {
-      if (mounted) setState(() => _busy = false);
+    if (!mounted) return;
+    if (!wasManual) {
+      // 从推荐套进试衣间、换装后成了手动套：记住基准套，「换一套」从它往后翻。
+      final nowManual = ref.read(manualOutfitProvider).value != null;
+      if (nowManual) _manualBaseIndex = _index;
     }
+    setState(() => _notice = null);
   }
 
   void _showLockedHint() {
-    _snack('已锁定，解锁后才能换一套、反馈或替换');
+    _snack('已锁定，解锁后才能换一套、反馈或换装');
   }
 
   void _snack(String message, {AppSnackTone tone = AppSnackTone.neutral}) {
@@ -559,152 +391,6 @@ class _TodayOutfitSectionState extends ConsumerState<TodayOutfitSection> {
   void _openWardrobe() {
     Navigator.of(context)
         .push(MaterialPageRoute<void>(builder: (_) => const WardrobePage()));
-  }
-}
-
-class _CandidateTray extends StatelessWidget {
-  const _CandidateTray({
-    required this.target,
-    required this.candidates,
-    required this.loading,
-    required this.onClose,
-  });
-
-  final OutfitPartView target;
-  final List<OutfitCandidate> candidates;
-  final bool loading;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      key: const Key('outfit-candidate-tray'),
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '替换${outfitPartSlotLabel(target.slot)}：${target.name}',
-                  style: theme.textTheme.labelLarge,
-                ),
-              ),
-              IconButton(
-                key: const Key('outfit-candidate-close'),
-                tooltip: '收起备选',
-                visualDensity: VisualDensity.compact,
-                onPressed: onClose,
-                icon: const Icon(Icons.close, size: 18),
-              ),
-            ],
-          ),
-          if (loading)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: SizedBox(
-                height: 20,
-                width: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            )
-          else if (candidates.isEmpty)
-            Text(
-              '衣柜里没有其他可穿的${outfitPartSlotLabel(target.slot)}备选'
-              '（清洗中、晾晒中的不列出）',
-              key: const Key('outfit-candidates-empty'),
-              style: theme.textTheme.bodySmall,
-            )
-          else ...[
-            Text('按住备选拖到模型对应部位；松手在别处不变', style: theme.textTheme.bodySmall),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                for (final c in candidates)
-                  Draggable<OutfitCandidate>(
-                    key: Key('outfit-candidate-${c.part.id}'),
-                    data: c,
-                    feedback: _CandidateDragFeedback(name: c.part.name),
-                    childWhenDragging: Opacity(
-                      opacity: 0.35,
-                      child: _CandidateChip(part: c.part),
-                    ),
-                    child: _CandidateChip(part: c.part),
-                  ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _CandidateChip extends StatelessWidget {
-  const _CandidateChip({required this.part});
-
-  final OutfitPartView part;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.drag_indicator,
-            size: 14,
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(width: 4),
-          Text(part.name, style: theme.textTheme.bodyMedium),
-        ],
-      ),
-    );
-  }
-}
-
-class _CandidateDragFeedback extends StatelessWidget {
-  const _CandidateDragFeedback({required this.name});
-
-  final String name;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Material(
-      color: Colors.transparent,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.primary,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Text(
-          '$name → 拖到模型对应部位',
-          style: TextStyle(
-            color: theme.colorScheme.onPrimary,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-    );
   }
 }
 

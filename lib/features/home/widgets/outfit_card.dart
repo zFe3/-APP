@@ -26,9 +26,7 @@ class OutfitCard extends StatelessWidget {
     this.shuffleEnabled = true,
     this.badgeFor,
     this.onPartLongPress,
-    this.onCandidateAccepted,
-    this.highlightPartId,
-    this.editor,
+    this.onOpenFitting,
     this.notice,
     this.showLaundryHint = true,
   });
@@ -48,13 +46,12 @@ class OutfitCard extends StatelessWidget {
 
   /// 待洗/晾晒徽标数据源；与人体模型共用同一个回调。
   final String? Function(String partId)? badgeFor;
-  final ValueChanged<OutfitPartView>? onPartLongPress;
-  final void Function(OutfitPartView target, OutfitCandidate candidate)?
-  onCandidateAccepted;
-  final String? highlightPartId;
 
-  /// 长按部位后出现的备选面板（由外层构建，放在模型下方）。
-  final Widget? editor;
+  /// 长按模型部位：R22 起打开试衣间并带入定位该部位/层。
+  final ValueChanged<OutfitPartView>? onPartLongPress;
+
+  /// 「换装」按钮：打开试衣间（双栏拖拽换装）。锁定时传 null（按钮禁用）。
+  final VoidCallback? onOpenFitting;
 
   /// 「换一套已覆盖手动调整」这类非阻塞提示。
   final String? notice;
@@ -94,6 +91,7 @@ class OutfitCard extends StatelessWidget {
     ];
     final shoe = view.shoe;
     final shuffleActive = !locked && shuffleEnabled && !busy;
+    final fittingActive = !locked && !busy && onOpenFitting != null;
 
     return AppCard(
       padding: const EdgeInsets.all(AppSpacing.xl),
@@ -180,7 +178,7 @@ class OutfitCard extends StatelessWidget {
                 // 锁定态只保留两处锁标记：卡头「已锁定」按钮 + 人形上的锁徽标；
                 // 这条提示只留文字和浅底，不再重复锁图标（用户 12-22 小修）。
                 child: Text(
-                  '已锁定：解锁后可换一套、反馈和替换',
+                  '已锁定：解锁后可换一套、反馈和换装',
                   key: const Key('outfit-locked-hint'),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.primary,
@@ -208,9 +206,18 @@ class OutfitCard extends StatelessWidget {
                   AppStateChange(
                     stateKey: view.fitLabel,
                     child: AppBadge(
+                      key: const Key('outfit-fit-badge'),
                       label: view.fitLabel,
                       tone: _fitTone(view.fitLabel),
                     ),
+                  ),
+                // R22：手动方案不再只显示固定「手动搭配」——冷热结论徽标 +
+                // 「手动」徽标并排；锁定时快照里 isManual 仍为 true。
+                if (view.isManual)
+                  AppBadge(
+                    key: const Key('outfit-manual-badge'),
+                    label: kManualBadgeLabel,
+                    tone: AppBadgeTone.brand,
                   ),
               ],
             ),
@@ -221,15 +228,9 @@ class OutfitCard extends StatelessWidget {
               view: view,
               badgeFor: badgeFor,
               onPartLongPress: onPartLongPress,
-              onCandidateAccepted: onCandidateAccepted,
-              highlightPartId: highlightPartId,
               locked: locked,
             ),
           ),
-          if (editor != null) ...[
-            const SizedBox(height: AppSpacing.xs),
-            editor!,
-          ],
           if (view.manualHint != null) ...[
             const SizedBox(height: AppSpacing.md),
             AppReveal(
@@ -339,9 +340,15 @@ class OutfitCard extends StatelessWidget {
               ),
             ),
           ],
-          if (onShuffle != null || onAdjust != null) ...[
+          if (onShuffle != null || onAdjust != null || onOpenFitting != null) ...[
             const SizedBox(height: AppSpacing.sm),
-            Row(
+            // 320 宽下「换一套 + 换装 + 调整衣柜」放不下一行：用 Wrap 换行，
+            // 不挤压也不 overflow（R22）。
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
               children: [
                 if (onShuffle != null)
                   PressScale(
@@ -355,7 +362,24 @@ class OutfitCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                const Spacer(),
+                PressScale(
+                  enabled: fittingActive,
+                  child: TextButton.icon(
+                    key: const Key('outfit-fitting-button'),
+                    onPressed: fittingActive ? onOpenFitting : null,
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: AppSpacing.xs,
+                      ),
+                      minimumSize: const Size(0, AppSizes.touchTarget),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    icon: const Icon(Icons.checkroom_outlined, size: 18),
+                    label: const Text('换装'),
+                  ),
+                ),
                 if (onAdjust != null)
                   PressScale(
                     child: TextButton(
@@ -375,9 +399,17 @@ class OutfitCard extends StatelessWidget {
 
 /// 适配度徽标语义色：手动=品牌；刚刚好=成功；偏薄/偏厚=警告；其余中性。
 AppBadgeTone _fitTone(String label) {
-  if (label == kManualFitLabel) return AppBadgeTone.brand;
+  if (label == kManualFitLabel || label == kManualBadgeLabel) {
+    return AppBadgeTone.brand;
+  }
   if (label.contains('刚刚好')) return AppBadgeTone.success;
-  if (label.contains('薄') || label.contains('厚')) return AppBadgeTone.warning;
+  if (label == '正好') return AppBadgeTone.success;
+  if (label.contains('偏冷') ||
+      label.contains('偏热') ||
+      label.contains('薄') ||
+      label.contains('厚')) {
+    return AppBadgeTone.warning;
+  }
   return AppBadgeTone.neutral;
 }
 

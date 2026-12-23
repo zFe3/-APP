@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/design_tokens.dart';
 import '../../../domain/outfit_candidates.dart';
 import '../../../domain/outfit_view.dart';
+import '../../../domain/fitting.dart';
 
 /// 人体模型上的一件衣物 / 配件画成什么样式。
 ///
@@ -2559,5 +2560,513 @@ class _MannequinPainter {
         shape: BoxShape.circle,
       ),
     ];
+  }
+}
+
+// ───────────────────────────── R22 试衣间模型 ─────────────────────────────
+
+/// 把衣柜里记的颜色文本解析成色块颜色；认不出返回 null（卡片可省略色块）。
+///
+/// 与 [mannequinColorOf] 共用同一套解析（hex / 常见中英文色名）；只供试衣间
+/// 右栏卡片画色块用，不改既有模型行为。
+Color? mannequinColorFromText(String? raw) => _parseColorText(raw);
+
+/// 试衣间落点大区在 200×260 画布上的矩形。
+///
+/// 头 / 上身 / 下装 / 脚自上而下切分；「配件」区以整张画布兜底（拖配件到模型
+/// 任意处都落在配件区，帽/墨镜由角色规则自动进头部）。四块具体区互不重叠，
+/// 保证同一次落点只命中一个区。
+Rect _fittingZoneRect(FittingZone zone) => switch (zone) {
+  FittingZone.head => const Rect.fromLTWH(60, 0, 80, 60),
+  FittingZone.upper => const Rect.fromLTWH(60, 60, 80, 96),
+  FittingZone.lower => const Rect.fromLTWH(60, 156, 80, 62),
+  FittingZone.feet => const Rect.fromLTWH(60, 218, 80, 42),
+  FittingZone.accessory => const Rect.fromLTWH(
+    0,
+    0,
+    kMannequinWidth,
+    kMannequinHeight,
+  ),
+};
+
+/// 空槽虚线占位的位置（沿用部件命中区的自然落位）。
+Rect _fittingEmptySlotRect(OutfitPartSlot slot) => switch (slot) {
+  OutfitPartSlot.head => _zoneRect('hat'),
+  OutfitPartSlot.upperInner => _zoneRect('inner'),
+  OutfitPartSlot.upperMid => _zoneRect('mid'),
+  OutfitPartSlot.upperOuter => _zoneRect('outer'),
+  OutfitPartSlot.upperShell => _zoneRect('shell'),
+  OutfitPartSlot.lowerOuter => _zoneRect('lowerOuter'),
+  OutfitPartSlot.lowerInner => _zoneRect('lowerInner'),
+  OutfitPartSlot.accessory => const Rect.fromLTWH(130, 100, 32, 30),
+  OutfitPartSlot.shoe => _zoneRect('shoe'),
+};
+
+String _fittingEmptySlotLabel(OutfitPartSlot slot) => switch (slot) {
+  OutfitPartSlot.head => '+头饰',
+  OutfitPartSlot.upperInner => '+内层',
+  OutfitPartSlot.upperMid => '+中层',
+  OutfitPartSlot.upperOuter => '+外层',
+  OutfitPartSlot.upperShell => '+外壳',
+  OutfitPartSlot.lowerOuter => '+下装',
+  OutfitPartSlot.lowerInner => '+秋裤',
+  OutfitPartSlot.accessory => '+配件',
+  OutfitPartSlot.shoe => '+鞋',
+};
+
+/// 空槽占位描边/标签的层语义色：内层＝primary、外层＝tertiary、配件＝secondary
+/// （与左栏图例一致）；下装/鞋/头饰用中性 outlineVariant。
+Color _fittingEmptySlotColor(OutfitPartSlot slot, ColorScheme scheme) =>
+    switch (slot) {
+      OutfitPartSlot.upperInner ||
+      OutfitPartSlot.upperMid => scheme.primary,
+      OutfitPartSlot.upperOuter ||
+      OutfitPartSlot.upperShell => scheme.tertiary,
+      OutfitPartSlot.head || OutfitPartSlot.accessory => scheme.secondary,
+      OutfitPartSlot.lowerOuter ||
+      OutfitPartSlot.lowerInner ||
+      OutfitPartSlot.shoe => scheme.outlineVariant,
+    };
+
+BoxDecoration _fittingHighlightDecoration(Color color, {double radius = 10}) =>
+    BoxDecoration(
+      color: color.withValues(alpha: 0.10),
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: color, width: 2),
+    );
+
+/// 试衣间左栏的人体模型：在 [OutfitMannequin] 同一套绘制上增加「双栏拖拽」语义。
+///
+/// 复用：`_MannequinPainter` / `_layoutHits` / `_zoneRect` / `mannequinColorOf`，
+/// 分层顺序与既有模型一致（下装内层 → 下装 → 鞋 → 连体 → 内层 → 中层 → 外层 →
+/// 外壳 → 头饰 → 其他配件），不修改既有 [OutfitMannequin] 的长按/拖入行为。
+///
+/// 新增：
+/// - 5 个落点大区：`fitting-zone-head/upper/lower/feet/accessory`；配件区＝整张
+///   画布兜底（帽/墨镜按角色自动进头部，其余配件进配件槽），其余四区按身体切分；
+/// - 空槽虚线占位：`fitting-empty-<slot.name>`（有件占用的槽不渲染占位）；主槽
+///   （头/内层/外层/下装/鞋）画在衣物之上，空槽一眼可见；可选层（中层/外壳/
+///   秋裤/配件）画在衣物之下，被挡住时仍在树里、空出来可见；描边/标签按层
+///   取色（内层＝primary、外层＝tertiary、配件＝secondary），与图例同语义；
+/// - 真实衣柜件可长按拖出：`fitting-worn-<partId>`（内置 `acc-*` 无 DB 行，
+///   只展示不可拖）；
+/// - 拖拽/定位高亮只改颜色与描边、不改任何几何：拖右栏件时兼容落点显示
+///   `fitting-highlight-<zone.name>`；入口定位显示 `fitting-focus-highlight`。
+class FittingMannequin extends StatelessWidget {
+  const FittingMannequin({
+    super.key,
+    required this.view,
+    this.fittingContext,
+    this.draggingItem,
+    this.focusZone,
+    this.locked = false,
+    this.onDropItem,
+    this.onWornDragStarted,
+    this.onWornDragEnded,
+    this.zoneKeys = const <FittingZone, GlobalKey>{},
+  });
+
+  /// 当前模型上这套（含空槽）。
+  final OutfitView view;
+
+  /// 衣柜快照：判定一件穿着件是不是真实 DB 件（可拖回衣柜）。
+  final FittingContext? fittingContext;
+
+  /// 正从右栏拖着的衣柜件：只给与它位置兼容的落点亮高亮。
+  final FittingItem? draggingItem;
+
+  /// 入口定位的大区；非空时在该区画 `fitting-focus-highlight`。
+  final FittingZone? focusZone;
+
+  /// 锁定时禁拖：不接收拖入、不给穿着件包拖拽。
+  final bool locked;
+
+  /// 落点接收回调（调用方负责再判兼容、规划、评估、持久化）。
+  final void Function(FittingItem item, FittingZone zone)? onDropItem;
+
+  /// 穿着件拖出开始/结束（页面据此显示右栏 `fitting-wardrobe-drop-highlight`）。
+  final ValueChanged<OutfitPartView>? onWornDragStarted;
+  final ValueChanged<OutfitPartView>? onWornDragEnded;
+
+  /// 页面持有的落点 GlobalKey（拒绝时按指针位置反查落在哪个区）。
+  final Map<FittingZone, GlobalKey> zoneKeys;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final painter = _MannequinPainter(scheme);
+    final hits = _layoutHits(view.parts);
+
+    // 与 OutfitMannequin 完全一致的分层绘制顺序。
+    final buckets = <List<Widget>>[for (var i = 0; i < 10; i++) <Widget>[]];
+    int bucketOf(_PartHit hit) {
+      if (hit.style == MannequinStyle.shoe) return 2;
+      if (hit.style == MannequinStyle.dress) return 3;
+      return switch (hit.part.slot) {
+        OutfitPartSlot.lowerInner => 0,
+        OutfitPartSlot.lowerOuter => 1,
+        OutfitPartSlot.upperInner => 4,
+        OutfitPartSlot.upperMid => 5,
+        OutfitPartSlot.upperOuter => 6,
+        OutfitPartSlot.upperShell => 7,
+        OutfitPartSlot.head => 8,
+        OutfitPartSlot.accessory => 9,
+        OutfitPartSlot.shoe => 2,
+      };
+    }
+
+    for (final hit in hits) {
+      buckets[bucketOf(hit)].addAll(painter.garment(hit));
+    }
+
+    // 空槽虚线占位：只给「这一槽现在没件」的槽位画；有件的不画。
+    // 主槽画在衣物之上（空槽一眼可见）；可选层画在衣物之下（被外层衣物挡住时
+    // 仍在树里，空出来可见），避免把「可选层未穿」堆在整套衣服上太乱。
+    final placeholdersUnder = <Widget>[];
+    final placeholdersOver = <Widget>[];
+    for (final slot in const [
+      OutfitPartSlot.head,
+      OutfitPartSlot.upperInner,
+      OutfitPartSlot.upperMid,
+      OutfitPartSlot.upperOuter,
+      OutfitPartSlot.upperShell,
+      OutfitPartSlot.lowerOuter,
+      OutfitPartSlot.lowerInner,
+      OutfitPartSlot.accessory,
+      OutfitPartSlot.shoe,
+    ]) {
+      if (view.partsInSlot(slot).isNotEmpty) continue;
+      final rect = _fittingEmptySlotRect(slot);
+      final primary = switch (slot) {
+        OutfitPartSlot.head ||
+        OutfitPartSlot.upperInner ||
+        OutfitPartSlot.upperOuter ||
+        OutfitPartSlot.lowerOuter ||
+        OutfitPartSlot.shoe => true,
+        _ => false,
+      };
+      (primary ? placeholdersOver : placeholdersUnder).add(
+        Positioned(
+          key: Key('fitting-empty-${slot.name}'),
+          left: rect.left,
+          top: rect.top,
+          width: rect.width,
+          height: rect.height,
+          child: IgnorePointer(
+            child: _FittingDashedBox(
+              label: _fittingEmptySlotLabel(slot),
+              color: _fittingEmptySlotColor(slot, scheme),
+            ),
+          ),
+        ),
+      );
+    }
+
+    // 真实穿着件：长按拖出（内置 acc-* 没有 DB 行，只画不包拖拽）。
+    final wornDrags = <Widget>[];
+    if (!locked && fittingContext != null) {
+      for (final hit in hits) {
+        if (!fittingPartCanRemove(hit.part, fittingContext!)) continue;
+        wornDrags.add(
+          Positioned.fromRect(
+            rect: hit.rect,
+            child: LongPressDraggable<OutfitPartView>(
+              key: Key('fitting-worn-${hit.part.id}'),
+              data: hit.part,
+              rootOverlay: true,
+              feedback: FittingDragFeedback(
+                icon: Icons.inventory_2_outlined,
+                text: '${hit.part.name} → 放回衣柜',
+              ),
+              childWhenDragging: const SizedBox.expand(),
+              onDragStarted: () => onWornDragStarted?.call(hit.part),
+              onDragEnd: (_) => onWornDragEnded?.call(hit.part),
+              child: const ColoredBox(
+                color: Color(0x00000000),
+                child: SizedBox.expand(),
+              ),
+            ),
+          ),
+        );
+      }
+    }
+
+    // 整张画布（200×260）：配件区兜底 DragTarget 是根，四块具体区在 Stack 里
+    // 叠在穿着件之上（透明、闲置时不挡长按）；穿着件在落点区之下。
+    final canvas = SizedBox(
+      key: const Key('fitting-zone-accessory'),
+      width: kMannequinWidth,
+      height: kMannequinHeight,
+      child: DragTarget<FittingItem>(
+        key: zoneKeys[FittingZone.accessory],
+        onWillAcceptWithDetails: (details) =>
+            !locked && fittingItemFitsZone(details.data, FittingZone.accessory),
+        onAcceptWithDetails: (details) {
+          if (!locked &&
+              fittingItemFitsZone(details.data, FittingZone.accessory)) {
+            onDropItem?.call(details.data, FittingZone.accessory);
+          }
+        },
+        builder: (context, candidateData, rejectedData) {
+          final accessoryHighlight =
+              !locked &&
+              draggingItem != null &&
+              fittingItemFitsZone(draggingItem!, FittingZone.accessory);
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              // 1) 人形 + 空槽虚线 + 衣物（按层序；整层不拦指针）。
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Stack(
+                    children: [
+                      ...painter.body(),
+                      ...placeholdersUnder,
+                      for (final bucket in buckets) ...bucket,
+                      ...placeholdersOver,
+                    ],
+                  ),
+                ),
+              ),
+              // 2) 真实穿着件：长按拖出。
+              ...wornDrags,
+              // 3) 四个具体落点区（在穿着件之上：拖入能命中，闲置时不挡长按）。
+              for (final zone in kFittingZoneOrder)
+                if (zone != FittingZone.accessory)
+                  Positioned.fromRect(
+                    key: Key('fitting-zone-${zone.name}'),
+                    rect: _fittingZoneRect(zone),
+                    child: _FittingZoneTarget(
+                      key: zoneKeys[zone],
+                      zone: zone,
+                      locked: locked,
+                      draggingItem: draggingItem,
+                      focused: focusZone == zone,
+                      onDropItem: onDropItem,
+                    ),
+                  ),
+              // 4) 配件区（整张画布）高亮 / 定位高亮；只变色，不改几何。
+              if (accessoryHighlight)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: Container(
+                      key: const Key('fitting-highlight-accessory'),
+                      decoration: _fittingHighlightDecoration(
+                        scheme.primary,
+                        radius: 18,
+                      ),
+                    ),
+                  ),
+                ),
+              if (focusZone == FittingZone.accessory)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: Container(
+                      key: const Key('fitting-focus-highlight'),
+                      decoration: _fittingHighlightDecoration(
+                        scheme.tertiary,
+                        radius: 18,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (!constraints.hasBoundedWidth || !constraints.hasBoundedHeight) {
+          return canvas;
+        }
+        return Center(
+          child: FittedBox(fit: BoxFit.contain, child: canvas),
+        );
+      },
+    );
+  }
+}
+
+/// 试衣间的一个具体落点区（head / upper / lower / feet）。
+///
+/// 透明接收拖入：`DragTarget` 默认 `HitTestBehavior.translucent`，闲置时不给
+/// 子节点画任何有色块，所以不会挡住下面穿着件上的长按拖出；拖衣柜件时只给
+/// 位置兼容的区画一层高亮（`Positioned.fill` 覆盖，不改变区矩形与命中几何）。
+class _FittingZoneTarget extends StatelessWidget {
+  const _FittingZoneTarget({
+    super.key,
+    required this.zone,
+    required this.locked,
+    required this.draggingItem,
+    required this.focused,
+    required this.onDropItem,
+  });
+
+  final FittingZone zone;
+  final bool locked;
+  final FittingItem? draggingItem;
+  final bool focused;
+  final void Function(FittingItem item, FittingZone zone)? onDropItem;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final highlight =
+        !locked &&
+        draggingItem != null &&
+        fittingItemFitsZone(draggingItem!, zone);
+    return DragTarget<FittingItem>(
+      onWillAcceptWithDetails: (details) =>
+          !locked && fittingItemFitsZone(details.data, zone),
+      onAcceptWithDetails: (details) {
+        if (!locked && fittingItemFitsZone(details.data, zone)) {
+          onDropItem?.call(details.data, zone);
+        }
+      },
+      builder: (context, candidateData, rejectedData) {
+        if (!highlight && !focused) return const SizedBox.expand();
+        return Stack(
+          children: [
+            if (focused)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Container(
+                    key: const Key('fitting-focus-highlight'),
+                    decoration: _fittingHighlightDecoration(scheme.tertiary),
+                  ),
+                ),
+              ),
+            if (highlight)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Container(
+                    key: Key('fitting-highlight-${zone.name}'),
+                    decoration: _fittingHighlightDecoration(scheme.primary),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// 空槽虚线占位框：圆角虚线描边 + 很小的槽位标签。
+class _FittingDashedBox extends StatelessWidget {
+  const _FittingDashedBox({this.label, required this.color});
+
+  final String? label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return CustomPaint(
+      painter: _DashedRRectPainter(
+        color: color.withValues(alpha: 0.95),
+        radius: 5,
+      ),
+      child: Center(
+        child: Text(
+          label ?? '',
+          maxLines: 1,
+          overflow: TextOverflow.clip,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 7,
+            height: 1.05,
+            fontWeight: FontWeight.w600,
+            color:
+                Color.lerp(color, scheme.onSurface, 0.25) ??
+                scheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DashedRRectPainter extends CustomPainter {
+  const _DashedRRectPainter({required this.color, required this.radius});
+
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
+      );
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.1
+      ..strokeCap = StrokeCap.round
+      ..color = color;
+    for (final metric in path.computeMetrics()) {
+      var d = 0.0;
+      while (d < metric.length) {
+        final end = math.min(d + 3.2, metric.length);
+        canvas.drawPath(metric.extractPath(d, end), paint);
+        d += 5.6;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedRRectPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.radius != radius;
+}
+
+/// 试衣间拖拽时跟随手指的提示（拖衣柜件 / 拖身上件 / 拖回衣柜共用）。
+class FittingDragFeedback extends StatelessWidget {
+  const FittingDragFeedback({
+    super.key,
+    required this.icon,
+    required this.text,
+  });
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: Colors.transparent,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 240),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: scheme.primary,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 14, color: scheme.onPrimary),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

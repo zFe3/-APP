@@ -415,20 +415,34 @@ final manualOutfitProvider = FutureProvider<OutfitView?>((ref) async {
   await ref.watch(wardrobeRowsProvider.future);
   await ref.watch(shoeRowsProvider.future);
   final now = ref.watch(outfitClockProvider)();
+  final peVenue = ref.watch(todayPeProvider);
+  final repo = ref.watch(outfitRepositoryProvider);
   WeatherDigest? digest;
   WeatherNow? weatherNow;
+  var bias = 0.0;
   try {
     final result = await ref.watch(weatherProvider.future);
     if (result != null && result.hasData) {
       digest = WeatherDigest.from(result.weather!);
       weatherNow = weatherNowOf(result.weather!.hours, now);
+      // R22：手动方案卡片要显示冷热结论，评估口径与推荐一致（含个人偏置）。
+      try {
+        bias = await repo.biasFor(digest.commuteFeels);
+      } catch (_) {
+        bias = 0;
+      }
     }
   } catch (_) {
     // 没天气也能显示手动那套；只隐藏天气行。
   }
-  return ref
-      .watch(outfitRepositoryProvider)
-      .manualView(now, digest: digest, weatherNow: weatherNow);
+  return repo.manualView(
+    now,
+    digest: digest,
+    weatherNow: weatherNow,
+    activity: peVenue == null ? Activity.lesson : Activity.pe,
+    peVenue: peVenue,
+    rBias: bias,
+  );
 });
 
 /// 「今天这身穿着怎么样」——一次点击写进 `calibration_bins`，并**立刻**重算。

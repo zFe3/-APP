@@ -9,6 +9,9 @@ const String kManualOutfitHint = '这套和推荐不太一样，可能不够暖�
 /// 手动搭配在卡上显示的标签（不再声称是算法算出的「刚刚好」）。
 const String kManualFitLabel = '手动搭配';
 
+/// R22：手动方案卡片上的「手动」徽标（与冷热结论徽标并排显示）。
+const String kManualBadgeLabel = '手动';
+
 /// 当天日期键：`YYYY-MM-DD`（本地日期）。
 String outfitDateKey(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-'

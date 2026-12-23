@@ -197,7 +197,18 @@ void main() {
     // 重启（新 ProviderScope）：手动视图经 manualView 重新拼装，天气字段来自 weatherNow。
     await pumpHome(tester);
     expect(find.byKey(const Key('outfit-manual-hint')), findsOneWidget);
-    expect(find.text('手动搭配'), findsOneWidget);
+    // R22：手动方案卡片不再固定「手动搭配」，改为冷热结论 +「手动」徽标。
+    // 按 -10℃ 这套（薄长袖 + 卫衣 + 薄外套替换厚羽绒 + 加绒冬裤）= 上身偏薄 → 可能偏冷。
+    expect(find.text('可能偏冷'), findsOneWidget);
+    expect(find.text('手动'), findsOneWidget);
+    expect(find.text('手动搭配'), findsNothing);
+    final manualRestored = await containerOf(
+      tester,
+    ).read(manualOutfitProvider.future);
+    expect(manualRestored, isNotNull);
+    expect(manualRestored!.fitLabel, '可能偏冷');
+    expect(manualRestored.rNeed, closeTo(0.62625, 1e-9));
+    expect(manualRestored.rWear, closeTo(0.500240625, 1e-9));
     expect(find.text(candidate.name), findsOneWidget);
     expect(nowTextIn(tester, 'outfit-weather-now'), '雨 · 当前 -8℃ · 体感 -10℃');
     expect(nowTextIn(tester, 'weather-now'), '雨 · 当前 -8℃ · 体感 -10℃');

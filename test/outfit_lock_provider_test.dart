@@ -288,7 +288,11 @@ void main() {
       restored.firstInSlot(OutfitPartSlot.upperOuter)!.name,
       replacement.name,
     );
-    expect(restored.fitLabel, kManualFitLabel);
+    // R22：手动方案重启后按当前天气/这套重算冷热结论（-10℃ 薄外套替换羽绒
+    // → 薄长袖 + 卫衣 + 薄外套 + 加绒冬裤 = 上身偏薄 → 可能偏冷），不再固定「手动搭配」。
+    expect(restored.fitLabel, '可能偏冷');
+    expect(restored.rNeed, closeTo(0.62625, 1e-9));
+    expect(restored.rWear, closeTo(0.500240625, 1e-9));
 
     final deck2 = await restarted.read(outfitDeckProvider.future);
     expect(deck2, isNotEmpty, reason: '换一套仍可用');
