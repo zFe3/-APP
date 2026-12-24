@@ -33,7 +33,8 @@ class WeatherNowRow extends StatelessWidget {
         Icon(
           iconFor(now.phenomenon),
           size: 16,
-          color: theme.colorScheme.primary,
+          // B 晨光青绿：天气现象图标用琥珀 tertiary（暖色点缀；与穿搭卡/天气卡共用）。
+          color: theme.colorScheme.tertiary,
         ),
         const SizedBox(width: 6),
         Flexible(

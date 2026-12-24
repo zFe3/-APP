@@ -839,24 +839,25 @@ class OutfitMannequin extends StatelessWidget {
               key: const Key('mannequin-lock-chip'),
               padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
               decoration: BoxDecoration(
-                color: scheme.primaryContainer,
+                // B 暖签名：人形「已锁定」锁标用 secondary 容器（红笔/锁定语义）。
+                color: scheme.secondaryContainer,
                 borderRadius: BorderRadius.circular(6),
                 border: Border.all(
-                  color: scheme.primary.withValues(alpha: 0.45),
+                  color: scheme.secondary.withValues(alpha: 0.45),
                   width: 0.8,
                 ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(PhosphorFill.lock, size: 10, color: scheme.onPrimaryContainer),
+                  Icon(PhosphorFill.lock, size: 10, color: scheme.onSecondaryContainer),
                   const SizedBox(width: 2),
                   Text(
                     '已锁定',
                     style: TextStyle(
                       fontSize: 9,
                       fontWeight: FontWeight.w600,
-                      color: scheme.onPrimaryContainer,
+                      color: scheme.onSecondaryContainer,
                     ),
                   ),
                 ],

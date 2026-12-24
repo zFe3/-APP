@@ -31,11 +31,13 @@ class LaundryBasketButton extends ConsumerWidget {
       },
       builder: (context, candidates, rejected) {
         final active = candidates.isNotEmpty;
-        final fg = active ? scheme.onPrimaryContainer : scheme.onSurfaceVariant;
+        // B 暖签名：脏衣篓是暖色入口（默认 secondaryContainer；拖入高亮用 secondary 实底）。
+        final fg = active ? scheme.onSecondary : scheme.onSecondaryContainer;
         final bg = active
-            ? scheme.primaryContainer
-            : AppColors.sunkenOf(context);
-        final borderColor = active ? scheme.primary : scheme.outlineVariant;
+            ? scheme.secondary
+            : scheme.secondaryContainer;
+        final borderColor =
+            active ? scheme.secondary : scheme.outlineVariant;
         return Tooltip(
           message: count == 0 ? '脏衣篓' : '脏衣篓（$count 件）',
           child: AnimatedContainer(

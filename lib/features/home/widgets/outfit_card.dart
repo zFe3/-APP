@@ -103,7 +103,8 @@ class OutfitCard extends StatelessWidget {
             leading: Icon(
               PhosphorRegular.tShirt,
               size: 20,
-              color: scheme.primary,
+              // B 暖签名：穿搭卡头用 secondary（陶土红/暖橘），与主色青绿分工。
+              color: scheme.secondary,
             ),
             title: '今天穿什么',
             padding: EdgeInsets.zero,
@@ -123,13 +124,14 @@ class OutfitCard extends StatelessWidget {
                         // 触控目标 ≥ 44（图标 18 + 文案），视觉仍是紧凑文本按钮。
                         minimumSize: const Size(0, AppSizes.touchTarget),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        // 锁定时用 primary 容器底 + 深色字，一眼看出锁定态；解锁恢复文本按钮。
+                        // 锁定时用暖签名容器底 + 深色字，一眼看出锁定态；解锁恢复文本按钮。
+                        // B：锁定/解锁用 secondary（红笔/暖签名），不抢主操作青绿。
                         backgroundColor: locked
-                            ? scheme.primaryContainer
+                            ? scheme.secondaryContainer
                             : null,
                         foregroundColor: locked
-                            ? scheme.onPrimaryContainer
-                            : scheme.primary,
+                            ? scheme.onSecondaryContainer
+                            : scheme.secondary,
                       ),
                       icon: Icon(
                         locked ? PhosphorFill.lock : PhosphorRegular.lockOpen,
@@ -173,7 +175,7 @@ class OutfitCard extends StatelessWidget {
                   vertical: AppSpacing.sm,
                 ),
                 decoration: BoxDecoration(
-                  color: scheme.primaryContainer.withValues(alpha: 0.7),
+                  color: scheme.secondaryContainer.withValues(alpha: 0.7),
                   borderRadius: AppThemeTokens.of(context).radii.smAll,
                 ),
                 // 锁定态只保留两处锁标记：卡头「已锁定」按钮 + 人形上的锁徽标；
