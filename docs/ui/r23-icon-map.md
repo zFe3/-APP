@@ -1,10 +1,28 @@
-# R23 W3 预研 · 图标审计与 Phosphor 映射（W1 预研稿）
+# R23 W3 图标审计与 Phosphor 映射（W1 预研 · W3 已执行：P1 自嵌）
 
-> **状态**：W1 预研稿（**未改任何代码/测试/依赖**）；W3 开工时以此出「授权清单 + 替换清单」，经批准后定稿并执行。
+> **状态：W3 已执行（P1 自嵌，commit `4f4cf52`，2026-12-23）**——本文件保留 W1 预研结论与 110 个旧图标映射作为历史依据；**实际替换以 `E:\dev\_tools\r23_w2\icon_replacement_plan.md` / `icon_replacement.json` 为准**。执行结果及与 W1 预研的差异见 §0；版本 `0.4.3+53`、W4 后全量 999 测试全绿。本轮未引三方包（`pubspec.lock` 未变），仅新增字体资产与 const 表。
 > **为什么现在就有这份**：W1 做样张时发现原批准的 `phosphor_flutter 2.1.0` 在当前 Flutter 上不能编译，且 `lib/` 图标映射需要提前量；本文件把结论与 110 个旧图标 → Phosphor 映射先落盘，供选风格时一并拍板 W3 路径。
 > **一句话**：① `phosphor_flutter 2.1.0` 不可用（`IconData` 已是 `final class`）；W3 走 **P1 自嵌 Regular/Fill + 自建 const 表（推荐）** 或 **P2 同源 `phosphor_icons 3.0.1`**，待用户确认；② 110 个唯一 Material 图标 **全部有映射（0 缺失）**，合并 89 个唯一 Phosphor 名（27 个在 skill 精选、62 个取自 1512 全集）；③ 包体探针：P2 仅引 Regular/Fill 时未引用的 4 个字体整包进 APK → **+0.8 MB**；P1 自嵌两套字体 + 树摇 **< 0.05 MB**；全 6 字体不摇约 +1.2 MB。
-> **证据**：`E:\dev\_tools\r23_w1\icon-audit.md`（81 KB 完整版，含 236 处出现位置附录）、`phosphor/`（字体、`codepoints.json`、兼容/包体探针）、`raw/icon_verification.md`、`raw/icon_digest_section.md`；W1 样张脚本 `E:\dev\_tools\r23_w1\mock\`。
+> **证据**：`E:\dev\_tools\r23_w1\icon-audit.md`（81 KB 完整版，含 236 处出现位置附录）、`phosphor/`（字体、`codepoints.json`、兼容/包体探针）、`raw/icon_verification.md`、`raw/icon_digest_section.md`；W1 样张脚本 `E:\dev\_tools\r23_w1\mock\`。W3 执行证据：`E:\dev\_tools\r23_w2\`（`icon_replacement.json` / `icon_replacement_plan.md` / `gen_phosphor_icons.py` / `apply_icon_replacement.py` / `verify_icons.py`）、`test/phosphor_icons_test.dart`、`E:\dev\_tools\r23_w5\build_release.log` / `apk_fonts.py`。
 > **口径**：Regular 为默认（Phosphor Regular 即描边风格）；Fill 仅用于选中/激活/锁定/完成/强调；颜色全部走 `colorScheme` / `AppSemanticColors`，不写死色值；图标尺寸沿用 `AppSizes.iconSm/Md/Lg = 16/20/24`。W3 需先扫描 `test/`（`Icons.*` 48 处 / 21 名 / 5 文件；`find.byIcon`、`byType(Icon...)` 约 26 处）逐条列清单报批。
+
+---
+
+## 0. 执行结果（W3 已执行：P1 自嵌，commit `4f4cf52`）
+
+> 执行日：2026-12-23；基线：W2 `33ac6ab`；版本 `0.4.3+53`；用户拍板 P1。以下为最终落点；详细逐条替换见 `E:\dev\_tools\r23_w2\icon_replacement_plan.md` §2–§3 与 `icon_replacement.json`。
+
+- **资产与依赖**：新增 `assets/fonts/Phosphor-Regular.ttf`（488,636 B）、`Phosphor-Fill.ttf`（449,252 B）、`Phosphor-LICENSE.txt`（MIT + 来源，35 行）；`pubspec.yaml` 仅新增 `assets`（LICENSE）与 `fonts`（family `PhosphorRegular` / `PhosphorFill`，weight 400）；**无 `phosphor_flutter` / `phosphor_icons` / `phosphoricons_flutter` 依赖，`pubspec.lock` 未变**。
+- **const 表**：`lib/app/icons/phosphor_icons.dart`（`@staticIconProvider`）——Regular / Fill 各 **103** 个 `static const IconData`（共 **206**；2.1.0 包内码点；`matchTextDirection: true`；`fontFamily` 本地、无 `fontPackage`）；生成脚本在仓库外 `E:\dev\_tools\r23_w2\gen_phosphor_icons.py`；生成表头注明来源、用法与 MIT。仅 `static const` 成员，满足 Flutter 3.50 的 `@staticIconProvider` 约束与图标树摇要求。
+- **全 App 替换**：236 处 / 24 文件 / 110 个唯一旧 Material 图标 → **94 个唯一 Phosphor 名**；**Regular 216 处 + Fill 20 处**；`apply_icon_replacement.py` 236/236、0 problem；**`lib/` 已无 `Icons.*`**（仅生成表头注释里的 "Phosphor Icons."；`phosphor_icons_test` 去注释后校验）。按语境拆分落地：衣柜 / 入口 `coat-hanger`、今天穿什么 / 上身 / 换装 `t-shirt`；雪 `cloud-snow` / 保暖层 `snowflake` / 外层 `coat-hanger`；脏衣篓 `basket` / 洗衣 `washing-machine`；`error_outline` → `warning` / `x-circle` / `warning-circle`；`inventory_2` → `tray` / `archive` 等。首页 4 个 `IconButton` + 非 `IconButton` 的 `AppHelpButton` 契约不变；所有 Key / Tooltip / 文案 / 布局 / 颜色逻辑未动（只替换图标表达式）。
+- **测试**：授权清单 W3-01~27 全部执行——`app_components_test` 9、`help_empty_states_test` 6、`todo_focus_r20_test` 1、`weather_card_weather_now_test` 10、`home_laundry_drag_test` 1（5 个测试文件，逐条见 `交接/R23-授权清单.md`）；新增 `test/phosphor_icons_test.dart` 7 条（代表性码点与家族、Regular=Fill 同码点不同家族、206 常量 + 表完整性、`lib/` 无 `Icons.`、无三方图标包依赖、字体资产与 MIT、关键语义映射）；**`Icons.*` 归零守卫在该测试**。既有 980 条断言中 W3 仅改这 27 条，其余 0 改动；W4 后全量 **999 全绿**（`E:\dev\_tools\r23_w5\test_043.log`）。
+- **APK / 字体树摇**（`0.4.3+53`，构建 commit `9b3775e`；版本提交 `3e4f3b2`）：`Phosphor-Regular.ttf` 488,636 → **26,132 B**、`Phosphor-Fill.ttf` 449,252 → **2,780 B**；APK 内两字体 + LICENSE 1,705 B，MaterialIcons 2,408 B、CupertinoIcons 844 B；`FontManifest.json` 含 `PhosphorRegular` / `PhosphorFill`；APK 100,689,693 B（相对 0.4.2 的 100,685,349 B 增 **+4,344 B**）；日志 `E:\dev\_tools\r23_w5\build_release.log`、`apk_fonts.py`。
+- **与 W1 预研的差异（以 `icon_replacement_plan.md` 为准）**：
+  - 预研 110 → **89** 个建议 Phosphor 名；实装 **94** 个（按语境拆分更细 + W3 补充场景名，如 `shirt-folded`、`calendar-blank`、`cloud-rain`、`power`、`archive`、`square`、`x-circle` 等）；§7 的 110 映射表保留为 W1 依据，**实际逐条替换以 `icon_replacement.json` / `icon_replacement_plan.md` 为准**。
+  - 预研统计 `test/` 中 `Icons.*` 48 处 / 21 名 / 5 文件、`find.byIcon` / `byType(Icon...)` 约 26 处；实际按授权清单 W3-01~27 改 **27 条断言**（仍 5 个文件），其余测试 0 改动；未把全部查找改成 `find.byKey`（保留 `find.byIcon(Phosphor...)` 断言语义）。
+  - 实装 Fill **20 处**，与预研 §2/§10 的 Fill 策略一致（其中 `seal-check`、`pause-circle` 两处保留为 Fill，未降回 Regular）；`matchTextDirection: true` 按 W3 要求全部设置（预研未定；本 App 为中文 / 拉丁 LTR，无视觉影响）。
+  - 包体：预研 P1 估计树摇后 <0.05 MB；实测两字体合计 **28,912 B**（26,132 + 2,780；相对原 TTF 937,888 B），APK 相对 0.4.2 总增量 +4,344 B。
+  - 预研的 `phosphor_flutter 2.1.0` / `phosphor_icons 3.0.1` 兼容性结论仍有效（§2）；最终未引任何三方包。
 
 ---
 
@@ -276,7 +294,9 @@ abstract final class PhosphorRegular {
 - **颜色**（沿用令牌，不写死）：普通图标 `colorScheme.onSurfaceVariant` 或 `onSurface`；激活/链接/主操作 `colorScheme.primary`；锁定/选中 `primary`（容器内用 `onPrimaryContainer`）；成功 `AppSemanticColors.success`；警告 `warning`；危险/失败 `danger`；信息 `info`；SnackBar 反色底用 `onInverseSurface`，语义图标用 `isDark ? AppSemanticColors.light : AppSemanticColors.dark` 的对应色（与现状 `app_snack_bar.dart` 一致）。
 - **Fill 与语义色搭配**：`check-circle`→success，`warning`/`warning-circle`→warning 或 danger（按场景），`x-circle`→danger，`info`→info，`lock`→primary，`fire`→info（今日统计容器），`bell-ringing`→primary/warning。
 
-### 11. 测试 / 规范影响（W3 需处理，本次未改）
+### 11. 测试 / 规范影响（W3 已处理；执行结果见 §0；以下为 W1 预研）
+
+> 已在 W3 执行：`test/` 27 条授权断言改为 Phosphor 常量；新增 `phosphor_icons_test` 7 条守卫（含无 `Icons.`、无三方包、字体与 MIT）；`DESIGN.md` 图标段已随 R23 更新。以下保留 W1 预研记录。
 
 - `test/` 中 `Icons.*` 共 **48 处、21 个唯一图标名**；`find.byIcon` / `find.byType(Icon...)` 相关 26 处。换图标后这些断言/查找会失效，需同步（或改为 `find.byKey`/语义查找）。
 - 现有测试契约：首页 AppBar 恰 4 个 `IconButton`（+ 非 `IconButton` 的 `AppHelpButton`）；课表 AppBar 恰 2 个 `IconButton`；帮助入口 `AppHelpButton` 不可改成 `IconButton`；保留 Key（如 `app-help-button`、`home-todo-button`、FAB key）。

@@ -1,10 +1,11 @@
-# R23 UI 二期 · W1 候选设计系统与样张（3 套，待用户选定）
+# R23 UI 二期 · W1 候选设计系统与样张（3 套；已选定 B 晨光青绿 · W2–W5 已落地）
 
-> **W1 闸门**：本轮只出 **3 套候选设计系统 + 静态样张**供用户挑一套（或混合）；**未改 `lib/`、`pubspec.yaml`、`test/`、未跑构建/APK**。选定后才进 W2–W5（版本 `0.4.3+53`；R19 顺延 `0.4.4+54`）。
+> **状态（2026-12-24 更新）：已选定 B 晨光青绿**（2026-12-23 用户拍板）；**W2–W4 已按 B 落地**（commit `33ac6ab` 换肤 + 主题包 / `4f4cf52` Phosphor P1 / `5f6dbe2` 引导动效）；**W5 收尾**（`0.4.3+53`，版本 commit `3e4f3b2` + 暖签名收尾/构建 commit `9b3775e`，APK 已出、待发布；OCR / 真机终态见 `交接/R23-交付.md`）。**实际落点与样张差异见 §11「落地对照」**；A/B/C 三套候选的色板、样张与 W1 判断保留为历史记录。
+> **W1 闸门（历史）**：W1 只出 **3 套候选设计系统 + 静态样张**供用户挑一套（或混合）；**未改 `lib/`、`pubspec.yaml`、`test/`、未跑构建/APK**。选定后才进 W2–W5（版本 `0.4.3+53`；R19 顺延 `0.4.4+54`）。
 > 日期：2026-12-23；基线：v0.4.2+52（`8c9c75a`；980 测试全绿；schema v10）。
 > 依据：UI UX Pro Max skill（MIT，v2.15.0，commit `8b5fb8c`；留档 `docs/ui/skills/ui-ux-pro-max/`；原始输出与对照见 `E:\dev\_tools\r23_w1\`）+ 现状事实卡 + 对比度实算。SKILL 只作设计参考/生成器；**未引入 Web/Tailwind/CSS 代码、未引字体包、未下载联网字体**。
 
-## 0. 30 秒怎么选
+## 0. 30 秒怎么选（W1 原文；已选定 B）
 
 | 先看 | 位置 |
 |---|---|
@@ -19,6 +20,8 @@
 - **我的推荐排序：C > A > B**（理由见 §7）。若最看重「品牌红继续当主角 / 风险最低」选 A；最想要「明显换新、亲和治愈」选 B；想要「克制有辨识度、耐看不网红」选 C。
 - 可以混合（如 C 的排版 + A 的暖纸底），但建议**以一套为底只换 1–2 个 token**（底纸或主色），避免两套圆角/阴影规则打架。
 - 选定后请回复：**「R23 选 X」**（可加一句想微调的点）；同时请一并确认 **W3 图标实现路径**：**P1 自嵌 Regular/Fill 字体 + 自建 const 表（推荐，无第三方包）** 或 **P2 引同源 `phosphor_icons 3.0.1`**——原因见 §6（原批准的 `phosphor_flutter 2.1.0` 在当前 Flutter 3.50.2 上**无法编译**，不能直接加）。
+
+> **已拍板（2026-12-23）**：风格选 **B 晨光青绿**；W3 走 **P1 自嵌**。以上排序 / 推荐 / 回复方式是 W1 当时的文本，保留为历史记录；实际执行见 §11。
 
 ## 1. 一览（对照现状）
 
@@ -343,7 +346,9 @@
 - **风险**：① 色温偏冷，清晨/冬天可能显得「严肃/冷」；需要靠红笔点缀与暖色插画协调；② 品牌红只占 3–5%，若用户希望品牌红更醒目，可把主按钮改成品牌红（即「C + A 混」）——但会削弱学院蓝的主辨识；③ 藏蓝 + 黄铜 + 品牌红三色要注意面积（金/红只做小面积，避免「校方公文」或「红蓝打架」）；④ 衬线/学术感由系统 sans 近似，可能不如 skill 的 Crimson Pro 有「书卷气」；⑤ 卡头 18 / 正文 15 / 紧行高 + 区段 20，仍需 320×480 / 420×1200 溢出回归；⑥ 细边+无影在低亮度/低端屏上可能分层弱（靠 1px 边 + 明度，真机确认）。
 - **样张**：[`C-home-light.png`](r23-candidates/C-home-light.png) · [`C-home-dark.png`](r23-candidates/C-home-dark.png) · [`C-components-light.png`](r23-candidates/C-components-light.png) · [`C-components-dark.png`](r23-candidates/C-components-dark.png)
 
-## 6. 图标（Phosphor）与 W3 依赖决策（需确认）
+## 6. 图标（Phosphor）与 W3 依赖决策（W1 预研；已拍板 P1 自嵌）
+
+> 2026-12-23 用户拍板 **P1**；W3 已按 P1 执行（commit `4f4cf52`），执行结果与 W1 预研差异见 `docs/ui/r23-icon-map.md` §0。以下为 W1 决策记录。
 
 - **已拍板**：图标家族 = **Phosphor**（与 skill 图标清单 1:1）。W1 样张中的图标全部用 Phosphor 实际字形渲染（`Phosphor-Regular.ttf` / `Phosphor-Fill.ttf`，包内码点；不是 Material/近似图形）。
 - **⚠️ W1 新发现（会改变原批准的依赖）**：本机 **Flutter 3.50.2 的 `IconData` 已是 `final class`**；`phosphor_flutter 2.1.0` 的 `PhosphorIconData extends IconData` **无法编译**（`flutter analyze` 实测：`The class 'IconData' can't be extended outside of its library because it's a final class`）。因此**不能按原名直接 `dependencies: phosphor_flutter`**；不改 Flutter 版本。详见 `E:\dev\_tools\r23_w1\icon-audit.md` §2。
@@ -356,6 +361,8 @@
 - **W1 样张与 W3 的关系**：样张图标按上述映射选型（`sun`、`cloud-sun`、`thermometer`、`wind`、`drop`、`info`、`arrows-clockwise`、`gear`、`list-checks`、`question`、`coat-hanger`、`t-shirt`、`lock`、`basket`、`check-square`、`square`、`list-plus`、`plus`、`timer`、`graduation-cap`、`clock`、`caret-right`）；W2 换肤不换图标（仍 Material），W3 再统一换 Phosphor。
 
 ## 7. 推荐排序与理由
+
+> 以下为 W1 当时判断（推荐 C > A > B）；用户最终选定 **B**，实际执行见 §11。
 
 1. **首选 C · 墨蓝学院**：最符合「第一次 UI 大改版」的诉求，同时不牺牲克制/耐看；学院藏蓝 + 冷白 + 红笔 + 黄铜的组合有辨识度、不像常见模板；对比度最强（主色 10.7–11.5、正文 16+）；阴影最少、最省性能；与「学生每日总览 / 课表 / 待办 / 专注」的工具气质最合；红笔保留品牌 `#D2503C` 的「印记」。**代价**：色温偏冷，品牌红面积小（约 3–5%）。
 2. **次选 A · 暖纸编辑**：若「品牌陶土红必须继续当主角 / 想零风险过审」→ 选 A。它把现有暖白+砖红升级成「晨报/纸刊」：纸面更暖、卡更平、字阶更编辑；W2 落地最可预期。**代价**：与现状同色系，变化最克制，可能觉得不够「新」。
@@ -390,7 +397,7 @@
 - **生成方式**：Pillow 静态合成（`E:\dev\_tools\r23_w1\mock\`，不进仓库）；中文以 **Noto Sans SC** 近似系统字体（正式 App 不引字体包）；图标为 **Phosphor 2.1.0 实际字形**（PUA 码点，Regular/Fill）；人形为简化示意（正式实现不改现有自绘人形/衣色逻辑）；样张内「交高数作业 / 取快递」为演示数据，非正式文案；演示装修饰（眉题/标签）只为展示字阶，W2 不新增文案。
 - **未做**：未改 `lib/`、`pubspec.yaml`、`test/`、`DESIGN.md`、`README.md`；未跑 `flutter test` / build / APK（W1 仅静态样张）；未引字体/图标依赖（W3 才加）；未 push/tag/release。
 
-## 10. 用户拍板后（W2–W5 预告）
+## 10. 用户拍板后（W2–W5 预告；已执行，结果见 §11）
 
 - **W2 换风格**：按选定候选改 `lib/app/design_tokens.dart`（`AppColors` 亮/暗、`AppSemanticColors`、`AppTypography`、`AppRadius`、`AppShadows`；间距/动效不动）+ `lib/app/app_theme.dart`（AppBar/Card/Button/Input/Chip/Dialog/BottomSheet/SnackBar/ListTile/Divider）+ `lib/app/widgets/*` 外观（AppCard/SectionHeader/EmptyState/AppBadge/AppSnackBar/AppBottomSheet/AppHelpButton）；页面结构/文案/Key/业务 0 改动；对比度测试更新并跑全量；亮/暗真机截图。**先报 W2 断言授权清单**（预估涉及 `design_tokens_test`/`app_theme_test`/`app_components_test`/`guide_state_test`/`timetable_r20_shell_test`/`home_r20_layout_test` 等中颜色/圆角/阴影/字号断言；W1 不改任何测试）。
 - **W3 换图标**：按 P1 或 P2 落 Phosphor；全 App 图标替换（AppBar/导航/卡片头/状态/空态/按钮/引导/帮助/各页）；统一 Regular/Fill + 16/20/24 + 语义色；不混用；`find.byIcon` 等断言清单先报批、逐条列明；报 APK 包体变化（探针实测：P1 树摇后 <0.05 MB；P2 无 guard +0.8 MB / guard 后 <0.05 MB）。
@@ -398,6 +405,34 @@
 - **W5 回归 + APK 0.4.3+53 + 草稿**：18 张 OCR 221 行 0 差异；既有 980 断言除授权清单外不改；新增约 15–25 → 约 995–1005 全绿；analyze 干净；README/DESIGN/docs/ui 更新；APK `0.4.3+53` 写「### 产物」；`0.4.3` 草稿相对 0.4.2 增量；真机亮/暗截图；**不 push/tag/release**。
 - **用户选定记录**：写入 `协作/30-决策.md` 与本文件状态；W2 开工时把本文件「推荐/选定」改为「已选 X」并保留 3 套记录。
 - **红线**：不改业务逻辑/算法/schema（仍 v10）/状态机；不动 OCR/课表/番茄钟/洗衣/锁定逻辑；中文系统字体；不引 Web/CSS/Tailwind；不重写页面结构/文案；不 push/tag/release（发布由用户）。
+
+---
+
+## 11. 落地对照：B 实际实现 vs 样张（W2–W5）
+
+> 结论：**以 B 晨光青绿为底完整落地**（换肤 + 主题包 + Phosphor 图标 + 引导动效）；整体色板、圆角、字阶、软影、组件外观与样张一致。以下列出实际实现与样张的差异 / 取舍，供后续迭代对照；规则以 `DESIGN.md` 为准，图标以 `docs/ui/r23-icon-map.md` 为准，真机截图见 `E:\dev\_tools\r23_w5_device\`。
+
+### 11.1 已按 B 落地
+
+- **色板 / 语义色**：`lib/app/design_tokens.dart` 的 `AppColors` 与 `AppThemeBundles.freshMorningTeal` 采用附录 B 的 B 亮/暗 31 token（primary `#0E6E63` / `#7BD6BF`、暖签名 `#B8432F` / `#FF9A84`、tertiary `#8F5E00` / `#F0C36A`、canvas `#F2F7F3` / `#0C1412`、card `#FFFFFF` / `#141F1C`、sunken `#E5F0E9` / `#1B2B26` 等）；品牌 `#D2503C` 只作 seed / 装饰 / 品牌印记，不直接做小字或按钮底；对比度实算全部达标（正文 on 画布/卡片 15.12 / 16.39、次文 6.28 / 6.81、主按钮文字 6.12、描边 3.11 / 3.37；暗色正文 16.47 / 14.91、主按钮文字 7.58）。
+- **圆角 / 阴影**：卡片 20、按钮 / 输入 14、胶囊 / 徽标 999、弹层 28、Dialog 20、FAB 20、文本按钮 8、列表项 14；亮色卡片一组两层软影（`0 6px 20px rgba(16,35,30,.08)` + `0 1px 2px rgba(16,35,30,.04)`），暗色仅描边、无影；elevation 0；无渐变 / 毛玻璃 / 新拟态 / 纹理。
+- **字阶**：`displayMedium 46`、卡头 18/700（`SectionHeader` 组件级，`titleMedium` 仍 16）、AppBar 20/700、正文 15/400/1.55、`bodySmall 13`、按钮 `labelLarge 13.5/600`、胶囊 `labelMedium 12.5/600`、辅助 `labelSmall 12/500`、徽标 12/700；中文系统字体，不引字体包。
+- **主题包**：`AppThemeBundle / AppThemeSpec / AppThemeTokens`（+ `AppRadii / AppShadowSpec / AppTypeSpec / AppComponentShapes`）；`AppTheme.build(bundle, brightness)` 由包生成 `ThemeData` + extensions；**只注册 B**（无切换 UI / 无 `theme_id` 存储）；`AppCard` / `AppBadge` / `SectionHeader` / `AppSnackBar` 与 16 个 features 文件 32 处圆角读 tokens；`AppColors / AppRadius / AppShadows / AppSemanticColors / AppTypography` 保留为默认包 B 兼容常量；后续多主题 = 增补 bundle（步骤见 `DESIGN.md`「主题包结构」）。
+- **组件外观**：`AppCard`（20 + 1px `outlineVariant` + 软影）、`SectionHeader`（18/700）、`AppBadge`（pill + 12/700；`brand` = 暖签名）、`AppSnackBar`（反色深青绿底 + 语义图标）；AppBar 画布底、无底线 / 无阴影；Filled / Outlined / Text 按钮圆角 14 / 14 / 8；输入 14；弹层 28；Dialog 20；FAB 20。
+- **图标**：Phosphor P1 自嵌（Regular 216 处 + Fill 20 处；110 个旧图标 → 94 个 Phosphor 名；Regular / Fill 表各 103 个 const）；`lib/` 无 `Icons.*`；不引三方包。详见 `docs/ui/r23-icon-map.md` §0。
+- **引导**：5 步蒙层 + 分步卡片保留，视觉走 B tokens（sheet 28、pill 999、主色青绿）；W4 加高亮洞 200ms 插值、卡片 / 进度 `AppReveal`、按钮 `PressScale`、减弱动效；5 步内容 / 文案 / 顺序 / 锚点未动，R21 行为保持。决策见 `docs/ui/r23-guide-motion.md`。
+- **边界与验证**：不改业务 / 算法 / schema（v10）/ 状态机 / 页面结构 / 文案 / Key；无新 pub 依赖（`pubspec.lock` 未变，仅新增 `assets/fonts/`）；测试 999 全绿（既有 980 中授权 41 条 + 新增 19 条）；APK `0.4.3+53` 100,689,693 B / SHA256 `05BCB253…A1C8`（相对 0.4.2 +4,344 B；构建 commit `9b3775e`；字体树摇 Regular 26,132 B / Fill 2,780 B，见 `E:\dev\_tools\r23_w5\build_release2.log`）；OCR 18 张 221 行 0 差异（`E:\dev\_tools\r23_w5_compare.txt`；在版本提交 `3e4f3b2` 上运行，收尾 `9b3775e` 仅 4 处颜色改动）；真机终态见 `E:\dev\_tools\r23_w5_device\README.md`；R19 顺延 `0.4.4+54`，Unipage 改名未做。
+
+### 11.2 与样张的差异 / 取舍
+
+- **人形与插画**：正式沿用现有 `OutfitMannequin` 与试衣间 `FittingMannequin` 的自绘实现与配色，没有按样张重画（样张里是简化示意）；人体 / 试衣间层色与衣物颜色属于识别信息，未随 B 主题改；课表 7 色板亦未动。
+- **字体**：样张中文用 Noto Sans SC 近似系统字体；实装用系统 sans（中文不引字体包），仅图标使用自嵌 Phosphor 字体；因此个别字重 / 字宽与样张可能有 ±1 细节差异。
+- **暖签名落点（已对齐 §4.7；W5 收尾 `9b3775e`）**：`secondary` 用于锁定按钮（未锁 `secondary`、锁定态 `secondaryContainer` + `onSecondaryContainer`）、脏衣篓入口（默认 `secondaryContainer`、拖入高亮 `secondary` 实底）、穿搭卡头 `t-shirt` 图标、人形「已锁定」锁标、`AppBadgeTone.brand`（手动/晾晒/锁定/试衣间锁定徽标）、试衣间暖色强调与人形头/配件层色；`tertiary` 琥珀用于天气现象图标（`WeatherNowRow`）/提醒。**换装按钮、主操作、待办、专注仍 `primary` 青绿**（与 B 样张一致；B 样张里换装/「换一套」本来就是青绿）。
+- **样张演示性内容未引入**：眉题 / 装饰标签与演示数据（「交高数作业 / 取快递」）不进入正式文案；AppBar 标题保持 20；不新增页面结构 / 文案。
+- **引导卡**：样张未覆盖引导卡；实装由 B tokens 组合（sheet 28、pill 999、主色青绿），并按 R21 矮屏回归把卡内上下内边距调到 12、组距 8、正文行高 1.45（生产侧适配值）。
+- **交互与状态**：样张只展示静态外观；锁定 / 拖拽 / 换装 / 引导 / 暗色切换等交互与状态按现网实现保留；引导动效是 R23 新增，样张无对应画面。
+- **差异范围**：色值 / 圆角 / 字阶 / 阴影 / 图标映射以附录 B、`DESIGN.md` 与 `docs/ui/r23-icon-map.md` 为准；样式细节（字体渲染、1px 描边、图标光学大小、个别间距）可能仍有 ±1 观感差异，以真机截图为准，不以样张像素为契约。
+- **未覆盖 / 边界**：OCR 回归 18 张 221 行 0 差异、真机终态（含数据恢复/校验）已完成，见 `交接/R23-交付.md` 与 `E:\dev\_tools\r23_w5_device\`；Unipage 改名未做；R19 顺延 `0.4.4+54`；真机仅 Android 10（PPA-AL20），iOS / 性能未测。
 
 ---
 
