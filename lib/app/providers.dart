@@ -16,6 +16,7 @@ import '../data/repositories/wardrobe_repository.dart';
 import '../data/repositories/weather_repository.dart';
 import '../data/secure_key_store.dart';
 import '../data/weather_service.dart';
+import '../domain/day_agenda.dart';
 import '../domain/focus_summary.dart';
 import '../domain/laundry.dart';
 import '../domain/outfit_service.dart';
@@ -323,6 +324,69 @@ final todayPeProvider = Provider<PeVenue?>((ref) {
   final now = DateTime.now();
   final week = start == null ? null : weekNumberFor(now, start);
   return peVenueFor(slots, now, week: week);
+});
+
+/// 首页聚合卡一次算好的今天 / 明天两份数据。
+class DayAgendaPair {
+  const DayAgendaPair({required this.today, required this.tomorrow});
+
+  final DayAgenda today;
+  final DayAgenda tomorrow;
+}
+
+/// 首页「今天 / 明天」聚合卡数据：该日课程 + 待办按分钟混排、两类各自截断。
+///
+/// 「现在」复用 [todoClockProvider]（与待办分组同一时刻，测试可覆盖）；
+/// 明天先 `today + 1 天` 再算周次（周日 → 周一自然进下一周）。
+/// 课程/待办/混排/截断全走 [buildDayAgenda]。
+final dayAgendaProvider = FutureProvider<DayAgendaPair>((ref) async {
+  final now = ref.watch(todoClockProvider)();
+  final today = todoDateOnly(now);
+  final tomorrow = DateTime(today.year, today.month, today.day + 1);
+
+  var slots = const <ScheduleSlot>[];
+  try {
+    slots = await ref.watch(scheduleSlotsProvider.future);
+  } catch (_) {
+    slots = const <ScheduleSlot>[];
+  }
+  ({String? start, int? maxWeek})? semester;
+  try {
+    semester = await ref.watch(scheduleSemesterProvider.future);
+  } catch (_) {
+    semester = null;
+  }
+  var periods = kDefaultPeriodTimes;
+  try {
+    periods = await ref.watch(schedulePeriodsProvider.future);
+  } catch (_) {
+    periods = kDefaultPeriodTimes;
+  }
+  if (periods.isEmpty) periods = kDefaultPeriodTimes;
+
+  // 等待办列表就绪后再读 todoBoardProvider：保证与分组同一时刻、同一份数据。
+  await ref.watch(todosProvider.future);
+  final board = ref.watch(todoBoardProvider).value ?? TodoBoard.empty;
+  final semesterStart = parseDateOnly(semester?.start);
+
+  return DayAgendaPair(
+    today: buildDayAgenda(
+      day: today,
+      slots: slots,
+      board: board,
+      semesterStart: semesterStart,
+      isToday: true,
+      periods: periods,
+    ),
+    tomorrow: buildDayAgenda(
+      day: tomorrow,
+      slots: slots,
+      board: board,
+      semesterStart: semesterStart,
+      isToday: false,
+      periods: periods,
+    ),
+  );
 });
 
 /// 今日穿搭的候选队列（第一项就是推荐的那套，后面的供「换一套」）。
