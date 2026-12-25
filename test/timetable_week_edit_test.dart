@@ -206,7 +206,7 @@ void main() {
     expect(find.text('体育选修'), findsNothing);
   });
 
-  testWidgets('旧课（weeksMask=0）改课名后仍每周显示', (tester) async {
+  testWidgets('旧课（weeksMask=0）改选「全部」后仍每周显示', (tester) async {
     final p = kDefaultPeriodTimes;
     await ScheduleRepository(db).replaceAll([
       ParsedCourse(
@@ -225,14 +225,19 @@ void main() {
 
     await tester.tap(find.text('线性代数'));
     await tester.pumpAndSettle();
+    // R29：周视图里 mask=0 旧课默认「仅第 W 周」；本用例改为显式选「全部」= 整门课改，不拆分。
+    await tester.tap(find.byKey(const ValueKey('week-mode-all')));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, '线性代数B');
+    await tester.ensureVisible(find.text('保存'));
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
 
     final rows = await ScheduleRepository(db).all();
+    expect(rows, hasLength(1), reason: '显式选「全部」：整门课改，不拆成两行');
     expect(rows.single.title, '线性代数B');
     expect(rows.single.weeksMask, 0,
-        reason: '旧课没设周次，改课名后不能被加上周次限制');
+        reason: '显式选全部：旧课仍按每周都上，不被加上周次限制');
     expect(find.text('线性代数B'), findsOneWidget);
   });
 

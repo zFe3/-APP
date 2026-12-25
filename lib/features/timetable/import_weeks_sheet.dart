@@ -75,6 +75,15 @@ Future<int?> commitScreenshotImport({
   return mask;
 }
 
+/// 导入成功后的 SnackBar 文案：选①（`weeksMask = 0`）保持旧的「已保存 N 门课」；
+/// 选②（只排到某一周）补一句周数，免得用户在当前周看不到课以为没导进去。
+String importSavedMessage(int count, int weeksMask) {
+  if (weeksMask == 0) return '已保存 $count 门课';
+  final weeks = maskToWeeks(weeksMask);
+  if (weeks.isEmpty) return '已保存 $count 门课';
+  return '已保存 $count 门课（只排到第 ${weeks.first} 周）';
+}
+
 /// 周次选项弹层本体：两个互斥选项 + 选「只排到某一周」时的周数输入。
 class _ImportWeeksSheet extends StatefulWidget {
   const _ImportWeeksSheet({

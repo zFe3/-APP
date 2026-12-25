@@ -953,7 +953,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       if (!mounted) return;
       AppSnackBar.show(
         context,
-        '已保存 ${edited.length} 门课',
+        importSavedMessage(edited.length, weeksMask),
         tone: AppSnackTone.success,
       );
     } catch (e, stack) {

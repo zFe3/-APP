@@ -249,6 +249,11 @@ void main() {
 
     await tapKey(tester, 'import-weeks-confirm');
     expect(results, [0], reason: '选①返回 0 = 每周都上（全部周）');
+    expect(
+      importSavedMessage(1, 0),
+      '已保存 1 门课',
+      reason: '选① 成功提示保持旧文案（不带周数）',
+    );
 
     final rows = await repo.all();
     expect(rows, hasLength(1));
@@ -294,6 +299,11 @@ void main() {
     await tapKey(tester, 'import-weeks-confirm');
 
     expect(results, [weekBit(5)], reason: '选②返回只排第 5 周的单周位图');
+    expect(
+      importSavedMessage(1, weekBit(5)),
+      '已保存 1 门课（只排到第 5 周）',
+      reason: '选② 成功提示带周数（当前周看不到时也知道排到哪周）',
+    );
     final rows = await repo.all();
     expect(rows, hasLength(1));
     expect(rows.single.title, '导入课A');
