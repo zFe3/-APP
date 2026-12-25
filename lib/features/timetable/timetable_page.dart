@@ -22,6 +22,7 @@ import '../guide/guide_content.dart';
 import '../guide/guide_reveal.dart';
 import '../help/help_content.dart';
 import '../help/help_sheet.dart';
+import 'import_weeks_sheet.dart';
 import 'pdf_review_page.dart';
 import 'semester_settings_dialog.dart';
 import 'semester_start_dialog.dart';
@@ -172,6 +173,18 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   /// 学期最大周数（没设过就按 18 周兜底，与周次切换一致）。
   int get _maxWeek =>
       ((ref.read(scheduleSemesterProvider).value?.maxWeek) ?? 18).clamp(1, 53);
+
+  /// 当前周视图显示的是第几周：`_selectedWeek ?? weekNumberFor(now, 开学日)`。
+  ///
+  /// 用于 R29「周视图下的改 / 增 / 删只作用于当前周」：没有开学日、或当前显示周
+  /// 不在 1..maxWeek 内时返回 null，此时保持旧语义（整门课改 / 整条删 / 新增每周）。
+  int? _scopedWeek() {
+    final start = parseDateOnly(ref.read(scheduleSemesterProvider).value?.start);
+    if (start == null) return null;
+    final week = _selectedWeek ?? weekNumberFor(DateTime.now(), start);
+    if (week < 1 || week > _maxWeek) return null;
+    return week;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -756,27 +769,56 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
 
   /// 改一门已有的课。
   Future<void> _edit(ScheduleSlot slot) async {
+    final scopedWeek = _scopedWeek();
     final result = await showAppBottomSheet<Object?>(
       context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) =>
-          _SlotEditor(existing: slot, periods: _periods, maxWeek: _maxWeek),
+      builder: (_) => _SlotEditor(
+        existing: slot,
+        periods: _periods,
+        maxWeek: _maxWeek,
+        currentWeek: scopedWeek,
+      ),
     );
     if (result == null || !mounted) return;
 
     final repo = ref.read(scheduleRepositoryProvider);
     try {
       if (result == _SlotEditor.deleted) {
-        await repo.remove(slot.id);
+        if (scopedWeek != null && slot.weeksMask == 0) {
+          // R29：旧课（mask=0）在周视图 W 里删掉 = 只删第 W 周，其它周保留。
+          await repo.removeSlotScoped(
+            slot.id,
+            week: scopedWeek,
+            maxWeek: _maxWeek,
+          );
+        } else {
+          await repo.remove(slot.id);
+        }
       } else if (result is _SlotEdit) {
-        await repo.update(
-          slot.id,
-          result.course,
-          fromPeriod: result.fromPeriod,
-          toPeriod: result.toPeriod,
-          weeksMask: result.weeksMask,
-        );
+        if (result.scopedDefault &&
+            scopedWeek != null &&
+            slot.weeksMask == 0) {
+          // R29：面板仍停在「仅第 W 周」→ 只改第 W 周（拆成「除 W 外」+ 第 W 周）。
+          await repo.editSlotScoped(
+            slot.id,
+            result.course,
+            fromPeriod: result.fromPeriod,
+            toPeriod: result.toPeriod,
+            week: scopedWeek,
+            maxWeek: _maxWeek,
+          );
+        } else {
+          // 显式改选其它周次，或 mask≠0 / 没有当前周：整门课修改。
+          await repo.update(
+            slot.id,
+            result.course,
+            fromPeriod: result.fromPeriod,
+            toPeriod: result.toPeriod,
+            weeksMask: result.weeksMask,
+          );
+        }
       }
     } catch (_) {
       if (mounted) {
@@ -793,6 +835,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
 
   /// 在空格子上新加一门课。
   Future<void> _editAt(int weekday, int period) async {
+    final scopedWeek = _scopedWeek();
     final result = await showAppBottomSheet<Object?>(
       context,
       isScrollControlled: true,
@@ -802,6 +845,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
         period: period,
         periods: _periods,
         maxWeek: _maxWeek,
+        currentWeek: scopedWeek,
       ),
     );
     if (result is! _SlotEdit || !mounted) return;
@@ -884,10 +928,27 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
         ),
       );
       if (edited == null || edited.isEmpty) return;
+      if (!mounted) return;
 
-      await ref
-          .read(scheduleRepositoryProvider)
-          .replaceAll(edited, periods: scan.periods);
+      // R29：图片校对页返回后、落库前先问周次口径；取消/关闭弹层 = 取消本次导入、
+      // 不写库（原课表不动）。默认周 = 当前显示周（无开学日回 1）。
+      final sem = ref.read(scheduleSemesterProvider).value;
+      final start = parseDateOnly(sem?.start);
+      final defaultWeek = defaultImportWeek(
+        selectedWeek: _selectedWeek,
+        semesterStart: start,
+        maxWeek: sem?.maxWeek,
+      );
+      final weeksMask = await commitScreenshotImport(
+        context: context,
+        repository: ref.read(scheduleRepositoryProvider),
+        courses: edited,
+        periods: scan.periods,
+        defaultWeek: defaultWeek,
+        maxWeek: sem?.maxWeek,
+        hasSemesterStart: start != null,
+      );
+      if (weeksMask == null) return;
       _reload();
       if (!mounted) return;
       AppSnackBar.show(
@@ -1439,6 +1500,7 @@ class _SlotEditor extends StatefulWidget {
     this.period,
     required this.periods,
     required this.maxWeek,
+    this.currentWeek,
   });
 
   final ScheduleSlot? existing;
@@ -1449,14 +1511,19 @@ class _SlotEditor extends StatefulWidget {
   /// 这学期的最大周数：单/双周按它算，自选周也提示到这个范围。
   final int maxWeek;
 
+  /// 周视图当前显示的是第几周（`_selectedWeek ?? weekNumberFor(now, 开学日)`）。
+  /// null = 没有开学日 / 当前周不可用：改、删、新增都保持旧语义（整门 / 每周）。
+  final int? currentWeek;
+
   static const deleted = 'deleted';
 
   @override
   State<_SlotEditor> createState() => _SlotEditorState();
 }
 
-/// 周次选择的四种说法：全部（不按周次过滤）/ 单周 / 双周 / 自选周。
-enum _WeekMode { all, odd, even, custom }
+/// 周次选择的说法：全部（不按周次过滤）/ 单周 / 双周 / 自选周；
+/// [onlyWeek] 只在「改 mask=0 的旧课、且当前周视图有 W」时出现，表示只改第 W 周。
+enum _WeekMode { all, odd, even, custom, onlyWeek }
 
 /// 编辑面板的结果：改好的课，以及需要同步回去的节次（只有原本就是
 /// PDF 导入、带 from/to 的课才带这里；截图导入的老数据继续用分钟算）；
@@ -1467,12 +1534,17 @@ class _SlotEdit {
     this.fromPeriod,
     this.toPeriod,
     this.weeksMask = 0,
+    this.scopedDefault = false,
   });
 
   final ParsedCourse course;
   final int? fromPeriod;
   final int? toPeriod;
   final int weeksMask;
+
+  /// 面板仍停在默认的「仅第 W 周」：调用方据此走只改当前周的拆分写；
+  /// 显式改选其它周次时为 false（整门课修改）。
+  final bool scopedDefault;
 }
 
 class _SlotEditorState extends State<_SlotEditor> {
@@ -1486,6 +1558,19 @@ class _SlotEditorState extends State<_SlotEditor> {
   String? _weekError;
 
   int get _maxWeek => widget.maxWeek.clamp(1, 53);
+
+  /// 当前周视图的 W（不在 1..maxWeek 内视为没有当前周）。
+  int? get _scopeWeek {
+    final w = widget.currentWeek;
+    if (w == null || w < 1 || w > _maxWeek) return null;
+    return w;
+  }
+
+  /// 这次编辑是否是「改 mask=0 的旧课、且能按当前周 W 拆分」。
+  bool get _isScopedOldWeekly =>
+      widget.existing != null && widget.existing!.weeksMask == 0;
+
+  bool get _canScope => _isScopedOldWeekly && _scopeWeek != null;
 
   List<int> get _oddWeeks => [for (var w = 1; w <= _maxWeek; w += 2) w];
   List<int> get _evenWeeks => [for (var w = 2; w <= _maxWeek; w += 2) w];
@@ -1520,18 +1605,31 @@ class _SlotEditorState extends State<_SlotEditor> {
     final mask = e?.weeksMask ?? 0;
     final oddMask = weeksToMask(_oddWeeks);
     final evenMask = weeksToMask(_evenWeeks);
-    if (mask == 0) {
-      _weekMode = _WeekMode.all;
+    if (e == null) {
+      // R29：手点新增默认只排当前显示周（自选周文本 = W）；没有当前周仍默认「每周」。
+      final w = _scopeWeek;
+      if (w != null) {
+        _weekMode = _WeekMode.custom;
+        _weeks = TextEditingController(text: '$w');
+      } else {
+        _weekMode = _WeekMode.all;
+        _weeks = TextEditingController();
+      }
+    } else if (mask == 0) {
+      // R29：旧课（mask=0）在周视图 W 下默认「仅第 W 周」；保存即拆分、不扩散到其它周。
+      // 没有开学日（无当前周）保持旧语义：默认「全部」（整门课一起改）。
+      _weekMode = _canScope ? _WeekMode.onlyWeek : _WeekMode.all;
+      _weeks = TextEditingController();
     } else if (mask == oddMask) {
       _weekMode = _WeekMode.odd;
+      _weeks = TextEditingController();
     } else if (mask == evenMask) {
       _weekMode = _WeekMode.even;
+      _weeks = TextEditingController();
     } else {
       _weekMode = _WeekMode.custom;
+      _weeks = TextEditingController(text: formatWeeks(maskToWeeks(mask)));
     }
-    _weeks = TextEditingController(
-      text: _weekMode == _WeekMode.custom ? formatWeeks(maskToWeeks(mask)) : '',
-    );
   }
 
   @override
@@ -1544,10 +1642,13 @@ class _SlotEditorState extends State<_SlotEditor> {
 
   void _selectWeekMode(_WeekMode mode) {
     setState(() {
-      // 从单/双周切到自选周时带上当前那组周次，方便在它上面改。
+      // 从单/双周（或「仅第 W 周」）切到自选周时带上当前那组周次，方便在它上面改。
       if (mode == _WeekMode.custom && _weeks.text.trim().isEmpty) {
         if (_weekMode == _WeekMode.odd) _weeks.text = formatWeeks(_oddWeeks);
         if (_weekMode == _WeekMode.even) _weeks.text = formatWeeks(_evenWeeks);
+        if (_weekMode == _WeekMode.onlyWeek && _scopeWeek != null) {
+          _weeks.text = '${_scopeWeek!}';
+        }
       }
       _weekMode = mode;
       _weekError = null;
@@ -1565,7 +1666,42 @@ class _SlotEditorState extends State<_SlotEditor> {
       case _WeekMode.custom:
         final weeks = parseWeeksText(_weeks.text);
         return weeks == null ? '' : '已选：${formatWeeks(weeks)}';
+      case _WeekMode.onlyWeek:
+        final w = _scopeWeek;
+        return w == null ? '' : '已选：仅第 $w 周（只改这一周）';
     }
+  }
+
+  /// 周次下方的本次作用域提示（只在本轮周次策略真正影响结果时出现）。
+  String? get _scopeHint {
+    if (_isScopedOldWeekly) {
+      final w = _scopeWeek;
+      if (w == null) {
+        return '还没设开学日，无法知道现在是第几周：这次改的是整门课（每周都上）';
+      }
+      if (_weekMode == _WeekMode.onlyWeek) {
+        return '改这门课只改第 $w 周，其它周保持原样';
+      }
+      return '已改成整门课：这次修改会作用于所有周，不拆分';
+    }
+    if (widget.existing == null) {
+      final w = _scopeWeek;
+      if (w != null &&
+          _weekMode == _WeekMode.custom &&
+          _weeks.text.trim() == '$w') {
+        return '默认只排第 $w 周（当前显示周）；要每周都上就选「全部」';
+      }
+    }
+    return null;
+  }
+
+  /// 「删掉」的周次作用域说明：有当前周 W 时只删第 W 周，否则整条删。
+  String? get _scopeDeleteHint {
+    if (!_isScopedOldWeekly) return null;
+    final w = _scopeWeek;
+    return w == null
+        ? '点「删掉」会把整门课（所有周）一起删掉'
+        : '点「删掉」只会删掉第 $w 周这一条，其它周还在';
   }
 
   @override
@@ -1573,7 +1709,7 @@ class _SlotEditorState extends State<_SlotEditor> {
     final theme = Theme.of(context);
     final editing = widget.existing != null;
     // 弹层骨架（拖拽条由 showAppBottomSheet 提供）：标题行 / 删掉 走统一头部，
-    // 表单本体保持原顺序，不新增任何文案或字段。
+    // 表单本体保持原顺序；R29 只在周次下方补作用域提示（「仅第 W 周」+ 一行说明）。
     return AppBottomSheet(
       title: editing ? '改这节课' : '加一节课',
       trailing: editing
@@ -1636,6 +1772,13 @@ class _SlotEditorState extends State<_SlotEditor> {
               spacing: AppSpacing.sm,
               runSpacing: AppSpacing.xs,
               children: [
+                if (_canScope)
+                  _weekModeChip(
+                    theme,
+                    _WeekMode.onlyWeek,
+                    '仅第 $_scopeWeek 周',
+                    'week-mode-only-week',
+                  ),
                 _weekModeChip(theme, _WeekMode.all, '全部', 'week-mode-all'),
                 _weekModeChip(theme, _WeekMode.odd, '单周', 'week-mode-odd'),
                 _weekModeChip(theme, _WeekMode.even, '双周', 'week-mode-even'),
@@ -1670,6 +1813,26 @@ class _SlotEditorState extends State<_SlotEditor> {
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
+            if (_scopeHint != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                _scopeHint!,
+                key: const ValueKey('week-scope-hint'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+            if (_scopeDeleteHint != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                _scopeDeleteHint!,
+                key: const ValueKey('week-scope-delete-hint'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
             const SizedBox(height: AppSpacing.md),
             FilledButton(onPressed: _save, child: const Text('保存')),
           ],
@@ -1741,6 +1904,10 @@ class _SlotEditorState extends State<_SlotEditor> {
           return null;
         }
         return weeksToMask(weeks);
+      case _WeekMode.onlyWeek:
+        final w = _scopeWeek;
+        if (w == null) return _weekRangeError();
+        return weekBit(w);
     }
   }
 
@@ -1765,6 +1932,7 @@ class _SlotEditorState extends State<_SlotEditor> {
     final to = widget.periods.firstWhere((p) => p.index == _to);
     final e = widget.existing;
     final pinned = e != null && (e.fromPeriod != null || e.toPeriod != null);
+    final scopedDefault = _weekMode == _WeekMode.onlyWeek && _canScope;
     Navigator.pop(
       context,
       _SlotEdit(
@@ -1778,6 +1946,7 @@ class _SlotEditorState extends State<_SlotEditor> {
         fromPeriod: pinned ? _from : null,
         toPeriod: pinned ? _to : null,
         weeksMask: weeksMask,
+        scopedDefault: scopedDefault,
       ),
     );
   }
