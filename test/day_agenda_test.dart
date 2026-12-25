@@ -551,10 +551,30 @@ void main() {
     });
   });
 
-  group('明天视图（规划方 2026-12-25 确认 A）', () {
-    test('明天待办 = 未完成且 due=明天；不含逾期/今天到期/已完成；保持 today→later 原序', () {
+  group('明天视图（口径 B2：未完成且已开始，含逾期/今天到期/明天及以后/无截止）', () {
+    List<String> visibleTitles(DayAgenda a) =>
+        a.visibleTodos.map((t) => t.title).toList();
+
+    Todo todoOf(TodoBoard b, String title) => [
+      ...b.overdue,
+      ...b.today,
+      ...b.tomorrow,
+      ...b.later,
+      ...b.done,
+    ].firstWhere((t) => t.title == title);
+
+    test('B2 集合：含已逾期/今天到期/明天/后天/无截止/开始=明天；不含未来开始/已完成；逾期在前', () {
       final todos = [
-        todo(title: '逾期', dueAt: todoMs(DateTime(2026, 12, 20, 10))),
+        todo(
+          title: '逾期·高',
+          dueAt: todoMs(DateTime(2026, 12, 20, 10)),
+          priority: 2,
+        ),
+        todo(
+          title: '逾期·低',
+          dueAt: todoMs(DateTime(2026, 12, 20, 9)),
+          priority: 0,
+        ),
         todo(title: '今天到期', dueAt: todoMs(DateTime(2026, 12, 21, 10))),
         todo(
           title: '明天到期·今天已开始',
@@ -562,16 +582,18 @@ void main() {
           dueAt: todoMs(DateTime(2026, 12, 22, 8)),
         ),
         todo(
-          title: '明天到期·明天才开始',
-          startAt: todoMs(DateTime(2026, 12, 22)),
-          dueAt: todoMs(DateTime(2026, 12, 22, 9)),
-        ),
-        todo(
           title: '后天到期',
           startAt: todoMs(DateTime(2026, 12, 21)),
           dueAt: todoMs(DateTime(2026, 12, 23, 8)),
         ),
-        todo(title: '明天开始·无截止', startAt: todoMs(DateTime(2026, 12, 22))),
+        todo(title: '无截止', startAt: todoMs(DateTime(2026, 12, 21))),
+        todo(title: '明天才开始·无截止', startAt: todoMs(DateTime(2026, 12, 22))),
+        todo(title: '后天开始·无截止', startAt: todoMs(DateTime(2026, 12, 23))),
+        todo(
+          title: '后天开始·明天到期',
+          startAt: todoMs(DateTime(2026, 12, 23)),
+          dueAt: todoMs(DateTime(2026, 12, 22, 9)),
+        ),
         todo(
           title: '已完成·明天到期',
           startAt: todoMs(DateTime(2026, 12, 21)),
@@ -583,49 +605,102 @@ void main() {
       expect(board.tomorrow, isEmpty, reason: 'R15 后 board.tomorrow 恒空');
 
       final agenda = build(day: tomorrow, board: board, isToday: false);
-      expect(agenda.visibleTodos.map((t) => t.title), [
-        '明天到期·今天已开始',
-        '明天到期·明天才开始',
-      ]);
-      expect(agenda.remainingTodos, 0);
-      expect(agenda.totalTodos, 2);
-      expect(entryKeys(agenda), ['todo:明天到期·今天已开始', 'todo:明天到期·明天才开始']);
+      // 集合原序 = [...overdue, ...today, ...tomorrow, ...later] 过滤：
+      // [逾期·高, 逾期·低, 今天到期, 明天到期·今天已开始, 后天到期, 无截止, 明天才开始·无截止] = 7。
+      expect(visibleTitles(agenda), ['逾期·高', '逾期·低', '今天到期']);
+      expect(agenda.totalTodos, 7, reason: '后天到期/无截止/开始=明天都进；未来开始×2/已完成不进');
+      expect(agenda.remainingTodos, 4);
+      expect(entryKeys(agenda), ['todo:逾期·高', 'todo:逾期·低', 'todo:今天到期']);
+
+      final overdueHigh = todoOf(board, '逾期·高');
+      final todayDue = todoOf(board, '今天到期');
+      final dueTomorrow = todoOf(board, '明天到期·今天已开始');
+      final dayAfter = todoOf(board, '后天到期');
+      final noDue = todoOf(board, '无截止');
+      final startTomorrow = todoOf(board, '明天才开始·无截止');
+      final startAfter = todoOf(board, '后天开始·明天到期');
+
+      // 已逾期判定：due < 明天（即 due ≤ 今天）。
+      expect(todoOverdueAsOf(overdueHigh, tomorrow), isTrue);
+      expect(todoOverdueAsOf(todayDue, tomorrow), isTrue);
+      expect(todoOverdueAsOf(dueTomorrow, tomorrow), isFalse);
+      expect(todoOverdueAsOf(dayAfter, tomorrow), isFalse);
+      expect(todoOverdueAsOf(noDue, tomorrow), isFalse);
+      expect(agenda.isOverdue(overdueHigh), isTrue);
+      expect(agenda.isOverdue(todayDue), isTrue, reason: '今天到期在明天视图按逾期着色');
+      expect(agenda.isOverdue(dueTomorrow), isFalse);
+      expect(agenda.isOverdue(dayAfter), isFalse);
+
+      // 标签：只有 due == 今天 才加；已逾期的 todoDueText 自带前缀。
+      expect(todoOverdueTagAsOf(todayDue, tomorrow), isTrue);
+      expect(todoOverdueTagAsOf(overdueHigh, tomorrow), isFalse);
+      expect(todoOverdueTagAsOf(dueTomorrow, tomorrow), isFalse);
+      expect(agenda.showsOverdueTag(todayDue), isTrue);
+      expect(agenda.showsOverdueTag(overdueHigh), isFalse);
+      expect(agenda.showsOverdueTag(dueTomorrow), isFalse);
+
+      // 未来才开始（start > 明天）不进：即使 due=明天 或已逾期。
+      expect(todoStarted(startTomorrow, tomorrow), isTrue);
+      expect(todoStarted(startAfter, tomorrow), isFalse);
     });
 
-    test('明天视图混排：带时刻按分钟、同分钟课在前、无时刻最后', () {
+    test('B2 混排：逾期区（已逾期+今天到期保原序）在前 → 明天带时刻与课程按分钟（同分钟课在前）', () {
       final todos = [
+        todo(title: '已逾期', dueAt: todoMs(DateTime(2026, 12, 20, 15))),
         todo(
-          title: '08点到期',
+          title: '今天到期·23:30',
+          startAt: todoMs(DateTime(2026, 12, 21)),
+          dueAt: todoMs(DateTime(2026, 12, 21, 23, 30)),
+        ),
+        todo(
+          title: '明天08:00到期',
           startAt: todoMs(DateTime(2026, 12, 21)),
           dueAt: todoMs(DateTime(2026, 12, 22, 8)),
         ),
-        todo(
-          title: '无时刻到期',
-          startAt: todoMs(DateTime(2026, 12, 22)),
-          dueAt: todoMs(DateTime(2026, 12, 22)),
-        ),
-        todo(
-          title: '10:05到期',
-          startAt: todoMs(DateTime(2026, 12, 21)),
-          dueAt: todoMs(DateTime(2026, 12, 22, 10, 5)),
-        ),
-        // 以下都不应进明天视图。
-        todo(title: '逾期', dueAt: todoMs(DateTime(2026, 12, 20, 12))),
-        todo(title: '今天到期', dueAt: todoMs(DateTime(2026, 12, 21, 12))),
       ];
       final board = groupTodos(todos, now);
       final slots = [
+        slot(weekday: 2, startMin: 8 * 60, endMin: 8 * 60 + 45, title: '周二08点课'),
+        slot(weekday: 2, startMin: 9 * 60, endMin: 9 * 60 + 45, title: '周二09点课'),
+      ];
+      final agenda = build(
+        day: tomorrow,
+        board: board,
+        slots: slots,
+        semesterStart: DateTime(2026, 12, 21),
+        isToday: false,
+      );
+
+      // 集合原序：[已逾期, 今天到期·23:30, 明天08:00到期]（board.overdue → board.today）。
+      expect(visibleTitles(agenda), ['已逾期', '今天到期·23:30', '明天08:00到期']);
+      expect(entryKeys(agenda), [
+        'todo:已逾期',
+        'todo:今天到期·23:30',
+        'course:周二08点课',
+        'todo:明天08:00到期',
+        'course:周二09点课',
+      ], reason: '逾期区保原序（今天到期虽 23:30 也不参与分钟排序）；08:00 同分钟课在前；09:00 课在后');
+      expect(agenda.entries[0].minute, isNull, reason: '已逾期不参与分钟排序');
+      expect(agenda.entries[1].minute, isNull, reason: '今天到期 due 日期≠目标日');
+      expect(agenda.entries[2].minute, 8 * 60);
+      expect(agenda.entries[3].minute, 8 * 60);
+      expect(agenda.entries[4].minute, 9 * 60);
+    });
+
+    test('B2 混排：其余（后天带时刻/无时刻）排最后且保原序，不按分钟重排', () {
+      final todos = [
+        todo(title: '今天到期·23:00', dueAt: todoMs(DateTime(2026, 12, 21, 23))),
+        todo(title: '明天10:30到期', dueAt: todoMs(DateTime(2026, 12, 22, 10, 30))),
+        todo(title: '后天08:30到期', dueAt: todoMs(DateTime(2026, 12, 23, 8, 30))),
+      ];
+      final board = groupTodos(todos, now);
+      final slots = [
+        slot(weekday: 2, startMin: 8 * 60, endMin: 8 * 60 + 45, title: '周二08点课'),
         slot(
           weekday: 2,
-          startMin: 8 * 60,
-          endMin: 8 * 60 + 45,
-          title: '周二08点课',
-        ),
-        slot(
-          weekday: 2,
-          startMin: 10 * 60 + 5,
-          endMin: 10 * 60 + 50,
-          title: '周二10:05课',
+          startMin: 10 * 60 + 30,
+          endMin: 10 * 60 + 30 + 45,
+          title: '周二10:30课',
         ),
       ];
       final agenda = build(
@@ -636,17 +711,123 @@ void main() {
         isToday: false,
       );
 
+      // 集合原序（board.today 按 due 升序）：[今天到期·23:00, 明天10:30到期, 后天08:30到期]。
+      expect(visibleTitles(agenda), ['今天到期·23:00', '明天10:30到期', '后天08:30到期']);
       expect(entryKeys(agenda), [
+        'todo:今天到期·23:00',
         'course:周二08点课',
-        'todo:08点到期',
-        'course:周二10:05课',
-        'todo:10:05到期',
-        'todo:无时刻到期',
+        'course:周二10:30课',
+        'todo:明天10:30到期',
+        'todo:后天08:30到期',
+      ], reason: '逾期区→带时刻区（同分钟课在前）→其余（后天 08:30 虽更早也排最后）');
+      expect(agenda.entries[0].minute, isNull);
+      expect(agenda.entries[1].minute, 8 * 60);
+      expect(agenda.entries[2].minute, 10 * 60 + 30);
+      expect(agenda.entries[3].minute, 10 * 60 + 30);
+      expect(agenda.entries[4].minute, isNull, reason: 'due 日期≠明天：即使带时刻也不给分钟');
+    });
+
+    test('B2 混排：无截止（已开始）与 start=明天 归「其余」排最后、保原序', () {
+      final todos = [
+        todo(title: '无截止·已开始', startAt: todoMs(DateTime(2026, 12, 21))),
+        todo(title: '无截止·明天开始', startAt: todoMs(DateTime(2026, 12, 22))),
+        todo(
+          title: '明天09:00到期',
+          startAt: todoMs(DateTime(2026, 12, 21)),
+          dueAt: todoMs(DateTime(2026, 12, 22, 9)),
+        ),
+      ];
+      final board = groupTodos(todos, now);
+      final agenda = build(
+        day: tomorrow,
+        board: board,
+        slots: [
+          slot(weekday: 2, startMin: 9 * 60, endMin: 9 * 60 + 45, title: '周二09点课'),
+        ],
+        semesterStart: DateTime(2026, 12, 21),
+        isToday: false,
+      );
+
+      // 集合原序：[明天09:00到期, 无截止·已开始, 无截止·明天开始]
+      // （board.today 按 due 升序、null 最后；board.later 在后）。
+      expect(visibleTitles(agenda), ['明天09:00到期', '无截止·已开始', '无截止·明天开始']);
+      expect(entryKeys(agenda), [
+        'course:周二09点课',
+        'todo:明天09:00到期',
+        'todo:无截止·已开始',
+        'todo:无截止·明天开始',
       ]);
-      expect(agenda.visibleTodos, hasLength(3));
-      expect(agenda.visibleCourses, hasLength(2));
-      expect(agenda.entries.any((e) => e.todo?.title == '逾期'), isFalse);
-      expect(agenda.entries.any((e) => e.todo?.title == '今天到期'), isFalse);
+      expect(agenda.entries[0].minute, 9 * 60);
+      expect(agenda.entries[1].minute, 9 * 60);
+      expect(agenda.entries[2].minute, isNull);
+      expect(agenda.entries[3].minute, isNull);
+      expect(agenda.showsOverdueTag(agenda.visibleTodos[0]), isFalse);
+      expect(agenda.isOverdue(agenda.visibleTodos[0]), isFalse);
+    });
+
+    test('无课程时按集合原序输出（不按分钟重排）；minute 仅 due==明天 且带时刻才给', () {
+      final todos = [
+        todo(title: '今天到期·12:00', dueAt: todoMs(DateTime(2026, 12, 21, 12))),
+        todo(title: '明天10:00到期', dueAt: todoMs(DateTime(2026, 12, 22, 10))),
+        todo(title: '后天08:00到期', dueAt: todoMs(DateTime(2026, 12, 23, 8))),
+        todo(title: '明天才开始·无截止', startAt: todoMs(DateTime(2026, 12, 22))),
+      ];
+      final board = groupTodos(todos, now);
+      final agenda = build(day: tomorrow, board: board, isToday: false);
+
+      expect(visibleTitles(agenda), ['今天到期·12:00', '明天10:00到期', '后天08:00到期']);
+      expect(agenda.remainingTodos, 1);
+      expect(entryKeys(agenda), [
+        'todo:今天到期·12:00',
+        'todo:明天10:00到期',
+        'todo:后天08:00到期',
+      ], reason: '无课程不重排：即使后天 08:00 更早也保持集合原序');
+      expect(agenda.entries[0].minute, isNull);
+      expect(agenda.entries[1].minute, 10 * 60);
+      expect(agenda.entries[2].minute, isNull);
+    });
+
+    test('B2 截断：逾期/今天到期占满前 3 → 只出前 3 条 + remainingTodos，其余被截', () {
+      final todos = [
+        todo(
+          title: '逾期1',
+          dueAt: todoMs(DateTime(2026, 12, 20, 9)),
+          priority: 2,
+        ),
+        todo(
+          title: '逾期2',
+          dueAt: todoMs(DateTime(2026, 12, 20, 10)),
+          priority: 2,
+        ),
+        todo(title: '今天到期', dueAt: todoMs(DateTime(2026, 12, 21, 9))),
+        todo(title: '明天到期', dueAt: todoMs(DateTime(2026, 12, 22, 9))),
+        todo(title: '后天到期', dueAt: todoMs(DateTime(2026, 12, 23, 9))),
+        todo(title: '无截止'),
+      ];
+      final board = groupTodos(todos, now);
+      final agenda = build(
+        day: tomorrow,
+        board: board,
+        slots: [
+          slot(weekday: 2, startMin: 8 * 60, endMin: 8 * 60 + 45, title: '周二08点课'),
+        ],
+        semesterStart: DateTime(2026, 12, 21),
+        isToday: false,
+      );
+
+      expect(visibleTitles(agenda), ['逾期1', '逾期2', '今天到期']);
+      expect(agenda.totalTodos, 6);
+      expect(agenda.remainingTodos, 3);
+      expect(agenda.visibleCourses, hasLength(1));
+      expect(entryKeys(agenda), [
+        'todo:逾期1',
+        'todo:逾期2',
+        'todo:今天到期',
+        'course:周二08点课',
+      ]);
+      final dueTomorrow = todoOf(board, '明天到期');
+      expect(agenda.isOverdue(dueTomorrow), isFalse);
+      expect(agenda.showsOverdueTag(dueTomorrow), isFalse);
     });
 
     test('明天无课、无待办：entries 为空', () {
@@ -656,6 +837,8 @@ void main() {
       expect(agenda.visibleCourses, isEmpty);
       expect(agenda.hasTodos, isFalse);
       expect(agenda.hasCourses, isFalse);
+      expect(agenda.overdueTodoIds, isEmpty);
+      expect(agenda.overdueTagTodoIds, isEmpty);
     });
 
     test('明天视图课程 >3 / 待办 >3：各自截断并计剩余', () {

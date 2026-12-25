@@ -221,8 +221,15 @@ class _AgendaBody extends StatelessWidget {
         if (course != null) {
           children.add(_AgendaCourseRow(course: course));
         } else {
+          final todo = entry.todo!;
           children.add(
-            _HomeTodoRow(todo: entry.todo!, now: now, readOnly: !isToday),
+            _HomeTodoRow(
+              todo: todo,
+              now: now,
+              readOnly: !isToday,
+              overdue: agenda.isOverdue(todo),
+              showOverdueTag: agenda.showsOverdueTag(todo),
+            ),
           );
         }
       }
@@ -388,6 +395,8 @@ class _HomeTodoRow extends ConsumerWidget {
     required this.todo,
     required this.now,
     this.readOnly = false,
+    this.overdue = false,
+    this.showOverdueTag = false,
   });
 
   final Todo todo;
@@ -396,12 +405,18 @@ class _HomeTodoRow extends ConsumerWidget {
   /// 明天视图只读：无 Checkbox、行不可点开编辑。
   final bool readOnly;
 
+  /// 本行是否按「已逾期」着 danger 色（由 `DayAgenda` 判定，UI 不自行比日期）。
+  final bool overdue;
+
+  /// 明天视图且 `due == 今天`：截止文案后加「已逾期」标签；已逾期（due < 今天）
+  /// 的文案自带「已逾期 ·」前缀，不重复加标签。
+  final bool showOverdueTag;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final sem = AppSemanticColors.of(context);
     final dueText = todoDueText(todo, now);
-    final overdue = todoGroupOf(todo, now) == TodoGroup.overdue;
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -426,16 +441,29 @@ class _HomeTodoRow extends ConsumerWidget {
         if (dueText.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Text(
-              dueText,
-              key: Key('home-todo-due-${todo.id}'),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: overdue
-                    ? sem.danger
-                    : (todo.dueLabel?.trim().isNotEmpty == true
-                          ? theme.colorScheme.primary
-                          : theme.colorScheme.onSurfaceVariant),
-              ),
+            child: Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: 2,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  dueText,
+                  key: Key('home-todo-due-${todo.id}'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: overdue
+                        ? sem.danger
+                        : (todo.dueLabel?.trim().isNotEmpty == true
+                              ? theme.colorScheme.primary
+                              : theme.colorScheme.onSurfaceVariant),
+                  ),
+                ),
+                if (showOverdueTag)
+                  AppBadge(
+                    key: Key('home-agenda-overdue-tag-${todo.id}'),
+                    label: '已逾期',
+                    tone: AppBadgeTone.danger,
+                  ),
+              ],
             ),
           ),
       ],

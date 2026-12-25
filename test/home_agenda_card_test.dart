@@ -2,6 +2,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:student_overview/app/design_tokens.dart';
 import 'package:student_overview/app/providers.dart';
 import 'package:student_overview/data/db/app_database.dart';
 import 'package:student_overview/data/repositories/schedule_repository.dart';
@@ -198,7 +199,7 @@ void main() {
     expect(y('英语'), lessThan(y('买牛奶')));
   });
 
-  testWidgets('明天视图：周日→周一跨周；只读（无 Checkbox/无快速添加/不可编辑）；可切回今天', (tester) async {
+  testWidgets('明天视图：周日→周一跨周；B2 含逾期+今天到期+明天到期；只读；可切回今天', (tester) async {
     clock = DateTime(2026, 12, 27, 10); // 周日
     await seedCourses([
       course(
@@ -222,8 +223,14 @@ void main() {
     final rows = await ScheduleRepository(db).all();
     final nextWeekId = rows.firstWhere((s) => s.title == '下周一课').id;
 
-    await addTodo(title: '逾期', due: DateTime(2026, 12, 26, 9));
-    await addTodo(title: '今天要做', due: DateTime(2026, 12, 27, 9));
+    final overdueId = await addTodo(
+      title: '逾期',
+      due: DateTime(2026, 12, 26, 9),
+    );
+    final todayId = await addTodo(
+      title: '今天要做',
+      due: DateTime(2026, 12, 27, 9),
+    );
     final dueTomorrowId = await addTodo(
       title: '明天要交的作业',
       start: DateTime(2026, 12, 27),
@@ -240,18 +247,48 @@ void main() {
 
     await tapTomorrow(tester);
 
+    // 明天（周一）第 2 周：只有下周一课；本周一（第 1 周）不出现。
     expect(find.byKey(Key('home-agenda-course-$nextWeekId')), findsOneWidget);
     expect(find.text('下周一课'), findsOneWidget);
     expect(find.text('08:00'), findsOneWidget);
     expect(find.text('教101'), findsOneWidget);
     expect(find.text('第 1–2 节'), findsOneWidget);
     expect(find.text('本周一课'), findsNothing, reason: '本周的课不该出现在明天（第 2 周）');
+
+    // B2：逾期 + 今天到期 + 明天到期都进明天视图；按集合原序截断 3 条，
+    // 「明天开始做」被截断（还有 1 条）。
+    expect(find.text('逾期'), findsOneWidget);
+    expect(find.text('今天要做'), findsOneWidget);
     expect(find.text('明天要交的作业'), findsOneWidget);
-    expect(find.text('明天开始做'), findsOneWidget);
-    expect(find.text('今天要做'), findsNothing);
-    expect(find.text('逾期'), findsNothing);
+    expect(find.text('明天开始做'), findsNothing, reason: 'B2 集合第 4 条被截断');
+    expect(find.byKey(const Key('home-todo-more')), findsOneWidget);
+    expect(find.text('还有 1 条'), findsOneWidget);
+    expect(
+      find.byKey(const Key('home-agenda-empty-tomorrow-todos')),
+      findsNothing,
+    );
+
+    // 标签：今天到期 → 「已逾期」标签；已逾期 → dueText 自带前缀、无标签；明天到期 → 无标签。
+    expect(find.byKey(Key('home-agenda-overdue-tag-$overdueId')), findsNothing);
+    expect(find.byKey(Key('home-agenda-overdue-tag-$todayId')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(Key('home-agenda-overdue-tag-$todayId')),
+        matching: find.text('已逾期'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(Key('home-agenda-overdue-tag-$dueTomorrowId')),
+      findsNothing,
+    );
+    expect(find.textContaining('已逾期 ·'), findsOneWidget);
+    expect(find.text('今天 09:00'), findsOneWidget);
+    expect(find.text('明天 08:00'), findsOneWidget);
 
     // 只读：无勾选框、无快速添加、点标题不弹编辑。
+    expect(find.byKey(Key('home-todo-check-$overdueId')), findsNothing);
+    expect(find.byKey(Key('home-todo-check-$todayId')), findsNothing);
     expect(find.byKey(Key('home-todo-check-$dueTomorrowId')), findsNothing);
     expect(find.byKey(Key('home-todo-check-$startTomorrowId')), findsNothing);
     expect(find.byKey(const Key('home-todo-quick-add-field')), findsNothing);
@@ -260,10 +297,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TodoEditorSheet), findsNothing);
 
-    // 明天视图混排：08:00 课 → 08:00 待办 → 09:00 待办。
+    // 明天视图混排：逾期区（逾期 → 今天要做，保原序）→ 08:00 课 → 08:00 明天到期待办。
     double y(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(y('逾期'), lessThan(y('今天要做')));
+    expect(y('今天要做'), lessThan(y('下周一课')));
     expect(y('下周一课'), lessThan(y('明天要交的作业')));
-    expect(y('明天要交的作业'), lessThan(y('明天开始做')));
 
     await tapToday(tester);
     expect(find.byKey(const Key('home-todo-quick-add-field')), findsOneWidget);
@@ -272,8 +310,13 @@ void main() {
       find.byKey(const Key('home-agenda-empty-today-courses')),
       findsOneWidget,
     );
+    // 今天视图：逾期 + 今天 + 已开始的明天到期；今天到期不加「已逾期」标签。
+    expect(find.text('逾期'), findsOneWidget);
     expect(find.text('今天要做'), findsOneWidget);
+    expect(find.text('明天要交的作业'), findsOneWidget);
+    expect(find.byKey(Key('home-agenda-overdue-tag-$todayId')), findsNothing);
     expect(find.byKey(Key('home-todo-check-$dueTomorrowId')), findsOneWidget);
+    expect(find.byKey(Key('home-todo-check-$todayId')), findsOneWidget);
   });
 
   testWidgets('勾选仍完成并刷新：今天待办完成后消失，课程与空态刷新', (tester) async {
@@ -509,5 +552,216 @@ void main() {
     await pumpCard(tester, scopeKey: UniqueKey());
     expect(find.text('周一课'), findsOneWidget);
     expect(find.byKey(const Key('home-todo-quick-add-field')), findsOneWidget);
+  });
+
+  testWidgets('明天 B2：今天到期 → 出现 + 「已逾期」标签；已逾期 → dueText 含已逾期无标签；明天到期无标签；只读', (tester) async {
+    clock = DateTime(2026, 12, 21, 10); // 周一
+    final overdueId = await addTodo(
+      title: '昨天逾期',
+      due: DateTime(2026, 12, 20, 9),
+    );
+    final todayId = await addTodo(
+      title: '今天到期',
+      due: DateTime(2026, 12, 21, 9),
+    );
+    final tomorrowId = await addTodo(
+      title: '明天到期',
+      start: DateTime(2026, 12, 21),
+      due: DateTime(2026, 12, 22, 8),
+    );
+    await pumpCard(tester);
+    await tapTomorrow(tester);
+
+    expect(
+      find.byKey(const Key('home-agenda-empty-tomorrow-courses')),
+      findsOneWidget,
+    );
+    expect(find.text('明天没课'), findsOneWidget);
+    expect(find.text('昨天逾期'), findsOneWidget);
+    expect(find.text('今天到期'), findsOneWidget);
+    expect(find.text('明天到期'), findsOneWidget);
+    expect(find.byKey(const Key('home-todo-more')), findsNothing);
+
+    // 已逾期（due < 今天）：dueText 自带「已逾期 ·」前缀，不再加标签。
+    final overdueDue = tester.widget<Text>(
+      find.byKey(Key('home-todo-due-$overdueId')),
+    );
+    expect(overdueDue.data, contains('已逾期 ·'));
+    expect(find.byKey(Key('home-agenda-overdue-tag-$overdueId')), findsNothing);
+
+    // 今天到期：截止文案「今天 09:00」+ 行尾「已逾期」标签（danger）。
+    final todayDue = tester.widget<Text>(
+      find.byKey(Key('home-todo-due-$todayId')),
+    );
+    expect(todayDue.data, '今天 09:00');
+    final tag = find.byKey(Key('home-agenda-overdue-tag-$todayId'));
+    expect(tag, findsOneWidget);
+    expect(
+      find.descendant(of: tag, matching: find.text('已逾期')),
+      findsOneWidget,
+    );
+
+    // 明天到期：无标签。
+    final tomorrowDue = tester.widget<Text>(
+      find.byKey(Key('home-todo-due-$tomorrowId')),
+    );
+    expect(tomorrowDue.data, '明天 08:00');
+    expect(
+      find.byKey(Key('home-agenda-overdue-tag-$tomorrowId')),
+      findsNothing,
+    );
+
+    // danger 色来自 tokens：已逾期 / 今天到期的截止文案用 AppSemanticColors.danger；
+    // 明天到期不用 danger。
+    final danger = AppSemanticColors.of(
+      tester.element(find.byKey(Key('home-todo-due-$overdueId'))),
+    ).danger;
+    expect(overdueDue.style?.color, danger);
+    expect(todayDue.style?.color, danger);
+    expect(tomorrowDue.style?.color, isNot(danger));
+
+    // 排序（无课按集合原序）：逾期 → 今天到期 → 明天到期。
+    double y(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(y('昨天逾期'), lessThan(y('今天到期')));
+    expect(y('今天到期'), lessThan(y('明天到期')));
+
+    // 只读：无勾选框/无快速添加/点标题不弹编辑；既有 key 仍在。
+    for (final id in [overdueId, todayId, tomorrowId]) {
+      expect(find.byKey(Key('home-todo-check-$id')), findsNothing);
+      expect(find.byKey(Key('home-todo-priority-$id')), findsOneWidget);
+      expect(find.byKey(Key('home-todo-due-$id')), findsOneWidget);
+    }
+    expect(find.byKey(const Key('home-todo-quick-add-field')), findsNothing);
+    await tester.tap(find.text('今天到期'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TodoEditorSheet), findsNothing);
+  });
+
+  testWidgets('明天 B2：后天到期/无截止/明天才开始 出现无标签；未来开始/已完成不出现', (tester) async {
+    clock = DateTime(2026, 12, 21, 10); // 周一
+    final dayAfterId = await addTodo(
+      title: '后天到期',
+      start: DateTime(2026, 12, 21),
+      due: DateTime(2026, 12, 23, 8),
+    );
+    final noDueId = await addTodo(
+      title: '无截止',
+      start: DateTime(2026, 12, 21),
+    );
+    final startTomorrowId = await addTodo(
+      title: '明天才开始',
+      start: DateTime(2026, 12, 22),
+      due: DateTime(2026, 12, 22, 9),
+    );
+    // 以下不进明天视图：未来才开始（start > 明天）、已完成。
+    await addTodo(
+      title: '后天开始·明天到期',
+      start: DateTime(2026, 12, 23),
+      due: DateTime(2026, 12, 22, 9),
+    );
+    final doneId = await addTodo(
+      title: '已完成·明天到期',
+      start: DateTime(2026, 12, 21),
+      due: DateTime(2026, 12, 22, 8),
+    );
+    await todos.setDone(doneId, true);
+
+    await pumpCard(tester);
+    await tapTomorrow(tester);
+
+    expect(find.text('后天到期'), findsOneWidget);
+    expect(find.text('无截止'), findsOneWidget);
+    expect(find.text('明天才开始'), findsOneWidget);
+    expect(find.text('后天开始·明天到期'), findsNothing);
+    expect(find.text('已完成·明天到期'), findsNothing);
+    expect(
+      find.byKey(const Key('home-todo-more')),
+      findsNothing,
+      reason: 'B2 集合正好 3 条（未来开始/已完成不计）',
+    );
+    expect(
+      find.byKey(const Key('home-agenda-empty-tomorrow-todos')),
+      findsNothing,
+    );
+    expect(find.byKey(const Key('home-agenda-empty-tomorrow')), findsNothing);
+
+    // 后天 / 无截止 / 明天才开始均无「已逾期」标签，也不是 danger 文本。
+    for (final id in [dayAfterId, noDueId, startTomorrowId]) {
+      expect(find.byKey(Key('home-agenda-overdue-tag-$id')), findsNothing);
+    }
+    expect(
+      find.byKey(Key('home-todo-due-$noDueId')),
+      findsNothing,
+      reason: '无截止不显示截止文案',
+    );
+    final dayAfterDue = tester.widget<Text>(
+      find.byKey(Key('home-todo-due-$dayAfterId')),
+    );
+    expect(dayAfterDue.data, '12月23日 08:00');
+    final startTomorrowDue = tester.widget<Text>(
+      find.byKey(Key('home-todo-due-$startTomorrowId')),
+    );
+    expect(startTomorrowDue.data, '明天 09:00');
+    final danger = AppSemanticColors.of(
+      tester.element(find.byKey(Key('home-todo-due-$dayAfterId'))),
+    ).danger;
+    expect(dayAfterDue.style?.color, isNot(danger));
+    expect(startTomorrowDue.style?.color, isNot(danger));
+
+    // 只读：无勾选框/无快速添加。
+    for (final id in [dayAfterId, noDueId, startTomorrowId]) {
+      expect(find.byKey(Key('home-todo-check-$id')), findsNothing);
+    }
+    expect(find.byKey(const Key('home-todo-quick-add-field')), findsNothing);
+  });
+
+  testWidgets('明天 B2 截断：逾期/今天到期占满前 3 → 3 条 + 「还有 3 条」；明天到期/长期被截', (tester) async {
+    clock = DateTime(2026, 12, 21, 10); // 周一
+    final overdue1Id = await addTodo(
+      title: '逾期1',
+      due: DateTime(2026, 12, 20, 9),
+      priority: 2,
+    );
+    final overdue2Id = await addTodo(
+      title: '逾期2',
+      due: DateTime(2026, 12, 20, 10),
+      priority: 2,
+    );
+    final todayId = await addTodo(
+      title: '今天到期',
+      due: DateTime(2026, 12, 21, 9),
+    );
+    await addTodo(
+      title: '明天到期',
+      start: DateTime(2026, 12, 21),
+      due: DateTime(2026, 12, 22, 8),
+    );
+    await addTodo(
+      title: '后天到期',
+      start: DateTime(2026, 12, 21),
+      due: DateTime(2026, 12, 23, 8),
+    );
+    await addTodo(title: '无截止', start: DateTime(2026, 12, 21));
+
+    await pumpCard(tester);
+    await tapTomorrow(tester);
+
+    expect(find.text('逾期1'), findsOneWidget);
+    expect(find.text('逾期2'), findsOneWidget);
+    expect(find.text('今天到期'), findsOneWidget);
+    expect(find.text('明天到期'), findsNothing, reason: 'B2 集合第 4 条被截断');
+    expect(find.text('后天到期'), findsNothing);
+    expect(find.text('无截止'), findsNothing);
+    expect(find.byKey(const Key('home-todo-more')), findsOneWidget);
+    expect(find.text('还有 3 条'), findsOneWidget);
+    expect(find.byKey(Key('home-agenda-overdue-tag-$todayId')), findsOneWidget);
+    expect(
+      find.byKey(const Key('home-agenda-empty-tomorrow-todos')),
+      findsNothing,
+    );
+    expect(find.byKey(const Key('home-todo-quick-add-field')), findsNothing);
+    for (final id in [overdue1Id, overdue2Id, todayId]) {
+      expect(find.byKey(Key('home-todo-check-$id')), findsNothing);
+    }
   });
 }
