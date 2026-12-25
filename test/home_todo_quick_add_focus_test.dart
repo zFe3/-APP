@@ -71,8 +71,8 @@ void main() {
     );
     await tester.pump();
 
-    // 点待办卡标题（输入框之外、非按钮）。
-    await tester.tap(find.text('待办'));
+    // 点卡片空态文案（输入框之外、非按钮；R19 起卡头改为「今天 | 明天」分段）。
+    await tester.tap(find.byKey(const Key('home-todo-empty')));
     await tester.pumpAndSettle();
 
     expect(focusOf(tester).hasFocus, isFalse);
