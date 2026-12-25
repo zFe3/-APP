@@ -177,3 +177,32 @@ String normalizeWidth(String input) {
 String dateToText(DateTime d) => '${d.year.toString().padLeft(4, '0')}-'
     '${d.month.toString().padLeft(2, '0')}-'
     '${d.day.toString().padLeft(2, '0')}';
+
+// ── 周次作用域（R29）：周视图里「只改/只删第 W 周」用的位图小工具 ──────────
+// 约定与上面一致：bit0 = 第 1 周，mask == 0 表示「每周都上」。
+
+/// 第 [week] 周对应的位图位（bit0 = 第 1 周）；周次不在 1..53 返回 0。
+int weekBit(int week) => (week >= 1 && week <= 53) ? (1 << (week - 1)) : 0;
+
+/// 第 1 周到第 [maxWeek] 周「每周都上」的位图；[maxWeek] 夹到 1..53。
+///
+/// 注意它和 `mask == 0` 只在 1..maxWeek 内等价：超出 maxWeek 的周 `mask == 0`
+/// 仍算「要上」（0 不知道学期有几周），而这里的位图只覆盖到 maxWeek。
+int allWeeksMask(int maxWeek) {
+  final m = maxWeek.clamp(1, 53).toInt();
+  return (1 << m) - 1;
+}
+
+/// 从 [mask] 里去掉第 [week] 周；[mask] == 0（每周都上）视为 [allWeeksMask]。
+///
+/// [mask] != 0 时只动集合里已有的周：不在集合里或 [week] 越界（1..53 之外）
+/// 时原样返回。返回值 `0` 表示「去掉后没有别的周了」——而库里的 `weeksMask`
+/// 把 `0` 约定成「每周都上」，所以调用方拿到 `0` 要按退化处理（直接改/删原行），
+/// 不能把 `0` 当位图写回库里。
+int maskExceptWeek(int mask, int week, {int maxWeek = 18}) {
+  final all = mask == 0 ? allWeeksMask(maxWeek) : mask;
+  return all & ~weekBit(week);
+}
+
+/// 只在第 [week] 周上的位图（= [weekBit]）；越界返回 0。
+int maskForSingleWeek(int week) => weekBit(week);
