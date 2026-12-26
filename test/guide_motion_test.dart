@@ -9,7 +9,7 @@ import 'package:student_overview/features/guide/quick_start_guide_overlay.dart';
 /// R23 W4：新手引导动效（只加动效；5 步内容/文案/顺序/锚点与 R21 行为不变）。
 ///
 /// 验收点：
-/// - 高亮洞同长（滚动/换锚点）~200ms 矩形插值；终态 = 新锚点；结束不排帧；
+/// - 高亮洞零延迟直切（R26）：首帧即新锚点、无中间态；终态 = 新锚点；结束不排帧；
 /// - 多洞/空/长度变化/减弱动效 → 直切（保持 R21 单帧断言与手感）；
 /// - 步骤切换：新内容淡入 + 轻微上移（有限、不重复旧内容/旧 Key）；进度过渡；
 /// - 按钮按压轻反馈（PressScale）；减弱动效只留淡入、无位移/缩放；
@@ -69,7 +69,9 @@ double _cardDy(WidgetTester tester, int step) {
 
 void main() {
   group('R23 W4 引导动效（B 换肤下）', () {
-    testWidgets('高亮洞同长过渡：~200ms 矩形插值、终态=新锚点、结束不排帧', (tester) async {
+    testWidgets('高亮洞零延迟直切：首帧=新锚点、无 200ms 中间态、终态=新锚点、结束不排帧', (
+      tester,
+    ) async {
       const a = Rect.fromLTWH(20, 60, 280, 120);
       const b = Rect.fromLTWH(20, 140, 280, 160);
       await _pumpOverlay(tester, holes: const [a]);
@@ -77,19 +79,15 @@ void main() {
       expect(_spot(tester).holes, [a]);
 
       await _pumpOverlay(tester, holes: const [b]);
-      // 首帧仍是旧洞（动画起点；不跳变）。
-      expect(_spot(tester).holes.single.top, closeTo(a.top, 0.01));
+      // R26：去掉 200ms 洞插值/追踪——首帧就是新锚点（不是旧洞/中间值）。
+      expect(_spot(tester).holes, [b], reason: '首帧即新锚点，无 200ms 插值');
       await tester.pump(const Duration(milliseconds: 100));
-      final mid = _spot(tester).holes.single;
-      expect(mid.top, greaterThan(a.top));
-      expect(mid.top, lessThan(b.top));
-      expect(mid.height, greaterThan(a.height));
-      expect(mid.height, lessThan(b.height));
+      expect(_spot(tester).holes, [b], reason: '无中间态');
       await tester.pumpAndSettle();
-      expect(_spot(tester).holes, [b], reason: '过渡终态必须精确等于新锚点矩形');
+      expect(_spot(tester).holes, [b], reason: '终态必须精确等于新锚点矩形');
       expect(tester.binding.hasScheduledFrame, isFalse);
       await tester.pump(const Duration(milliseconds: 120));
-      expect(tester.binding.hasScheduledFrame, isFalse, reason: '动画结束后空闲不排帧');
+      expect(tester.binding.hasScheduledFrame, isFalse, reason: '空闲不排帧');
       expect(tester.takeException(), isNull);
     });
 
