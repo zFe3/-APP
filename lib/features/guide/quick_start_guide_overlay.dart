@@ -74,11 +74,18 @@ class QuickStartGuideOverlay extends StatelessWidget {
                   final dy = details.primaryDelta;
                   if (dy != null) onScrollBy?.call(dy);
                 },
-                child: _AnimatedSpotlight(
-                  holes: holes,
-                  barrierColor: Colors.black.withValues(alpha: 0.64),
-                  strokeColor: scheme.primary,
-                  holeRadius: tokens.radii.lg,
+                // R26 W2：高亮画在目标本体上——当前帧的 holes 直接交给画笔
+                // （不插值、不追踪、不因洞变化排帧：首帧即新矩形，滚动停止后
+                // 即可 pumpAndSettle）。洞外静态压暗、洞内不压暗；描边/提亮
+                // 全部由 scheme 主色派生，深色主题自动跟随暗色 primary。
+                child: CustomPaint(
+                  key: const Key('guide-spotlight'),
+                  painter: GuideSpotlightPainter(
+                    holes: holes,
+                    barrierColor: scheme.scrim.withValues(alpha: 0.64),
+                    strokeColor: scheme.primary,
+                    holeRadius: tokens.radii.lg,
+                  ),
                 ),
               ),
             ),
@@ -102,7 +109,7 @@ class QuickStartGuideOverlay extends StatelessWidget {
                     color: tokens.scheme.surfaceContainerLowest,
                     surfaceTintColor: Colors.transparent,
                     elevation: 10,
-                    shadowColor: Colors.black.withValues(alpha: 0.4),
+                    shadowColor: scheme.shadow.withValues(alpha: 0.4),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.vertical(
                         top: Radius.circular(tokens.radii.sheet),
@@ -237,113 +244,24 @@ class QuickStartGuideOverlay extends StatelessWidget {
   }
 }
 
-/// 高亮洞过渡：同数量（如滚动/换锚点）时 ~200ms 矩形插值；数量变化/空/减弱动效
-/// 直接切换（保持 R21「单帧测量即最新洞」的断言与滚动手感）。
+/// 引导蒙层画笔：整屏半透明遮罩，按 [holes] 挖出圆角洞，并在目标本体上
+/// 画主色描边 + 轻提亮/外发光（R26 W2「高亮画在目标本体上」）。
 ///
-/// - 用 `AnimationController`（非循环）：滚动中每次 holes 更新从当前显示值续到新值；
-///   滚动停止后 200ms 内收敛；结束后不再排帧（空闲可 `pumpAndSettle`）。
-/// - 减弱动效（`MediaQuery.disableAnimations`）不插值，洞直接到位。
-class _AnimatedSpotlight extends StatefulWidget {
-  const _AnimatedSpotlight({
-    required this.holes,
-    required this.barrierColor,
-    required this.strokeColor,
-    required this.holeRadius,
-  });
-
-  final List<Rect> holes;
-  final Color barrierColor;
-  final Color strokeColor;
-  final double holeRadius;
-
-  @override
-  State<_AnimatedSpotlight> createState() => _AnimatedSpotlightState();
-}
-
-class _AnimatedSpotlightState extends State<_AnimatedSpotlight>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: AppMotion.base,
-  );
-
-  late List<Rect> _from;
-  late List<Rect> _to;
-  bool _animating = false;
-  bool _reduced = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _from = List<Rect>.of(widget.holes);
-    _to = List<Rect>.of(widget.holes);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _reduced = AppMotion.reduced(context);
-  }
-
-  @override
-  void didUpdateWidget(covariant _AnimatedSpotlight oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (_sameRects(oldWidget.holes, widget.holes)) return;
-    final canAnimate = !_reduced &&
-        oldWidget.holes.isNotEmpty &&
-        widget.holes.isNotEmpty &&
-        oldWidget.holes.length == widget.holes.length;
-    _controller.stop();
-    if (!canAnimate) {
-      // 首帧/多洞↔单洞/空列表/减弱动效：直接到位（R21 单帧断言仍成立）。
-      _from = List<Rect>.of(widget.holes);
-      _to = List<Rect>.of(widget.holes);
-      _animating = false;
-      return;
-    }
-    _from = _displayedHoles();
-    _to = List<Rect>.of(widget.holes);
-    _animating = true;
-    _controller.forward(from: 0);
-  }
-
-  List<Rect> _displayedHoles() {
-    if (!_animating) return _to;
-    final t = AppMotion.easeOut.transform(_controller.value);
-    return <Rect>[
-      for (var i = 0; i < _to.length; i++) Rect.lerp(_from[i], _to[i], t)!,
-    ];
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        return CustomPaint(
-          key: const Key('guide-spotlight'),
-          painter: GuideSpotlightPainter(
-            holes: _displayedHoles(),
-            barrierColor: widget.barrierColor,
-            strokeColor: widget.strokeColor,
-            holeRadius: widget.holeRadius,
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// 引导蒙层画笔：整屏半透明遮罩，按 [holes] 挖出圆角洞并描边。
+/// 绘制语义：
+/// - 遮罩 = 整屏矩形减去所有洞（`Path.combine(difference)`）：洞外按
+///   [barrierColor] 静态压暗，洞内不压暗（不再叠 64% 黑）；滚动时不做任何
+///   过渡/插值，洞始终就是当前帧的 [holes]。
+/// - 本体高亮：洞内叠一层极低透明度的 [strokeColor] 提亮（[innerTintAlpha]），
+///   洞边用 [strokeColor] 派生 + `MaskFilter.blur` 柔化的光晕（[glowAlpha]），
+///   最上层是 2.25 宽主色实线描边（[outlineWidth]）。
+/// - 所有高亮颜色只由 [strokeColor] 派生（无写死色值）：亮色主题传入
+///   `scheme.primary`，深色主题自动跟随暗色 primary；外发光/提亮不碰
+///   [barrierColor]。
+/// - 一次性的静态绘制（无循环动画、无逐帧重算），只由 `shouldRepaint`
+///   决定是否重画。
 ///
-/// 用 `Path.combine(difference)` 挖洞；多个锚点 = 多个洞；[holes] 为空时
-/// 退化为整屏遮罩（锚点还没量到/当前页面没有锚点也能正常显示卡片）。
+/// [holes] 语义不变：当前帧要高亮的目标矩形（屏幕坐标），空 = 只画整屏遮罩；
+/// 多个锚点 = 多个洞。
 class GuideSpotlightPainter extends CustomPainter {
   const GuideSpotlightPainter({
     required this.holes,
@@ -357,32 +275,62 @@ class GuideSpotlightPainter extends CustomPainter {
   final Color strokeColor;
   final double holeRadius;
 
+  /// 本体主色实线描边宽度（2~2.5）。
+  static const double outlineWidth = 2.25;
+
+  /// 外发光：光晕笔宽与高斯模糊半径（柔化边缘，无硬边）。
+  static const double glowWidth = 6;
+  static const double glowBlurSigma = 4;
+
+  /// 外发光透明度（只作用在 [strokeColor] 上）。
+  static const double glowAlpha = 0.40;
+
+  /// 洞内提亮透明度（极低，避免盖住目标内容；不是压暗）。
+  static const double innerTintAlpha = 0.10;
+
+  /// 外发光颜色：由 [strokeColor] 派生。
+  Color get glowColor => strokeColor.withValues(alpha: glowAlpha);
+
+  /// 洞内提亮颜色：由 [strokeColor] 派生（极低透明度主色，不压暗目标）。
+  Color get innerTintColor => strokeColor.withValues(alpha: innerTintAlpha);
+
   @override
   void paint(Canvas canvas, Size size) {
     final screen = Offset.zero & size;
     var overlay = Path()..addRect(screen);
-    if (holes.isNotEmpty) {
+    final rrects = <RRect>[
+      for (final hole in holes)
+        RRect.fromRectAndRadius(hole, Radius.circular(holeRadius)),
+    ];
+    if (rrects.isNotEmpty) {
       final cutouts = Path();
-      for (final hole in holes) {
-        cutouts.addRRect(
-          RRect.fromRectAndRadius(hole, Radius.circular(holeRadius)),
-        );
+      for (final rrect in rrects) {
+        cutouts.addRRect(rrect);
       }
       overlay = Path.combine(PathOperation.difference, overlay, cutouts);
     }
+    // 洞外静态压暗：一层铺满，不随滚动做过渡。
     canvas.drawPath(overlay, Paint()..color = barrierColor);
+    if (rrects.isEmpty) return;
 
-    if (holes.isNotEmpty) {
-      final stroke = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..color = strokeColor;
-      for (final hole in holes) {
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(hole, Radius.circular(holeRadius)),
-          stroke,
-        );
-      }
+    // 高亮只由 strokeColor 派生：洞内提亮 → 柔化外发光 → 主色实线描边。
+    final tint = Paint()..color = innerTintColor;
+    final glow = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = glowWidth
+      ..color = glowColor
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, glowBlurSigma);
+    final outline = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = outlineWidth
+      ..color = strokeColor;
+    for (final rrect in rrects) {
+      // 洞内不压暗：只叠极低透明度主色提亮。
+      canvas.drawRRect(rrect, tint);
+      // 轻外发光：主色半透明 + 高斯模糊，贴着洞边向内外柔和衰减。
+      canvas.drawRRect(rrect, glow);
+      // 本体主色描边：2.25 宽实线压住光晕中心，目标轮廓清晰。
+      canvas.drawRRect(rrect, outline);
     }
   }
 

@@ -229,8 +229,14 @@ class _QuickStartGuideHostState extends ConsumerState<QuickStartGuideHost>
       if (rect != null) measured[id] = rect;
     }
     // 矩形变了才 setState；连续滚动 / 转场时逐帧跟随。
+    // R26 W2：persistent frame callback 里 setState 不会自己排帧（
+    // ensureVisualUpdate 在该阶段不排帧），而本回调又在 drawFrame 之后跑；
+    // 不补一帧的话，转场最后一帧 / 滚动停止最后一帧量到的新矩形会停在
+    // 上一帧（高亮洞落后锚点一帧）。这里只在矩形真的变了时补一帧确认；
+    // 下一帧矩形不变即不再排帧（空闲不排帧、pumpAndSettle 可结束）。
     if (!_sameRectMaps(_anchorRects, measured)) {
       setState(() => _anchorRects = measured);
+      _scheduleMeasureFrame();
     }
 
     // 卡片实际高度 → 页面底部留白（内容滚到卡片上方，余下的才看得到）。
