@@ -8,7 +8,6 @@ import '../../app/widgets/app_widgets.dart';
 import '../../data/db/app_database.dart';
 import '../../domain/todo.dart';
 import '../help/help_content.dart';
-import '../help/help_sheet.dart';
 import 'todo_badge.dart';
 import 'todo_editor_sheet.dart';
 
@@ -27,14 +26,9 @@ class TodoPage extends ConsumerWidget {
     final now = ref.watch(todoClockProvider)();
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppPageAppBar(
         title: const Text('待办'),
-        actions: [
-          AppHelpButton(
-            key: const ValueKey('app-help-button'),
-            onPressed: () => showPageHelp(context, HelpPage.todo),
-          ),
-        ],
+        helpPage: HelpPage.todo,
       ),
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('todo-add-fab'),

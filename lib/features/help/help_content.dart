@@ -67,8 +67,8 @@ final Map<HelpPage, List<HelpEntry>> pageHelpEntries = {
     ),
     HelpEntry(
       icon: PhosphorRegular.dotsThree,
-      title: '右上角的入口',
-      body: '右上角从左到右是衣柜、刷新天气、待办和设置；最右边的问号就是这份说明。',
+      title: '左上角问号与右上角入口',
+      body: '左上角的问号就是这份说明；右上角从左到右是衣柜、刷新天气、待办和设置。',
     ),
   ],
   HelpPage.timetable: const [
@@ -80,7 +80,7 @@ final Map<HelpPage, List<HelpEntry>> pageHelpEntries = {
     HelpEntry(
       icon: PhosphorRegular.checks,
       title: '先校对再保存',
-      body: '识别不会全对：导入后逐条核对课程名、时间、地点和周次，确认没问题再点保存。',
+      body: '识别不会全对：导入后逐条核对课程名、时间、地点和周次，确认没问题再点保存；截图导入保存前会问「暂按每周都上」还是「只排到某一周」。',
     ),
     HelpEntry(
       icon: PhosphorRegular.graduationCap,
@@ -90,7 +90,7 @@ final Map<HelpPage, List<HelpEntry>> pageHelpEntries = {
     HelpEntry(
       icon: PhosphorRegular.calendarDots,
       title: '学期和周次',
-      body: '周次栏可左右切周；点「学期设置」填开学日期和总周数，周次和单双周才算得准。',
+      body: '周次栏可左右切周；点「学期设置」填开学日期和总周数，周次和单双周才算得准。周视图里改或删旧课默认只改当前周，显式选「全部」才整门改。',
     ),
     HelpEntry(
       icon: PhosphorRegular.pencilSimple,

@@ -11,7 +11,6 @@ import '../../data/focus/focus_alert.dart';
 import '../../domain/focus_summary.dart';
 import '../../domain/focus_timer.dart';
 import '../help/help_content.dart';
-import '../help/help_sheet.dart';
 import 'focus_controller.dart';
 
 /// 打开专注页（首页专注卡入口）。退出即结束当前专注，不弹确认框。
@@ -121,14 +120,9 @@ class _FocusPageState extends ConsumerState<FocusPage>
     final alertAsync = ref.watch(focusAlertDiagnosticsProvider);
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppPageAppBar(
         title: const Text('专注'),
-        actions: [
-          AppHelpButton(
-            key: const ValueKey('app-help-button'),
-            onPressed: () => showPageHelp(context, HelpPage.focus),
-          ),
-        ],
+        helpPage: HelpPage.focus,
       ),
       body: SafeArea(
         child: SingleChildScrollView(

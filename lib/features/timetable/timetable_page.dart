@@ -21,7 +21,6 @@ import '../guide/guide_anchors.dart';
 import '../guide/guide_content.dart';
 import '../guide/guide_reveal.dart';
 import '../help/help_content.dart';
-import '../help/help_sheet.dart';
 import 'import_weeks_sheet.dart';
 import 'pdf_review_page.dart';
 import 'semester_settings_dialog.dart';
@@ -195,8 +194,9 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
         ref.watch(schedulePeriodsProvider).value ?? kDefaultPeriodTimes;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppPageAppBar(
         title: const Text('我的课表'),
+        helpPage: HelpPage.timetable,
         actions: [
           GuideAnchor(
             id: GuideAnchorIds.timetableImport,
@@ -211,10 +211,6 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
             tooltip: '清空课表',
             onPressed: _busy ? null : _clear,
             icon: const Icon(PhosphorRegular.trash),
-          ),
-          AppHelpButton(
-            key: const ValueKey('app-help-button'),
-            onPressed: () => showPageHelp(context, HelpPage.timetable),
           ),
         ],
       ),

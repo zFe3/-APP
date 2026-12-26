@@ -76,7 +76,7 @@ const List<GuideStep> kGuideSteps = <GuideStep>[
     id: 'wardrobe-settings',
     title: '衣柜、脏衣篓和设置',
     body: '右上角「衣柜」管理衣物和鞋，脏衣篓收着要洗的衣服；「设置」里可以重新定位城市、'
-        '开启每日提醒，也能随时重看这份引导。',
+        '开启每日提醒。想重看这份引导，点左上角的问号。',
     anchors: [GuideAnchorIds.homeAppBarWardrobe, GuideAnchorIds.homeAppBarSettings],
     page: GuideStepPage.home,
     scrollAnchor: GuideAnchorIds.homeWeather,

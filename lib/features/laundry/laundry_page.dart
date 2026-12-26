@@ -10,7 +10,6 @@ import '../../app/widgets/app_widgets.dart';
 import '../../core/constants/enums.dart';
 import '../../domain/laundry.dart';
 import '../help/help_content.dart';
-import '../help/help_sheet.dart';
 
 /// 脏衣篓：两段「清洗中（待洗）」/「晾晒中」；一键洗衣服 + 每件单独操作。
 class LaundryPage extends ConsumerStatefulWidget {
@@ -43,14 +42,9 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
     final async = ref.watch(laundryProvider);
     final now = ref.watch(laundryClockProvider)();
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppPageAppBar(
         title: const Text('脏衣篓'),
-        actions: [
-          AppHelpButton(
-            key: const ValueKey('app-help-button'),
-            onPressed: () => showPageHelp(context, HelpPage.laundry),
-          ),
-        ],
+        helpPage: HelpPage.laundry,
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),

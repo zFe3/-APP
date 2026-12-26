@@ -13,7 +13,6 @@ import '../../domain/demo_wardrobe.dart';
 import '../../domain/laundry.dart';
 import '../../domain/models.dart';
 import '../help/help_content.dart';
-import '../help/help_sheet.dart';
 import 'item_form.dart';
 
 /// 衣柜页：自己录入 / 从常用清单批量添加 / 编辑 / 归档。
@@ -48,14 +47,9 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
     final shoes = ref.watch(shoeRowsProvider);
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppPageAppBar(
         title: const Text('衣柜'),
-        actions: [
-          AppHelpButton(
-            key: const ValueKey('app-help-button'),
-            onPressed: () => showPageHelp(context, HelpPage.wardrobe),
-          ),
-        ],
+        helpPage: HelpPage.wardrobe,
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _openAdd(context, ref),

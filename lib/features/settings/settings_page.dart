@@ -18,7 +18,6 @@ import '../../domain/reminder_time.dart';
 import '../guide/guide_controller.dart';
 import '../help/help_center_page.dart';
 import '../help/help_content.dart';
-import '../help/help_sheet.dart';
 import '../timetable/semester_settings_dialog.dart';
 import '../timetable/timetable_page.dart';
 import 'city_location_flow.dart';
@@ -897,13 +896,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
         _hostCtrl.text.trim().isNotEmpty && _keyCtrl.text.trim().isNotEmpty;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppPageAppBar(
         title: const Text('设置'),
-        actions: [
-          AppHelpButton(
-            onPressed: () => showPageHelp(context, HelpPage.settings),
-          ),
-        ],
+        helpPage: HelpPage.settings,
       ),
       // 7 组内容全部非懒构建：首屏外的文案/输入框也必须在树里（测试直接
       // find/enterText），因此用 SingleChildScrollView + Column 而不是懒 ListView。

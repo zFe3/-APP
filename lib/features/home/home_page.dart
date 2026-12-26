@@ -12,7 +12,6 @@ import '../guide/guide_content.dart';
 import '../guide/guide_controller.dart';
 import '../guide/guide_reveal.dart';
 import '../help/help_content.dart';
-import '../help/help_sheet.dart';
 import '../settings/settings_page.dart';
 import '../todo/todo_page.dart';
 import '../wardrobe/wardrobe_page.dart';
@@ -61,8 +60,9 @@ class _HomePageState extends ConsumerState<HomePage> {
     });
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppPageAppBar(
         title: Text(city?.name ?? '今日'),
+        helpPage: HelpPage.home,
         actions: [
           GuideAnchor(
             id: GuideAnchorIds.homeAppBarWardrobe,
@@ -92,10 +92,6 @@ class _HomePageState extends ConsumerState<HomePage> {
               ),
               icon: const Icon(PhosphorRegular.gear),
             ),
-          ),
-          AppHelpButton(
-            key: const ValueKey('app-help-button'),
-            onPressed: () => showPageHelp(context, HelpPage.home),
           ),
         ],
       ),
