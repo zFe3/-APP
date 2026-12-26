@@ -412,17 +412,25 @@ class _OutfitFeedbackBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final now = ref.watch(outfitClockProvider)();
+    final todayKey = outfitDateKey(now);
+    // 提示条只显示「同日同城」的反馈：跨天/换城市后旧数值不显示（R26 批复补充 2）。
+    // defaultCityProvider 还在加载（或没有城市）时 `.value` 为 null。
+    final cityId = ref.watch(defaultCityProvider).value?.id;
     final vote = ref.watch(outfitFeedbackProvider);
     final key = manual
         ? outfitViewVoteKey(view)
         : (rec == null ? null : outfitVoteKey(rec!));
     // R26：冷/热反馈会立刻按新偏置重算，推荐套的 key 随之改变（可能换一套），
-    // 但「已记下 + 数值」提示应持续显示最新一次校准结果；「正好」state=null
-    // 永不显示；手动/自动互不串（vote.manual 与当前模式一致才回退显示）；
+    // 但「已记下 + 数值」提示应持续显示最新一次校准结果（同日同城、同模式）；
+    // 「正好」state=null 永不显示；手动/自动互不串（vote.manual 与当前模式
+    // 一致才回退显示）；跨天/换城（vote.dayKey/cityId 与当前不一致）不显示；
     // 锁定视图没有 key，自动隐藏。
     final mine =
         vote != null &&
         key != null &&
+        vote.dayKey == todayKey &&
+        vote.cityId == cityId &&
         (vote.key == key ||
             (vote.calibration != null && vote.manual == manual));
 

@@ -19,7 +19,7 @@ import 'package:student_overview/domain/weather_merger.dart';
 import 'package:student_overview/features/home/home_page.dart';
 
 /// 记录 `saveToday` / `recordFeedback` / `resetCalibration` 调用的测试替身：
-/// 用来证明「正好」不落库/不重算，以及重置确实走了仓储清库入口。
+/// 用来证明「正好」零写入（不落库/不调 recordFeedback/不重算），以及重置确实走了仓储清库入口。
 class _CountingOutfitRepository extends OutfitRepository {
   _CountingOutfitRepository(super.db);
 
@@ -66,15 +66,18 @@ class _CountingOutfitRepository extends OutfitRepository {
   }
 }
 
-/// R26 W1：反馈校准数值化 + 「正好」不重算 + 重置校准。
+/// R26 W1/W5：反馈校准数值化 + 「正好」零写入 + 重置校准 + 提示条同日同城护栏。
 ///
 /// 覆盖三层：
 /// 1. 仓储：`recordFeedback` 返回本次实际生效的 `before/after/delta`；「正好」
-///    不碰 `calibration_bins`；上限按实际值；`resetCalibration` 清空全表。
-/// 2. Provider：`FeedbackVote.calibration/manual`；justRight 清提示但不落库、
-///    不重算；冷/热带校准并 invalidate；reset 清库 + 清 state + invalidate。
-/// 3. 首页反馈条：数值提示文案（自动/手动/上限）、正好无提示、手动套不重算、
-///    重置按钮 + 确认框 + SnackBar、锁定态可重置且锁定不被破坏。
+///    只作防御分支（产品路径不调用）：不碰 `calibration_bins`；上限按实际值；
+///    `resetCalibration` 清空全表。
+/// 2. Provider：`FeedbackVote.calibration/manual/dayKey/cityId`；justRight 零写入
+///    （不读/写 DB、不调 recordFeedback、不重算，仅 state=null 清旧提示）；冷/热
+///    带校准并 invalidate；reset 清库 + 清 state + invalidate。
+/// 3. 首页反馈条：数值提示文案（自动/手动/上限）、正好零写入无提示、手动套不重算、
+///    重置按钮 + 确认框 + SnackBar、锁定态可重置且锁定不被破坏；同日同城护栏
+///    （重算换套仍显示、跨天/换城隐藏、手动/自动不串）。
 void main() {
   late AppDatabase db;
   late _CountingOutfitRepository repo;
@@ -169,8 +172,143 @@ void main() {
 
   Future<Outfit> outfitRow() => db.select(db.outfits).getSingle();
 
+  // ---- 首页反馈条用例共用助手（原在「首页反馈条」group 内；R26 W5 新增
+  // 「R26 批复护栏」group 后上提到 main 作用域共用）。----
+
+  ProviderContainer containerOf(WidgetTester tester) =>
+      ProviderScope.containerOf(tester.element(find.byType(HomePage)));
+
+  Future<void> pumpHome(WidgetTester tester) async {
+    // 天气卡在 Ahem 测试字体下 420 宽会溢出（真实字体不会）；用宽一点测穿搭交互。
+    tester.view.physicalSize = const Size(600, 1800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: [
+          dbProvider.overrideWithValue(db),
+          outfitRepositoryProvider.overrideWithValue(repo),
+          laundryClockProvider.overrideWithValue(() => now),
+          // R26 W5：把 outfitClockProvider 也覆盖成「每次重算返回新闭包」。
+          // 生产里它 watch laundryClockProvider（值为同一个函数对象），
+          // invalidate 后值不变、Riverpod 3 不会通知界面；这里用新闭包让
+          // `container.invalidate(outfitClockProvider)` 真正触发重建（模拟跨天）。
+          outfitClockProvider.overrideWith((ref) => () => now),
+          weatherProvider.overrideWith((ref) async {
+            weatherCalls++;
+            return fakeWeather();
+          }),
+        ],
+        child: const MaterialApp(home: HomePage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<OutfitRecommendation> currentRec(WidgetTester tester) async {
+    final deck = await containerOf(tester).read(outfitDeckProvider.future);
+    expect(deck, isNotEmpty, reason: '未锁定/未手动时应能出推荐');
+    return deck.first;
+  }
+
+  String resultText(WidgetTester tester) => tester
+      .widget<Text>(find.byKey(const Key('outfit-feedback-result')))
+      .data!;
+
+  Future<void> dismissSnack(WidgetTester tester) async {
+    if (find.byType(SnackBar).evaluate().isNotEmpty) {
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+    }
+  }
+
+  /// 从当前推荐造一套手动方案（外层换薄外套）并切到手动卡。
+  Future<(OutfitView, String)> seedManual(WidgetTester tester) async {
+    final c = containerOf(tester);
+    final deck = await c.read(outfitDeckProvider.future);
+    final base = OutfitView.fromRecommendation(deck.first);
+    final outer = base.firstInSlot(OutfitPartSlot.upperOuter)!;
+    final rows = await c.read(wardrobeRowsProvider.future);
+    final replacement = clothingToDomain(
+      rows.firstWhere(
+        (r) => 'c${r.id}' != outer.id && r.layerRole == LayerRole.outerLight,
+      ),
+    );
+    final manual = base.replaceTarget(
+      targetPartId: outer.id,
+      replacement: outfitPartFromClothing(
+        replacement,
+        OutfitPartSlot.upperOuter,
+      ),
+    );
+    await c
+        .read(outfitRepositoryProvider)
+        .saveManualOutfit(view: manual, day: now);
+    c.invalidate(manualOutfitProvider);
+    await tester.pumpAndSettle();
+    return (manual, replacement.name);
+  }
+
+  /// 用与 deck 相同的输入独立算一遍「给定 rBias」的推荐首套签名。
+  Future<String> expectedSignatureForBias(
+    WidgetTester tester,
+    double bias,
+  ) async {
+    final c = containerOf(tester);
+    final rows = await c.read(wardrobeRowsProvider.future);
+    final shoes = await c.read(shoeRowsProvider.future);
+    final result = await c.read(weatherProvider.future);
+    final digest = WeatherDigest.from(result!.weather!);
+    final deck = const OutfitService().recommendAll(
+      digest: digest,
+      wardrobe: rows.map(clothingToDomain).toList(),
+      shoes: shoes.map(shoeToDomain).toList(),
+      activity: Activity.lesson,
+      rBias: bias,
+      weatherNow: weatherNowOf(result.weather!.hours, now),
+    );
+    return deck.first.solution.garmentSignature;
+  }
+
+  /// R26 护栏夹具：插入一座城市（换城用例用）。
+  Future<City> seedCity(
+    String name, {
+    double latitude = 38.95,
+    double longitude = 121.58,
+  }) async {
+    final id = await db
+        .into(db.cities)
+        .insert(
+          CitiesCompanion.insert(
+            name: name,
+            latitude: latitude,
+            longitude: longitude,
+            createdAt: now,
+          ),
+        );
+    return (db.select(db.cities)..where((c) => c.id.equals(id))).getSingle();
+  }
+
+  /// R26 护栏夹具：插入唯一一行 `user_profiles`（id=1）并设默认城市。
+  Future<void> seedProfileWithCity(int cityId) async {
+    await db
+        .into(db.userProfiles)
+        .insert(
+          UserProfilesCompanion.insert(
+            id: const Value(1),
+            defaultCityId: Value(cityId),
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+  }
+
   group('仓储：反馈校准返回实际变化', () {
-    test('「正好」：只记 outfit 行（feedback/severity=0/feedbackAt），返回 null，不建箱、bias 仍 0', () async {
+    // 防御分支：产品路径（OutfitFeedback.submit / submitManual）对「正好」已改为
+    // 零写入、不再调用 recordFeedback；这里直接调仓储，验证兜底行为保持不变。
+    test('防御分支「正好」：只记 outfit 行（feedback/severity=0/feedbackAt），返回 null，不建箱、bias 仍 0（产品路径不调用）', () async {
       final id = await repo.saveToday(rec: recAt(-5), day: now);
 
       final cal = await repo.recordFeedback(
@@ -191,7 +329,7 @@ void main() {
       expect(await repo.biasFor(20), 0);
     });
 
-    test('「正好」不动已有校准箱：rBias/samples/updatedAt 都不变、bias 不变', () async {
+    test('防御分支「正好」不动已有校准箱：rBias/samples/updatedAt 都不变、bias 不变（产品路径不调用）', () async {
       final id = await repo.saveToday(rec: recAt(-5), day: now);
       await repo.recordFeedback(
         outfitId: id,
@@ -447,6 +585,8 @@ void main() {
       expect(vote!.feedback, Feedback.slightlyCold);
       expect(vote.manual, isFalse);
       expect(vote.key, outfitVoteKey(rec));
+      expect(vote.dayKey, outfitDateKey(now));
+      expect(vote.cityId, isNull, reason: '夹具没有默认城市 → cityId=null');
       expect(vote.calibration, isNotNull);
       expect(vote.calibration!.before, 0);
       expect(vote.calibration!.after, closeTo(0.03, 1e-12));
@@ -485,10 +625,12 @@ void main() {
       );
     });
 
-    test('submit(正好)：干净状态只留档 feedback，不写 bin、不重算 deck/today、不重建明细', () async {
+    test('submit(正好)：干净状态零写入——state=null、不调 recordFeedback/saveToday、行仍无反馈、bins 仍空、不重算', () async {
       final c = makeContainer();
       final rec = (await c.read(outfitDeckProvider.future)).first;
       final rowBefore = await outfitRow();
+      expect(rowBefore.feedback, isNull, reason: '前置：刚保存的今日行还没有反馈');
+      expect(rowBefore.feedbackAt, isNull);
       final itemsBefore = await db.select(db.outfitItems).get();
       final deckFuture = c.read(outfitDeckProvider.future);
       final todayFuture = c.read(todayOutfitProvider.future);
@@ -501,25 +643,26 @@ void main() {
           .read(outfitFeedbackProvider.notifier)
           .submit(rec: rec, feedback: Feedback.justRight);
 
-      expect(c.read(outfitFeedbackProvider), isNull);
-      expect(await calibrationBins(), isEmpty);
-      expect(await c.read(outfitRepositoryProvider).biasFor(-10), 0);
+      expect(c.read(outfitFeedbackProvider), isNull, reason: '正好 state=null，不留旧提示');
       expect(
         repo.saveTodayCalls,
         savesBefore,
-        reason: '「正好」不 saveToday（不落推荐、不重建明细）',
+        reason: '「正好」零写入：不 saveToday（不落推荐、不重建明细）',
       );
       expect(
         repo.recordFeedbackCalls,
-        feedbackCallsBefore + 1,
-        reason: '「正好」仍把当天 outfit 行记为 justRight',
+        feedbackCallsBefore,
+        reason: '「正好」零写入：不调 recordFeedback、不写 outfit 行',
       );
+      expect(await calibrationBins(), isEmpty);
+      expect(await c.read(outfitRepositoryProvider).biasFor(-10), 0);
 
       final row = await outfitRow();
       expect(row.id, rowBefore.id);
-      expect(row.feedback, Feedback.justRight);
+      expect(row.feedback, isNull, reason: '正好零写入：行内 feedback 仍为 null');
       expect(row.feedbackSeverity, 0);
-      expect(row.feedbackAt, isNotNull);
+      expect(row.feedbackAt, isNull, reason: '正好零写入：feedbackAt 仍为 null');
+      expect(row.feedbackAt, rowBefore.feedbackAt);
       expect(row.rNeed, rowBefore.rNeed, reason: '不重算/不换套');
       expect(row.rWear, rowBefore.rWear);
       final itemsAfter = await db.select(db.outfitItems).get();
@@ -542,21 +685,39 @@ void main() {
       expect(weatherCalls, weatherBefore);
     });
 
-    test('submit(正好)：已有冷提示与 +0.03 偏置时清提示，但 bin/bias 不变、不重算', () async {
+    test('submit(正好)：先冷后正好零写入——清旧提示；冷后重算落库的行整行不变、bins/bias 不变、不调 recordFeedback/saveToday、不重算', () async {
       final c = makeContainer();
       final rec = (await c.read(outfitDeckProvider.future)).first;
       await c
           .read(outfitFeedbackProvider.notifier)
           .submit(rec: rec, feedback: Feedback.slightlyCold);
       expect(c.read(outfitFeedbackProvider), isNotNull);
+      // 冷反馈当时确实写入了行：feedback=slightlyCold、feedbackAt 非空。
+      final rowAfterCold = await outfitRow();
+      expect(rowAfterCold.feedback, Feedback.slightlyCold, reason: '前置：冷反馈已写入行');
+      expect(rowAfterCold.feedbackSeverity, 1);
+      expect(rowAfterCold.feedbackAt, isNotNull);
+      // 随后 deck 按新偏置重算并 saveToday 成新套：行现在代表重算后的新套，
+      // 旧套上的冷反馈随换套被清掉（saveToday 既有语义，本轮未改）。「正好」要保证
+      // 的是从此之后整行不再被写；手动路径不重算，行内保留冷反馈（见 submitManual 用例）。
       final deckFuture = c.read(outfitDeckProvider.future);
       await deckFuture;
       final todayFuture = c.read(todayOutfitProvider.future);
       await todayFuture;
       final binsBefore = await calibrationBins();
       final rowBefore = await outfitRow();
+      expect(rowBefore.feedback, isNull, reason: '前置：冷后重算落库的新套还没有反馈');
+      expect(rowBefore.feedbackSeverity, 0);
+      expect(rowBefore.feedbackAt, isNull);
+      expect(binsBefore, hasLength(1));
+      expect(binsBefore.single.rBias, closeTo(0.03, 1e-12));
       final weatherBefore = weatherCalls;
       final recNow = (await c.read(outfitDeckProvider.future)).first;
+      expect(
+        outfitVoteKey(recNow),
+        isNot(outfitVoteKey(rec)),
+        reason: '前置：冷后按新偏置重算换了套，旧 key 失效',
+      );
       final savesBefore = repo.saveTodayCalls;
       final feedbackCallsBefore = repo.recordFeedbackCalls;
 
@@ -570,15 +731,24 @@ void main() {
       expect(binsAfter.single.rBias, binsBefore.single.rBias);
       expect(binsAfter.single.samples, binsBefore.single.samples);
       expect(await c.read(outfitRepositoryProvider).biasFor(-10), closeTo(0.03, 1e-12));
-      expect(repo.saveTodayCalls, savesBefore, reason: '「正好」不 saveToday');
-      expect(repo.recordFeedbackCalls, feedbackCallsBefore + 1);
+      expect(repo.saveTodayCalls, savesBefore, reason: '「正好」零写入：不 saveToday');
+      expect(
+        repo.recordFeedbackCalls,
+        feedbackCallsBefore,
+        reason: '「正好」零写入：不调 recordFeedback',
+      );
 
       final row = await outfitRow();
       expect(row.id, rowBefore.id);
-      expect(row.feedback, Feedback.justRight);
-      expect(row.feedbackSeverity, 0);
-      expect(row.feedbackAt, isNotNull);
-      expect(row.rNeed, rowBefore.rNeed);
+      expect(row.feedback, rowBefore.feedback, reason: '零写入：feedback 不变');
+      expect(row.feedback, isNull);
+      expect(
+        row.feedbackSeverity,
+        rowBefore.feedbackSeverity,
+        reason: '零写入：severity 不变',
+      );
+      expect(row.feedbackAt, rowBefore.feedbackAt, reason: '零写入：feedbackAt 不变');
+      expect(row.rNeed, rowBefore.rNeed, reason: '不重算/不换套');
       expect(row.rWear, rowBefore.rWear);
 
       expect(identical(deckFuture, c.read(outfitDeckProvider.future)), isTrue);
@@ -603,6 +773,8 @@ void main() {
       expect(vote!.feedback, Feedback.slightlyCold);
       expect(vote.manual, isTrue);
       expect(vote.key, outfitViewVoteKey(manual));
+      expect(vote.dayKey, outfitDateKey(now));
+      expect(vote.cityId, isNull, reason: '夹具没有默认城市 → cityId=null');
       expect(vote.calibration, isNotNull);
       expect(vote.calibration!.before, 0);
       expect(vote.calibration!.after, closeTo(0.03, 1e-12));
@@ -651,7 +823,7 @@ void main() {
       );
     });
 
-    test('submitManual(正好)：清提示、不动 bin/bias/手动明细，不重算手动视图', () async {
+    test('submitManual(正好)：先手动冷再正好零写入——清旧提示、不调 recordFeedback、行仍 slightlyCold、bins/明细不变、不重算手动视图', () async {
       final c = makeContainer();
       final (manual, _) = await saveManual(c);
       await c
@@ -660,14 +832,20 @@ void main() {
       final manualFuture = c.read(manualOutfitProvider.future);
       await manualFuture;
       final binsBefore = await calibrationBins();
+      final rowBefore = await outfitRow();
+      expect(rowBefore.isManual, isTrue);
+      expect(rowBefore.feedback, Feedback.slightlyCold, reason: '前置：手动冷反馈已写入行');
+      expect(rowBefore.feedbackSeverity, 1);
+      expect(rowBefore.feedbackAt, isNotNull);
       final itemsBefore = await db.select(db.outfitItems).get();
       final savesBefore = repo.saveTodayCalls;
+      final feedbackCallsBefore = repo.recordFeedbackCalls;
 
       await c
           .read(outfitFeedbackProvider.notifier)
           .submitManual(view: manual, feedback: Feedback.justRight);
 
-      expect(c.read(outfitFeedbackProvider), isNull);
+      expect(c.read(outfitFeedbackProvider), isNull, reason: '正好清掉旧提示');
       final binsAfter = await calibrationBins();
       expect(binsAfter, hasLength(1));
       expect(binsAfter.single.rBias, binsBefore.single.rBias);
@@ -678,12 +856,17 @@ void main() {
         itemsAfter.map((e) => e.nameSnapshot),
         itemsBefore.map((e) => e.nameSnapshot),
       );
-      expect(repo.saveTodayCalls, savesBefore, reason: '「正好」不 saveToday');
+      expect(repo.saveTodayCalls, savesBefore, reason: '「正好」零写入：不 saveToday');
+      expect(
+        repo.recordFeedbackCalls,
+        feedbackCallsBefore,
+        reason: '「正好」零写入：不调 recordFeedback（在 manualView/today 读取之前直接返回）',
+      );
       final row = await outfitRow();
       expect(row.isManual, isTrue);
-      expect(row.feedback, Feedback.justRight);
-      expect(row.feedbackSeverity, 0);
-      expect(row.feedbackAt, isNotNull);
+      expect(row.feedback, Feedback.slightlyCold, reason: '零写入：行内仍为手动冷反馈');
+      expect(row.feedbackSeverity, 1);
+      expect(row.feedbackAt, rowBefore.feedbackAt, reason: '零写入：feedbackAt 不变');
       expect(
         identical(manualFuture, c.read(manualOutfitProvider.future)),
         isTrue,
@@ -771,98 +954,6 @@ void main() {
   });
 
   group('首页反馈条：数值文案 / 正好 / 手动 / 重置 / 锁定', () {
-    ProviderContainer containerOf(WidgetTester tester) =>
-        ProviderScope.containerOf(tester.element(find.byType(HomePage)));
-
-    Future<void> pumpHome(WidgetTester tester) async {
-      // 天气卡在 Ahem 测试字体下 420 宽会溢出（真实字体不会）；用宽一点测穿搭交互。
-      tester.view.physicalSize = const Size(600, 1800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(
-        ProviderScope(
-          key: UniqueKey(),
-          overrides: [
-            dbProvider.overrideWithValue(db),
-            outfitRepositoryProvider.overrideWithValue(repo),
-            laundryClockProvider.overrideWithValue(() => now),
-            weatherProvider.overrideWith((ref) async {
-              weatherCalls++;
-              return fakeWeather();
-            }),
-          ],
-          child: const MaterialApp(home: HomePage()),
-        ),
-      );
-      await tester.pumpAndSettle();
-    }
-
-    Future<OutfitRecommendation> currentRec(WidgetTester tester) async {
-      final deck = await containerOf(tester).read(outfitDeckProvider.future);
-      expect(deck, isNotEmpty, reason: '未锁定/未手动时应能出推荐');
-      return deck.first;
-    }
-
-    String resultText(WidgetTester tester) => tester
-        .widget<Text>(find.byKey(const Key('outfit-feedback-result')))
-        .data!;
-
-    Future<void> dismissSnack(WidgetTester tester) async {
-      if (find.byType(SnackBar).evaluate().isNotEmpty) {
-        await tester.pump(const Duration(seconds: 4));
-        await tester.pumpAndSettle();
-      }
-    }
-
-    /// 从当前推荐造一套手动方案（外层换薄外套）并切到手动卡。
-    Future<(OutfitView, String)> seedManual(WidgetTester tester) async {
-      final c = containerOf(tester);
-      final deck = await c.read(outfitDeckProvider.future);
-      final base = OutfitView.fromRecommendation(deck.first);
-      final outer = base.firstInSlot(OutfitPartSlot.upperOuter)!;
-      final rows = await c.read(wardrobeRowsProvider.future);
-      final replacement = clothingToDomain(
-        rows.firstWhere(
-          (r) => 'c${r.id}' != outer.id && r.layerRole == LayerRole.outerLight,
-        ),
-      );
-      final manual = base.replaceTarget(
-        targetPartId: outer.id,
-        replacement: outfitPartFromClothing(
-          replacement,
-          OutfitPartSlot.upperOuter,
-        ),
-      );
-      await c
-          .read(outfitRepositoryProvider)
-          .saveManualOutfit(view: manual, day: now);
-      c.invalidate(manualOutfitProvider);
-      await tester.pumpAndSettle();
-      return (manual, replacement.name);
-    }
-
-    /// 用与 deck 相同的输入独立算一遍「给定 rBias」的推荐首套签名。
-    Future<String> expectedSignatureForBias(
-      WidgetTester tester,
-      double bias,
-    ) async {
-      final c = containerOf(tester);
-      final rows = await c.read(wardrobeRowsProvider.future);
-      final shoes = await c.read(shoeRowsProvider.future);
-      final result = await c.read(weatherProvider.future);
-      final digest = WeatherDigest.from(result!.weather!);
-      final deck = const OutfitService().recommendAll(
-        digest: digest,
-        wardrobe: rows.map(clothingToDomain).toList(),
-        shoes: shoes.map(shoeToDomain).toList(),
-        activity: Activity.lesson,
-        rBias: bias,
-        weatherNow: weatherNowOf(result.weather!.hours, now),
-      );
-      return deck.first.solution.garmentSignature;
-    }
-
     testWidgets('有点冷：提示条带本次 +0.03 / 累计 +0.03；再点累计 +0.06，bin/bias 同步；换套后提示仍在', (
       tester,
     ) async {
@@ -890,6 +981,8 @@ void main() {
       expect(vote1, isNotNull);
       expect(vote1!.calibration, isNotNull);
       expect(vote1.calibration!.delta, closeTo(0.03, 1e-12));
+      expect(vote1.dayKey, outfitDateKey(now));
+      expect(vote1.cityId, isNull, reason: '夹具无城市 → cityId=null');
 
       // 重算后（-10℃ 夹具会换套 → 旧 key 失效）提示条仍在：靠校准结果继续显示。
       final rec1 = await currentRec(tester);
@@ -922,18 +1015,21 @@ void main() {
       expect(await currentRec(tester), isNotNull);
     });
 
-    testWidgets('正好（干净状态）：无「已记下」、bins 仍空、不换套不重算；chips 仍 ActionChip 可点且顺序不变', (
+    testWidgets('正好（干净状态）：零写入——行仍无反馈、不调 recordFeedback/saveToday、bins 仍空、无提示不换套不重算；chips 仍 ActionChip 可点且顺序不变', (
       tester,
     ) async {
       await pumpHome(tester);
       final recBefore = await currentRec(tester);
       final rowBefore = await outfitRow();
+      expect(rowBefore.feedback, isNull, reason: '前置：刚保存的今日行还没有反馈');
+      expect(rowBefore.feedbackAt, isNull);
       final itemsBefore = await db.select(db.outfitItems).get();
       final deckFuture = containerOf(tester).read(outfitDeckProvider.future);
       final todayFuture = containerOf(tester).read(todayOutfitProvider.future);
       await todayFuture;
       final weatherBefore = weatherCalls;
       final savesBefore = repo.saveTodayCalls;
+      final feedbackCallsBefore = repo.recordFeedbackCalls;
 
       // chip 契约：仍是 ActionChip、可点、文案/顺序不变。
       for (final (key, label) in const [
@@ -975,18 +1071,24 @@ void main() {
       expect(
         itemsAfter.map((e) => e.nameSnapshot),
         itemsBefore.map((e) => e.nameSnapshot),
-        reason: '「正好」不 saveToday，明细内容不变',
+        reason: '「正好」零写入，明细内容不变',
       );
       expect(
         repo.saveTodayCalls,
         savesBefore,
-        reason: '「正好」不 saveToday（不落推荐、不重建明细）',
+        reason: '「正好」零写入：不 saveToday（不落推荐、不重建明细）',
+      );
+      expect(
+        repo.recordFeedbackCalls,
+        feedbackCallsBefore,
+        reason: '「正好」零写入：不调 recordFeedback、不写 outfit 行',
       );
       final row = await outfitRow();
       expect(row.id, rowBefore.id);
-      expect(row.feedback, Feedback.justRight);
+      expect(row.feedback, isNull, reason: '零写入：行内 feedback 仍为 null');
       expect(row.feedbackSeverity, 0);
-      expect(row.feedbackAt, isNotNull);
+      expect(row.feedbackAt, isNull, reason: '零写入：feedbackAt 仍为 null');
+      expect(row.feedbackAt, rowBefore.feedbackAt);
       expect(row.rNeed, rowBefore.rNeed);
       expect(row.rWear, rowBefore.rWear);
       expect(
@@ -1002,21 +1104,35 @@ void main() {
       expect(weatherCalls, weatherBefore);
     });
 
-    testWidgets('先有点冷再点正好：冷提示条消失、穿搭/明细不变、bins/bias 不变、log=justRight', (
+    testWidgets('先有点冷再点正好：旧冷提示消失但零写入——行与冷后重算落库时一致（feedbackAt 不变）、bins/bias 不变、不调 recordFeedback、穿搭/明细不变、不重算', (
       tester,
     ) async {
       await pumpHome(tester);
       await tester.tap(find.byKey(const Key('outfit-feedback-slightlyCold')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('outfit-feedback-result')), findsOneWidget);
+      final voteBefore = containerOf(tester).read(outfitFeedbackProvider);
+      expect(voteBefore, isNotNull);
+      expect(voteBefore!.feedback, Feedback.slightlyCold);
+      expect(voteBefore.calibration, isNotNull);
 
       final binsBefore = await calibrationBins();
+      expect(binsBefore, hasLength(1));
+      expect(binsBefore.single.rBias, closeTo(0.03, 1e-12));
       final itemsBefore = await db.select(db.outfitItems).get();
       final recBefore = await currentRec(tester);
       final rowBefore = await outfitRow();
+      // 冷反馈当时已把旧套的行写成 slightlyCold；但按新偏置重算换套后 saveToday
+      // 已把行换成新套（旧套反馈随换套清掉，既有语义）。「正好」零写入：此后整行不变。
+      expect(rowBefore.feedback, isNull, reason: '前置：冷后重算落库的新套还没有反馈');
+      expect(rowBefore.feedbackSeverity, 0);
+      expect(rowBefore.feedbackAt, isNull);
       final deckFuture = containerOf(tester).read(outfitDeckProvider.future);
+      final todayFuture = containerOf(tester).read(todayOutfitProvider.future);
+      await todayFuture;
       final weatherBefore = weatherCalls;
       final savesBefore = repo.saveTodayCalls;
+      final feedbackCallsBefore = repo.recordFeedbackCalls;
 
       await tester.tap(find.byKey(const Key('outfit-feedback-justRight')));
       await tester.pumpAndSettle();
@@ -1046,13 +1162,27 @@ void main() {
       expect(
         repo.saveTodayCalls,
         savesBefore,
-        reason: '「正好」不 saveToday、不重算',
+        reason: '「正好」零写入：不 saveToday、不重算',
+      );
+      expect(
+        repo.recordFeedbackCalls,
+        feedbackCallsBefore,
+        reason: '「正好」零写入：不调 recordFeedback',
       );
       final row = await outfitRow();
       expect(row.id, rowBefore.id);
-      expect(row.feedback, Feedback.justRight);
-      expect(row.feedbackSeverity, 0);
-      expect(row.feedbackAt, isNotNull);
+      expect(row.feedback, rowBefore.feedback, reason: '零写入：feedback 不变');
+      expect(row.feedback, isNull);
+      expect(
+        row.feedbackSeverity,
+        rowBefore.feedbackSeverity,
+        reason: '零写入：severity 不变',
+      );
+      expect(
+        row.feedbackAt,
+        rowBefore.feedbackAt,
+        reason: '零写入：feedbackAt 与冷后重算落库时相同',
+      );
       expect(row.rNeed, rowBefore.rNeed);
       expect(row.rWear, rowBefore.rWear);
       expect(
@@ -1060,10 +1190,15 @@ void main() {
         isTrue,
         reason: '不重算 deck',
       );
+      expect(
+        identical(todayFuture, containerOf(tester).read(todayOutfitProvider.future)),
+        isTrue,
+        reason: '不重算 today',
+      );
       expect(weatherCalls, weatherBefore);
     });
 
-    testWidgets('手动套有点冷：文案含本次/累计、不改当前手动搭配、会用于之后推荐校准；手动件/is_manual 不变；正好无提示', (
+    testWidgets('手动套有点冷：文案含本次/累计、不改当前手动搭配、会用于之后推荐校准；手动件/is_manual 不变；正好零写入无提示', (
       tester,
     ) async {
       await pumpHome(tester);
@@ -1118,8 +1253,21 @@ void main() {
       expect(vote, isNotNull);
       expect(vote!.manual, isTrue);
       expect(vote.calibration, isNotNull);
+      expect(vote.dayKey, outfitDateKey(now));
+      expect(vote.cityId, isNull, reason: '夹具无城市 → cityId=null');
 
-      // 手动套点「正好」：无提示条、bins 不变、手动件不变。
+      final rowBeforeJr = await outfitRow();
+      expect(rowBeforeJr.feedback, Feedback.slightlyCold, reason: '前置：手动冷反馈已写入行');
+      expect(rowBeforeJr.feedbackSeverity, 1);
+      expect(rowBeforeJr.feedbackAt, isNotNull);
+      final manualFutureBeforeJr = containerOf(tester).read(
+        manualOutfitProvider.future,
+      );
+      await manualFutureBeforeJr;
+      final feedbackCallsBeforeJr = repo.recordFeedbackCalls;
+
+      // 手动套点「正好」：零写入——无提示、不调 recordFeedback、行仍 slightlyCold、
+      // bins/手动件不变、不重算手动视图。
       await tester.tap(find.byKey(const Key('outfit-feedback-justRight')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('outfit-feedback-result')), findsNothing);
@@ -1129,18 +1277,33 @@ void main() {
       expect(bin.rBias, closeTo(0.03, 1e-12));
       expect(bin.samples, 1);
       expect(await repo.biasFor(-10), closeTo(0.03, 1e-12));
+      expect(
+        repo.recordFeedbackCalls,
+        feedbackCallsBeforeJr,
+        reason: '「正好」零写入：不调 recordFeedback',
+      );
       final itemsAfterJr = await db.select(db.outfitItems).get();
       expect(
         itemsAfterJr.map((e) => e.nameSnapshot),
         itemsAfter.map((e) => e.nameSnapshot),
+        reason: '手动明细不变',
       );
-      expect(repo.saveTodayCalls, savesBefore, reason: '「正好」不 saveToday');
+      expect(repo.saveTodayCalls, savesBefore, reason: '「正好」零写入：不 saveToday');
       expect(find.text(replacementName), findsOneWidget);
       final rowJr = await outfitRow();
+      expect(rowJr.id, rowBeforeJr.id);
       expect(rowJr.isManual, isTrue);
-      expect(rowJr.feedback, Feedback.justRight);
-      expect(rowJr.feedbackSeverity, 0);
-      expect(rowJr.feedbackAt, isNotNull);
+      expect(rowJr.feedback, Feedback.slightlyCold, reason: '零写入：行内仍为手动冷反馈');
+      expect(rowJr.feedbackSeverity, 1, reason: '零写入：severity 仍为 1');
+      expect(rowJr.feedbackAt, rowBeforeJr.feedbackAt, reason: '零写入：feedbackAt 不变');
+      expect(
+        identical(
+          manualFutureBeforeJr,
+          containerOf(tester).read(manualOutfitProvider.future),
+        ),
+        isTrue,
+        reason: '正好不 invalidate 手动视图（不重算）',
+      );
     });
 
     testWidgets('提示条不串模式：自动有点冷后切到手动套，旧自动提示不显示；手动套反馈为手动口径', (
@@ -1387,6 +1550,214 @@ void main() {
       }
       expect(find.byKey(const Key('outfit-feedback-result')), findsNothing);
       await dismissSnack(tester);
+    });
+  });
+
+  group('R26 批复护栏：同日同城才显示', () {
+    testWidgets('重算换套后仍显示：自动有点冷 → 换套（旧 key 失效）→ 提示条仍在，vote.dayKey/cityId 记下当日无城市', (
+      tester,
+    ) async {
+      await pumpHome(tester);
+      final c = containerOf(tester);
+      final rec0 = await currentRec(tester);
+
+      await tester.tap(find.byKey(const Key('outfit-feedback-slightlyCold')));
+      await tester.pumpAndSettle();
+
+      // 换套：-10℃ 夹具下按新偏置重算会换一套，旧 key 失效。
+      final rec1 = await currentRec(tester);
+      expect(
+        outfitVoteKey(rec1),
+        isNot(outfitVoteKey(rec0)),
+        reason: '点「有点冷」后按新偏置重算会换套，旧 key 失效',
+      );
+      final vote = c.read(outfitFeedbackProvider);
+      expect(vote, isNotNull);
+      expect(vote!.key, outfitVoteKey(rec0), reason: 'vote 记的是点击时那套的 key');
+      expect(vote.key, isNot(outfitVoteKey(rec1)));
+      expect(vote.dayKey, outfitDateKey(now));
+      expect(vote.dayKey, '2026-12-21');
+      expect(vote.cityId, isNull, reason: '无城市夹具：vote.cityId 与当前城市同为 null');
+      expect(c.read(defaultCityProvider).value?.id, isNull);
+
+      // 同日同城：换套后仍靠 calibration + manual 分支显示最新数值。
+      expect(
+        find.byKey(const Key('outfit-feedback-result')),
+        findsOneWidget,
+        reason: '重算换套后仍显示（同日同城同模式）',
+      );
+      expect(resultText(tester), contains('需求偏置 +0.03 clo'));
+      expect(resultText(tester), contains('本温度段累计 +0.03 clo'));
+      expect(find.textContaining('已按新偏置重算'), findsOneWidget);
+    });
+
+    testWidgets('跨天不显示：推进 now 到次日并 invalidate outfitClockProvider → 旧日提示条消失、state 仍在、不崩', (
+      tester,
+    ) async {
+      await pumpHome(tester);
+      final c = containerOf(tester);
+      await tester.tap(find.byKey(const Key('outfit-feedback-slightlyCold')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('outfit-feedback-result')), findsOneWidget);
+      final voteBefore = c.read(outfitFeedbackProvider);
+      expect(voteBefore, isNotNull);
+      expect(voteBefore!.dayKey, '2026-12-21');
+      expect(voteBefore.cityId, isNull);
+
+      // 推进到次日 20:00：pumpHome 把 outfitClockProvider 覆盖成「每次重算返回
+      // 新闭包」（闭包读同一个 now 变量），所以 invalidate 后值真的变了，
+      // 通知 HomePage / 提示条 / deck / today / 锁 / 手动视图全部按次日重读。
+      now = DateTime(2026, 12, 22, 20);
+      c.invalidate(outfitClockProvider);
+      await tester.pumpAndSettle();
+
+      expect(outfitDateKey(now), '2026-12-22');
+      expect(
+        c.read(outfitFeedbackProvider),
+        isNotNull,
+        reason: '跨天只隐藏提示，不清 state',
+      );
+      final voteAfter = c.read(outfitFeedbackProvider)!;
+      expect(voteAfter.dayKey, '2026-12-21');
+      expect(voteAfter.dayKey, isNot(outfitDateKey(now)));
+      expect(
+        find.byKey(const Key('outfit-feedback-result')),
+        findsNothing,
+        reason: '跨天后旧日（2026-12-21）的提示条不显示',
+      );
+      expect(find.textContaining('已记下'), findsNothing);
+      // 次日仍能出推荐且不崩：按次日重算后落库的是次日那行。
+      expect(await currentRec(tester), isNotNull);
+      final nextDayRows = await (db.select(
+        db.outfits,
+      )..where((t) => t.briefDate.equals('2026-12-22'))).get();
+      expect(
+        nextDayRows,
+        hasLength(1),
+        reason: 'deck 按次日重算并落库次日那行',
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('换城不显示：cityA → cityB 后旧城提示条消失、state 与 vote.cityId 仍为 cityA', (
+      tester,
+    ) async {
+      final cityA = await seedCity('大连·凌水');
+      final cityB = await seedCity('沈阳·浑南', latitude: 41.8, longitude: 123.4);
+      await seedProfileWithCity(cityA.id);
+      await pumpHome(tester);
+      final c = containerOf(tester);
+      expect(
+        c.read(defaultCityProvider).value?.id,
+        cityA.id,
+        reason: '前置：默认城市为 cityA',
+      );
+
+      await tester.tap(find.byKey(const Key('outfit-feedback-slightlyCold')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('outfit-feedback-result')), findsOneWidget);
+      final vote = c.read(outfitFeedbackProvider);
+      expect(vote, isNotNull);
+      expect(vote!.dayKey, outfitDateKey(now));
+      expect(vote.cityId, cityA.id, reason: 'vote 记下反馈当时的默认城市 id');
+      // 校准非空且 manual=false：显示条件的回退分支（calibration != null &&
+      // vote.manual == manual）仍成立；若没有 cityId 护栏，换城后提示仍会显示。
+      expect(vote.calibration, isNotNull);
+
+      // 切默认城市：改 profile 行 → 失效 profileProvider + defaultCityProvider
+      // （与设置页选城后的失效链一致）。
+      await (db.update(db.userProfiles)..where((t) => t.id.equals(1))).write(
+        UserProfilesCompanion(defaultCityId: Value<int?>(cityB.id)),
+      );
+      c.invalidate(profileProvider);
+      c.invalidate(defaultCityProvider);
+      await tester.pumpAndSettle();
+
+      expect(
+        c.read(defaultCityProvider).value?.id,
+        cityB.id,
+        reason: '前置：默认城市已切到 cityB',
+      );
+      expect(
+        c.read(outfitFeedbackProvider),
+        isNotNull,
+        reason: '换城只隐藏提示，不清 state',
+      );
+      expect(c.read(outfitFeedbackProvider)!.cityId, cityA.id);
+      expect(
+        find.byKey(const Key('outfit-feedback-result')),
+        findsNothing,
+        reason: '换城后旧城（cityA）的提示条不显示',
+      );
+      expect(find.textContaining('已记下'), findsNothing);
+      expect(await currentRec(tester), isNotNull, reason: '换城后仍能按新城出推荐');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('手动/自动不串：自动冷提示 → 切手动隐藏 → 手动冷提示（manual=true）→ 换回自动隐藏', (
+      tester,
+    ) async {
+      await pumpHome(tester);
+      final c = containerOf(tester);
+
+      // 自动有点冷：自动口径提示，vote.manual=false、同日同城（无城市）。
+      await tester.tap(find.byKey(const Key('outfit-feedback-slightlyCold')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('outfit-feedback-result')), findsOneWidget);
+      final autoVote = c.read(outfitFeedbackProvider);
+      expect(autoVote, isNotNull);
+      expect(autoVote!.manual, isFalse);
+      expect(autoVote.dayKey, outfitDateKey(now));
+      expect(autoVote.cityId, isNull);
+      expect(autoVote.calibration, isNotNull);
+      expect(resultText(tester), contains('已按新偏置重算'));
+      expect(find.textContaining('不改当前手动搭配'), findsNothing);
+
+      // 切到手动套：自动提示不串到手动卡。
+      final (_, replacementName) = await seedManual(tester);
+      expect(find.byKey(const Key('outfit-manual-hint')), findsOneWidget);
+      expect(
+        find.byKey(const Key('outfit-feedback-result')),
+        findsNothing,
+        reason: '自动提示不串到手动套（vote.manual=false != 当前手动模式）',
+      );
+      expect(find.textContaining('已记下'), findsNothing);
+
+      // 手动有点冷：手动口径提示，vote.manual=true、同日同城。
+      await tester.tap(find.byKey(const Key('outfit-feedback-slightlyCold')));
+      await tester.pumpAndSettle();
+      expect(
+        resultText(tester),
+        '已记下：有点冷 · 需求偏置 +0.03 clo（本温度段累计 +0.06 clo），不改当前手动搭配，会用于之后推荐校准',
+      );
+      final manualVote = c.read(outfitFeedbackProvider);
+      expect(manualVote, isNotNull);
+      expect(manualVote!.manual, isTrue);
+      expect(manualVote.dayKey, outfitDateKey(now));
+      expect(manualVote.cityId, isNull);
+      expect(manualVote.calibration, isNotNull);
+      expect(manualVote.calibration!.after, closeTo(0.06, 1e-12));
+      expect(find.text(replacementName), findsOneWidget);
+
+      // 手动套按「换一套」回推荐（_shuffle 覆盖手动）：手动提示隐藏。
+      await tester.tap(find.byKey(const Key('outfit-shuffle-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('outfit-manual-hint')), findsNothing);
+      expect(find.byKey(const Key('outfit-notice')), findsOneWidget);
+      expect(
+        find.byKey(const Key('outfit-feedback-result')),
+        findsNothing,
+        reason: '手动提示不串到自动套（vote.manual=true != 当前自动模式）',
+      );
+      expect(find.textContaining('已记下'), findsNothing);
+      expect(
+        c.read(outfitFeedbackProvider),
+        isNotNull,
+        reason: '切回自动只隐藏提示，不清 state',
+      );
+      expect(c.read(outfitFeedbackProvider)!.manual, isTrue);
+      expect(await currentRec(tester), isNotNull);
+      expect(tester.takeException(), isNull);
     });
   });
 }

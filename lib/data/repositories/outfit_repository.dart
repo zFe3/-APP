@@ -34,7 +34,8 @@ class OutfitLog {
 /// `before` / `after` 是该温度段提交前 / 提交后的 `rBias`，
 /// `delta = after - before` 是本次**实际生效**的增量：到上限时可能小于名义步长
 /// （如 +0.42 已经只能走到 +0.45，增量 +0.03；已在上限时增量 +0.00）。
-/// 「正好」不挪偏置，`recordFeedback` 返回 null。
+/// 「正好」不挪偏置：产品路径已改为零写入、不调用 `recordFeedback`；仓储层的
+/// `justRight` 防御分支返回 null。
 typedef FeedbackCalibration = ({double before, double after, double delta});
 
 /// 推荐落库 + 反馈校准。
@@ -463,7 +464,9 @@ class OutfitRepository {
   /// 记一条反馈，顺手把这个温度箱的需求偏置往正确方向挪一格。
   ///
   /// 返回值是该温度段本次的实际变化（`before` / `after` / `delta`）。
-  /// 「正好」（[Feedback.justRight]）只留档反馈，不动校准箱，返回 null。
+  /// 「正好」（[Feedback.justRight]）是**防御分支**：产品路径（`OutfitFeedback`
+  /// 的 `submit` / `submitManual`）已改为零写入、不再调用本方法；仅仓储被
+  /// 直接调用时兜底——只留档反馈，不动校准箱，返回 null。
   Future<FeedbackCalibration?> recordFeedback({
     required int outfitId,
     required Feedback feedback,
@@ -516,7 +519,8 @@ class OutfitRepository {
     final delta = switch (feedback) {
       Feedback.veryCold => 0.06,
       Feedback.slightlyCold => 0.03,
-      Feedback.justRight => -prev * 0.2, // 说正好就慢慢回到中性
+      // 防御分支（产品路径已不调用）：若仓储被直调，说正好就慢慢回到中性。
+      Feedback.justRight => -prev * 0.2,
       Feedback.slightlyHot => -0.03,
       Feedback.veryHot => -0.06,
     };

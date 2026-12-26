@@ -515,12 +515,20 @@ final manualOutfitProvider = FutureProvider<OutfitView?>((ref) async {
 /// 手动加衣服，而这正是这个功能想免掉的事。重算后偏置还在（最多 0.45 clo），
 /// 觉得还冷可以接着点，一次一点地逼近。
 ///
-/// 「正好」不挪偏置、不重算（只留档反馈并清掉旧提示）；手动方案上的反馈只
-/// 写校准、不重算/覆盖手动，下一轮推荐才用得上。
+/// R26 批复补充 4：「正好」是**零写入**——`submit` / `submitManual` 锁检查后
+/// 直接 `state = null; return;`，不读/写 DB、不调 `recordFeedback`、不挪偏置、
+/// 不重算/不换套，只清掉旧提示。冷/热反馈照旧写校准并重算；手动方案上的
+/// 反馈只写校准、不重算/覆盖手动，下一轮推荐才用得上。
+///
+/// R26 批复补充 2：提示条只显示**同日同城**的反馈——`FeedbackVote` 记下
+/// `dayKey`（`outfitDateKey(now)`）与 `cityId`（`defaultCityProvider` 的 id，
+/// 可 null），跨天/换城后旧提示不显示。
 class FeedbackVote {
   const FeedbackVote({
     required this.key,
     required this.feedback,
+    required this.dayKey,
+    required this.cityId,
     this.calibration,
     this.manual = false,
   });
@@ -529,10 +537,18 @@ class FeedbackVote {
   final String key;
   final Feedback feedback;
 
-  /// 这次反馈对当前温度段偏置的实际影响；「正好」不动偏置，不产生提示（state = null）。
+  /// 这次评价所属的日期键（`outfitDateKey(now)`）：跨天后旧提示不再显示。
+  final String dayKey;
+
+  /// 这次评价时默认城市的 id（可 null=还没有城市）：换城后旧提示不再显示。
+  final int? cityId;
+
+  /// 这次反馈对当前温度段偏置的实际影响；「正好」零写入、不动偏置，
+  /// 不产生提示（state = null）；手动/自动都只显示同日同城的 `calibration`。
   final FeedbackCalibration? calibration;
 
-  /// 是否手动方案上的反馈：决定提示文案（手动只用于之后推荐校准，不重算）。
+  /// 是否手动方案上的反馈：决定提示文案（手动只用于之后推荐校准，不重算）；
+  /// 手动/自动的提示互不串（显示条件要求 `vote.manual == 当前模式`）。
   final bool manual;
 }
 
@@ -556,21 +572,14 @@ class OutfitFeedback extends Notifier<FeedbackVote?> {
     final repo = ref.read(outfitRepositoryProvider);
     final now = ref.read(outfitClockProvider)();
     if (await repo.activeLock(now) != null) return;
-    final key = outfitVoteKey(rec);
 
-    // 「正好」只留档：不落库这套推荐、不挪偏置、不重算；只清掉之前的冷/热提示。
+    // R26 批复补充 4：「正好」零写入——不读/写 DB、不调 recordFeedback、不挪偏置、
+    // 不重算/不换套；只清掉旧提示（state = null）。
     if (feedback == Feedback.justRight) {
-      final log = await repo.today(outfitDateKey(now));
-      if (log != null) {
-        await repo.recordFeedback(
-          outfitId: log.id,
-          feedback: feedback,
-          feelsC: rec.digest.feels,
-        );
-      }
       state = null;
       return;
     }
+    final key = outfitVoteKey(rec);
 
     final result = await ref.read(weatherProvider.future);
     final feels = result != null && result.hasData
@@ -604,6 +613,8 @@ class OutfitFeedback extends Notifier<FeedbackVote?> {
     state = FeedbackVote(
       key: key,
       feedback: feedback,
+      dayKey: outfitDateKey(now),
+      cityId: city?.id,
       calibration: calibration,
     );
     // 偏置刚被挪过，立刻按新偏置重算这一天的方案
@@ -612,6 +623,8 @@ class OutfitFeedback extends Notifier<FeedbackVote?> {
   }
 
   /// 手动方案的反馈：记到当前手动那行并写校准，但**不重算/覆盖手动方案**。
+  ///
+  /// 「正好」与自动套一致走零写入：锁检查后直接清提示返回，不读/写 DB。
   Future<void> submitManual({
     required OutfitView view,
     required Feedback feedback,
@@ -619,25 +632,31 @@ class OutfitFeedback extends Notifier<FeedbackVote?> {
     final repo = ref.read(outfitRepositoryProvider);
     final now = ref.read(outfitClockProvider)();
     if (await repo.activeLock(now) != null) return;
+
+    // R26 批复补充 4：「正好」零写入——放在 manualView/today 读取之前返回，
+    // 不读/写 DB、不调 recordFeedback、不 invalidate manualOutfitProvider；
+    // 只清掉旧提示（state = null）。
+    if (feedback == Feedback.justRight) {
+      state = null;
+      return;
+    }
+
     final current = await repo.manualView(now);
     if (current == null) return;
     final log = await repo.today(outfitDateKey(now));
     if (log == null || !log.isManual) return;
+    final city = await ref.read(defaultCityProvider.future);
     final calibration = await repo.recordFeedback(
       outfitId: log.id,
       feedback: feedback,
       feelsC: view.feels,
     );
 
-    // 「正好」只留档：不动校准箱、不重算手动方案，只清掉旧提示。
-    if (feedback == Feedback.justRight) {
-      state = null;
-      return;
-    }
-
     state = FeedbackVote(
       key: outfitViewVoteKey(view),
       feedback: feedback,
+      dayKey: outfitDateKey(now),
+      cityId: city?.id,
       calibration: calibration,
       manual: true,
     );
