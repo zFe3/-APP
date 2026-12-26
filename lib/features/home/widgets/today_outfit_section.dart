@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' hide Feedback;
 
 import '../../../app/design_tokens.dart';
+import '../../../app/icons/phosphor_icons.dart';
 import '../../../app/providers.dart';
 import '../../../app/widgets/app_widgets.dart';
 import '../../../core/constants/enums.dart';
+import '../../../data/repositories/outfit_repository.dart';
 import '../../../domain/laundry.dart';
 import '../../../domain/outfit_service.dart';
 import '../../../domain/outfit_view.dart';
@@ -414,7 +416,15 @@ class _OutfitFeedbackBar extends ConsumerWidget {
     final key = manual
         ? outfitViewVoteKey(view)
         : (rec == null ? null : outfitVoteKey(rec!));
-    final mine = vote != null && key != null && vote.key == key;
+    // R26：冷/热反馈会立刻按新偏置重算，推荐套的 key 随之改变（可能换一套），
+    // 但「已记下 + 数值」提示应持续显示最新一次校准结果；「正好」state=null
+    // 永不显示；手动/自动互不串（vote.manual 与当前模式一致才回退显示）；
+    // 锁定视图没有 key，自动隐藏。
+    final mine =
+        vote != null &&
+        key != null &&
+        (vote.key == key ||
+            (vote.calibration != null && vote.manual == manual));
 
     return Column(
       children: [
@@ -447,6 +457,22 @@ class _OutfitFeedbackBar extends ConsumerWidget {
                 labelPadding: const EdgeInsets.symmetric(horizontal: 2),
                 onPressed: locked ? null : () => _submit(ref, f),
               ),
+            TextButton.icon(
+              key: const Key('outfit-feedback-reset'),
+              onPressed: () => _confirmReset(context, ref),
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: AppSpacing.xs,
+                ),
+                minimumSize: const Size(0, AppSizes.touchTarget),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                foregroundColor: theme.colorScheme.onSurfaceVariant,
+              ),
+              icon: const Icon(PhosphorRegular.arrowCounterClockwise, size: 16),
+              label: const Text('重置校准'),
+            ),
           ],
         ),
         if (locked)
@@ -467,9 +493,9 @@ class _OutfitFeedbackBar extends ConsumerWidget {
             padding: const EdgeInsets.only(top: AppSpacing.xs),
             child: AppReveal(
               child: Text(
-                manual
-                    ? '已记下：${_feedbackLabel(vote.feedback)}，会用于之后推荐校准'
-                    : '已记下：${_feedbackLabel(vote.feedback)}，按这个重新算了一版',
+                _feedbackResultText(vote),
+                key: const Key('outfit-feedback-result'),
+                textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.primary,
                 ),
@@ -478,6 +504,57 @@ class _OutfitFeedbackBar extends ConsumerWidget {
           ),
       ],
     );
+  }
+
+  /// 带符号两位小数（clo）：正/零用 `+`，负用 `-`；避免 `-0.00`。
+  String _signedClo(double v) {
+    final fixed = v.toStringAsFixed(2);
+    if (fixed == '-0.00' || fixed == '0.00') return '+0.00';
+    return v < 0 ? fixed : '+$fixed';
+  }
+
+  /// 反馈结果提示：本次实际生效增量 + 该温度段累计偏置（到上限时标注）。
+  ///
+  /// 自动套：`已记下：有点冷 · 需求偏置 +0.03 clo（本温度段累计 +0.06 clo），已按新偏置重算`
+  /// 手动套：`已记下：有点冷 · 需求偏置 +0.03 clo（本温度段累计 +0.06 clo），不改当前手动搭配，会用于之后推荐校准`
+  String _feedbackResultText(FeedbackVote vote) {
+    final label = _feedbackLabel(vote.feedback);
+    final cal = vote.calibration;
+    final detail = cal == null
+        ? ''
+        : ' · 需求偏置 ${_signedClo(cal.delta)} clo'
+            '（本温度段累计 ${_signedClo(cal.after)} clo'
+            '${cal.after.abs() >= OutfitRepository.maxBias - 1e-9 ? '，已达上限' : ''}）';
+    return vote.manual
+        ? '已记下：$label$detail，不改当前手动搭配，会用于之后推荐校准'
+        : '已记下：$label$detail，已按新偏置重算';
+  }
+
+  /// 「重置校准」确认：取消无副作用；确认清库、清提示并按默认算法重算推荐。
+  Future<void> _confirmReset(BuildContext context, WidgetRef ref) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('重置校准？'),
+        content: const Text('把已累积的体感校准（全部温度段偏置与样本数）清零，之后推荐按默认算法'),
+        actions: [
+          TextButton(
+            key: const Key('outfit-feedback-reset-cancel'),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            key: const Key('outfit-feedback-reset-confirm'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('重置'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    await ref.read(outfitFeedbackProvider.notifier).resetCalibration();
+    if (!context.mounted) return;
+    AppSnackBar.show(context, '已重置校准', replaceCurrent: true);
   }
 
   Future<void> _submit(WidgetRef ref, Feedback feedback) async {

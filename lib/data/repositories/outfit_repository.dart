@@ -29,6 +29,14 @@ class OutfitLog {
   final bool isManual;
 }
 
+/// 一次反馈对某个温度段需求偏置的实际影响。
+///
+/// `before` / `after` 是该温度段提交前 / 提交后的 `rBias`，
+/// `delta = after - before` 是本次**实际生效**的增量：到上限时可能小于名义步长
+/// （如 +0.42 已经只能走到 +0.45，增量 +0.03；已在上限时增量 +0.00）。
+/// 「正好」不挪偏置，`recordFeedback` 返回 null。
+typedef FeedbackCalibration = ({double before, double after, double delta});
+
 /// 推荐落库 + 反馈校准。
 ///
 /// 落库不是为了历史，是为了**让反馈有落点**：用户点「冷了」时，需要一个
@@ -453,7 +461,10 @@ class OutfitRepository {
   }
 
   /// 记一条反馈，顺手把这个温度箱的需求偏置往正确方向挪一格。
-  Future<void> recordFeedback({
+  ///
+  /// 返回值是该温度段本次的实际变化（`before` / `after` / `delta`）。
+  /// 「正好」（[Feedback.justRight]）只留档反馈，不动校准箱，返回 null。
+  Future<FeedbackCalibration?> recordFeedback({
     required int outfitId,
     required Feedback feedback,
     required double feelsC,
@@ -465,7 +476,15 @@ class OutfitRepository {
         feedbackAt: Value(DateTime.now()),
       ),
     );
-    await _nudgeBin(feelsC, feedback);
+    if (feedback == Feedback.justRight) return null;
+    return _nudgeBin(feelsC, feedback);
+  }
+
+  /// 清空全部温度段的体感校准（偏置与样本数），之后推荐按默认算法。
+  ///
+  /// 只删 `calibration_bins` 行；表结构/迁移不变（schema 仍 v10）。
+  Future<void> resetCalibration() async {
+    await db.delete(db.calibrationBins).go();
   }
 
   /// 当前温度对应的需求偏置（clo）。没有样本就是 0。
@@ -483,7 +502,10 @@ class OutfitRepository {
         .getSingleOrNull();
   }
 
-  Future<void> _nudgeBin(double feelsC, Feedback feedback) async {
+  Future<FeedbackCalibration> _nudgeBin(
+    double feelsC,
+    Feedback feedback,
+  ) async {
     final (lo, hi) = _binRange(feelsC);
     final bin = await _binOf(feelsC);
     final now = DateTime.now();
@@ -513,7 +535,7 @@ class OutfitRepository {
               samples: Value(samples),
             ),
           );
-      return;
+      return (before: prev, after: next, delta: next - prev);
     }
     await (db.update(
       db.calibrationBins,
@@ -524,6 +546,7 @@ class OutfitRepository {
         updatedAt: Value(now),
       ),
     );
+    return (before: prev, after: next, delta: next - prev);
   }
 
   /// 偏置上限。0.45 clo 大约相当于「多穿一件卫衣」，再多就不是校准而是替用户做决定。

@@ -514,12 +514,26 @@ final manualOutfitProvider = FutureProvider<OutfitView?>((ref) async {
 /// 立刻重算是有意的：用户说「有点冷」就该当场看到厚一点的那套，否则他只能
 /// 手动加衣服，而这正是这个功能想免掉的事。重算后偏置还在（最多 0.45 clo），
 /// 觉得还冷可以接着点，一次一点地逼近。
+///
+/// 「正好」不挪偏置、不重算（只留档反馈并清掉旧提示）；手动方案上的反馈只
+/// 写校准、不重算/覆盖手动，下一轮推荐才用得上。
 class FeedbackVote {
-  const FeedbackVote({required this.key, required this.feedback});
+  const FeedbackVote({
+    required this.key,
+    required this.feedback,
+    this.calibration,
+    this.manual = false,
+  });
 
   /// 评价的是哪一套（衣物签名 + 体感），换一套或换到温度不同的城市都会变
   final String key;
   final Feedback feedback;
+
+  /// 这次反馈对当前温度段偏置的实际影响；「正好」不动偏置，不产生提示（state = null）。
+  final FeedbackCalibration? calibration;
+
+  /// 是否手动方案上的反馈：决定提示文案（手动只用于之后推荐校准，不重算）。
+  final bool manual;
 }
 
 /// 一套穿搭 + 它对应的天气 = 一次「评价对象」。
@@ -544,6 +558,20 @@ class OutfitFeedback extends Notifier<FeedbackVote?> {
     if (await repo.activeLock(now) != null) return;
     final key = outfitVoteKey(rec);
 
+    // 「正好」只留档：不落库这套推荐、不挪偏置、不重算；只清掉之前的冷/热提示。
+    if (feedback == Feedback.justRight) {
+      final log = await repo.today(outfitDateKey(now));
+      if (log != null) {
+        await repo.recordFeedback(
+          outfitId: log.id,
+          feedback: feedback,
+          feelsC: rec.digest.feels,
+        );
+      }
+      state = null;
+      return;
+    }
+
     final result = await ref.read(weatherProvider.future);
     final feels = result != null && result.hasData
         ? WeatherDigest.from(result.weather!).commuteFeels
@@ -567,13 +595,17 @@ class OutfitFeedback extends Notifier<FeedbackVote?> {
     // DateTime.now()，跨天/测试固定时钟时查不到刚写入的行，反馈与校准丢失）。
     final log = await repo.today(outfitDateKey(now));
     if (log == null) return;
-    await repo.recordFeedback(
+    final calibration = await repo.recordFeedback(
       outfitId: log.id,
       feedback: feedback,
       feelsC: feels,
     );
 
-    state = FeedbackVote(key: key, feedback: feedback);
+    state = FeedbackVote(
+      key: key,
+      feedback: feedback,
+      calibration: calibration,
+    );
     // 偏置刚被挪过，立刻按新偏置重算这一天的方案
     ref.invalidate(outfitDeckProvider);
     ref.invalidate(todayOutfitProvider);
@@ -591,12 +623,36 @@ class OutfitFeedback extends Notifier<FeedbackVote?> {
     if (current == null) return;
     final log = await repo.today(outfitDateKey(now));
     if (log == null || !log.isManual) return;
-    await repo.recordFeedback(
+    final calibration = await repo.recordFeedback(
       outfitId: log.id,
       feedback: feedback,
       feelsC: view.feels,
     );
-    state = FeedbackVote(key: outfitViewVoteKey(view), feedback: feedback);
+
+    // 「正好」只留档：不动校准箱、不重算手动方案，只清掉旧提示。
+    if (feedback == Feedback.justRight) {
+      state = null;
+      return;
+    }
+
+    state = FeedbackVote(
+      key: outfitViewVoteKey(view),
+      feedback: feedback,
+      calibration: calibration,
+      manual: true,
+    );
+    ref.invalidate(manualOutfitProvider);
+  }
+
+  /// 重置全部温度段的体感校准：清库、清提示，并让推荐/手动方案按默认算法重算。
+  ///
+  /// 锁定时也允许（只清校准，不动锁定快照）；锁定视图的推荐队列仍走短路。
+  Future<void> resetCalibration() async {
+    final repo = ref.read(outfitRepositoryProvider);
+    await repo.resetCalibration();
+    state = null;
+    ref.invalidate(outfitDeckProvider);
+    ref.invalidate(todayOutfitProvider);
     ref.invalidate(manualOutfitProvider);
   }
 }
