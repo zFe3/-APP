@@ -1,8 +1,8 @@
-# DESIGN.md — 学生每日总览 视觉与交互规则（R23 起 · B 晨光青绿）
+# DESIGN.md — 学生每日总览 视觉与交互规则（R23 起 · B 晨光青绿；R26 增补）
 
-> 给下一个改 UI 的 agent/人：动 UI 前先读这一页、`docs/ui/motion-decisions.md`、`docs/ui/r23-candidates.md`（W1 候选与 §11 落地对照）、`docs/ui/r23-icon-map.md`（Phosphor 映射与 W3 执行结果）、`docs/ui/r23-guide-motion.md`（引导动效决策记录）。
-> 规则来源：用户 2026-12-21「仿照大厂 APP 做 UI 改良优化」+ 2026-12-22「用 emilkowalski/skills 做一次尝试，不满意要能回档」；R20 默认拍板「克制工具型大厂风、断言默认不改、0.4.0+50」；R21 新手引导/帮助/城市精简。**R23（2026-12-23/24，`0.4.3+53`）**：用户拍板 **B 晨光青绿** + **Phosphor 图标 P1 自嵌** + **引导动效**；只动视觉/图标/引导动效，不改业务/算法/schema（仍 v10）/状态机/页面结构/文案/Key；无新 pub 依赖（`pubspec.lock` 未变，仅新增字体资产）；不 push/tag/release。每条规则后的 *Why* 若标「推断」= 本轮按原则推导；用户明确纠正后以用户原话为准并更新本文件。
-> 机器能查的规则已做成测试：`test/design_tokens_test.dart`（对比度、曲线、时长、标尺）、`test/app_theme_test.dart`（亮/暗主题）、`test/theme_bundle_test.dart`（主题包结构，6 条）、`test/app_components_test.dart` / `test/app_motion_test.dart`、`test/phosphor_icons_test.dart`（图标 7 条）、`test/guide_motion_test.dart`（引导动效 6 条）/ `test/guide_patch_test.dart`（R21 行为 10 条）。
+> 给下一个改 UI 的 agent/人：动 UI 前先读这一页、`docs/ui/motion-decisions.md`、`docs/ui/r23-candidates.md`（W1 候选与 §11 落地对照）、`docs/ui/r23-icon-map.md`（Phosphor 映射与 W3 执行结果）、`docs/ui/r23-guide-motion.md`（R23 引导动效决策记录；R26 现行规则以本文件与 `docs/开发日志.md` 顶部 R26 条目为准）。
+> 规则来源：用户 2026-12-21「仿照大厂 APP 做 UI 改良优化」+ 2026-12-22「用 emilkowalski/skills 做一次尝试，不满意要能回档」；R20 默认拍板「克制工具型大厂风、断言默认不改、0.4.0+50」；R21 新手引导/帮助/城市精简。**R23（2026-12-23/24，`0.4.3+53`）**：用户拍板 **B 晨光青绿** + **Phosphor 图标 P1 自嵌** + **引导动效**；只动视觉/图标/引导动效，不改业务/算法/schema（仍 v10）/状态机/页面结构/文案/Key；无新 pub 依赖（`pubspec.lock` 未变，仅新增字体资产）；不 push/tag/release。**R26（2026-12-26，`0.4.6+56`，待发布）**：体验快修——反馈校准（正好零写入 / 数值 / 重置校准 / 同日同城护栏）、引导本体高亮（去 200ms 洞插值）、AppBar 统一（`?` 左上 / 操作右上）、帮助与引导文案同步（R29 课表口径）；不改穿搭公式 / 引擎 / 通知 / 课表 / 待办 / 洗衣 / 锁定 / 专注等业务，schema 仍 v10；反馈校准、AppBar 布局与帮助/引导文案按批准调整，既有 Key / Tooltip / 点击行为 / 按钮类型契约保持；无新依赖（`pubspec.lock` 未变）；OCR / 切块 / 解析 0 改动；不 push/tag/release。每条规则后的 *Why* 若标「推断」= 本轮按原则推导；用户明确纠正后以用户原话为准并更新本文件。
+> 机器能查的规则已做成测试：`test/design_tokens_test.dart`（对比度、曲线、时长、标尺）、`test/app_theme_test.dart`（亮/暗主题）、`test/theme_bundle_test.dart`（主题包结构，6 条）、`test/app_components_test.dart` / `test/app_motion_test.dart`、`test/phosphor_icons_test.dart`（图标 7 条）、`test/guide_motion_test.dart`（引导动效 6 条；R26-01 改写其中 1 条为直切）/ `test/guide_patch_test.dart`（R21 行为 10 条）、`test/guide_target_highlight_test.dart`（R26 本体高亮 15 条）、`test/appbar_help_layout_test.dart`（R26 AppBar 与文案 14 条）、`test/outfit_calibration_test.dart`（R26 反馈校准 26 条）。
 
 ## Surfaces（窗口 / 卡片 / 内容三层）
 
@@ -54,7 +54,7 @@
 
 - **中文系统字体（不下载/不引入中文字体包）**；字阶只在 `AppTypography.textTheme(scheme, [type])` 里按 `AppTypeSpec` 生成（默认 B）：
   - `displayMedium 46/w700/1.05`（体感大数字；`displayLarge 48`、`displaySmall 34` 备用）
-  - `titleLarge 20/w700`（AppBar 页面标题；**保持 20，不放大**，避免 360dp 下 5 个动作 + 长城市名挤压）
+  - `titleLarge 20/w700`（AppBar 页面标题；**保持 20，不放大**，避免 360dp 下右侧 4 个动作 + 长城市名挤压（R26 起 `?` 在左，不再挤占右侧））
   - `titleMedium 16/w600/1.35`（令牌值，**保持 16**）；**卡头 18/700 由 `SectionHeader` 组件级使用 `type.sectionTitle`**，不放大 `titleMedium`
   - `bodyMedium 15/w400/1.55`（正文/列表/说明；`bodyLarge 15/1.5` 备用）
   - `bodySmall 13/w400/1.4`（次要/说明，默认 `onSurfaceVariant`）
@@ -73,7 +73,7 @@
 - 首页节奏固定：**天气卡 → 今天穿什么（PE 选择 + 模型 + 明细 + 锁定/篮子）→ 待办卡 → 专注卡**（R23 **不改顺序/结构**）。基准信息（天气/温度/穿搭）先给，行动（待办/专注）在后。*Why：用户 R20 计划；晨报第一屏先看“今天什么天气、穿什么”。*
 - 首页卡片标题/操作对齐：左标题 + 右徽标/操作（锁、篮、查看全部）；PE 选择器紧跟天气卡、三枚 `ChoiceChip`（B 为 pill）同一行（窄屏可换行但不能图标孤行）。*Why：PE 影响“今天穿什么”；测试把「今天没体育课」当拖拽落点。*
 - 设置页分组固定：**城市与定位 / 提醒 / 课表 / 天气源 / 使用贴士 / 帮助 / 关于**（R20 W3 原 6 组；R21 在「使用贴士」之后新增「帮助」组：**新手引导**（重放，不写库）+ **使用帮助**（帮助中心），原「使用贴士」仍为第 5 组静态卡、不改名）。页面用 `SingleChildScrollView + Column`（不懒加载，保证 800×600 下输入框/状态文案可命中）；底部保存栏固定、不挪进滚动区；「使用贴士/关于」是纯静态卡：无 Key、无点击、不显示版本号、不引依赖；「帮助」组是唯一可点的入口卡。*Why：用户 12-22 拍板 6 组 + R21 要求「使用贴士」组之后放新手引导/使用帮助；入口可预期、不抢命名。*
-- 首页两级节奏：AppBar（城市 + 4 个入口）→ 天气卡 → PE 选择器（紧凑一行）→ 穿搭卡（标题/锁定 → 脏衣篓入口 → 天气行 + 适配徽标 → 人形 → 提示/明细/穿脱 → 换一套/调整衣柜 → 反馈条）→ 待办卡 → 专注卡 → 免责声明。*Why：先看天气与穿搭，再处理待办和专注；PE 与穿搭紧邻。*
+- 首页两级节奏：AppBar（左 `?` + 城市标题 + 右 4 个入口；R26）→ 天气卡 → PE 选择器（紧凑一行）→ 穿搭卡（标题/锁定 → 脏衣篓入口 → 天气行 + 适配徽标 → 人形 → 提示/明细/穿脱 → 换一套/调整衣柜 → 反馈条）→ 待办卡 → 专注卡 → 免责声明。*Why：先看天气与穿搭，再处理待办和专注；PE 与穿搭紧邻。*
 - 锁标记只留两处：**卡头「已锁定」按钮 + 人形锁徽标**；锁定提示条只留文字与浅底。（R22 起旧长按换装面板退役、改为试衣间；原「换装面板说明 3 行收 1 行」的约束随旧面板退役，试衣间顶部只留「定位：…」一行。）*Why：同一语义不重复三次；操作前少读两行（用户 12-22 小修）。*
 - **R23 不改布局/页面结构**；B 字号增高只通过上述微距例外与引导卡适配消化；320×480 / 420×1200 的 R20/R21 断言保持通过。*Why：换肤不重排。*
 
@@ -121,23 +121,26 @@
   - **尺寸**：`AppSizes.iconSm=16` / `iconMd=20` / `iconLg=24`；AppBar 24、按钮内 18–20、空态 22/26、徽标/SnackBar 16–18；不新增随机尺寸。
   - **颜色**：普通 `onSurfaceVariant` / `onSurface`；主操作/激活/链接 `primary`；选中/主操作 `primary`；锁定/已锁定锁标用暖签名 `secondary`/`secondaryContainer`（容器内 `onSecondaryContainer`）；成功 `success`、警告 `warning`、危险/失败 `danger`、信息 `info`；SnackBar 反色底用 `onInverseSurface` + 对应语义色（`AppSemanticColors.dark` 的语义图标）；**图标对比 ≥ 3:1**；不写死色值。
   - **按语境拆分**：衣柜/入口 `coat-hanger`、今天穿什么/上身/换装 `t-shirt`；雪 `cloud-snow` / 保暖层 `snowflake` / 外层 `coat-hanger`；脏衣篓 `basket` / 洗衣 `washing-machine`；`error_outline` → `warning` / `x-circle` / `warning-circle`；`inventory_2` → `tray` / `archive` 等。110 个旧图标 → 94 个 Phosphor 名，全部有映射；见 `docs/ui/r23-icon-map.md` 与 `E:\dev\_tools\r23_w2\icon_replacement_plan.md`（执行以 `icon_replacement.json` 为准）。
-  - **契约不变**：首页 4 个 `IconButton` + 非 `IconButton` 的 `AppHelpButton`；课表 AppBar 2 个 `IconButton`；所有 Key/Tooltip/点击行为/按钮类型不变。
+  - **AppBar 契约（R26 起；取代 R23「AppBar 末尾 `?`」）**：7 个有帮助页面统一用 `AppPageAppBar`——`?` 固定左上、操作仍在右上。根页 / 直接 pump（`ModalRoute.canPop != true`）：`leading` 仅 `AppHelpButton`（`leadingWidth` 56，不画返回键）；二级页 push 后：`leading` = 返回键 + `?` 并排（`leadingWidth` 96；返回键最左、`?` 紧随；各 48×48 热区）。首页右侧仍恰 4 个 `IconButton`（顺序 衣柜→刷新天气→待办→设置）、课表右侧仍恰 2 个（`import-action` 导入→清空），其余二级页 actions 为空；帮助入口仍**不是** `IconButton`、key `app-help-button`、Tooltip「怎么用」、48×48；返回键为 Phosphor `arrowLeft` + 本地化 Tooltip（测试 `Back` / 中文 App「返回」）+ `maybePop`；所有既有 Key / Tooltip / 点击行为 / 按钮类型不变（试衣间 / 校对页 / 帮助中心 / 首启 / 编辑面板 / 对话框不在此列）。*Why：`?` 统一在左上、操作在右上符合大厂阅读路径；根页能放下 4 个动作，二级页用 96 宽并排返回与帮助；不改 Key / 计数契约，既有测试稳定。*
 - **验证与包体**：`phosphor_icons_test` 7 条（代表性码点/家族、Regular=Fill 同码点不同家族、206 常量、无 `Icons.`、无三方包、字体资产与 MIT、关键语义映射）；W3 授权断言 27 条（`app_components` 9、`help_empty_states` 6、`todo_focus_r20` 1、`weather_card_weather_now` 10、`home_laundry_drag` 1）改 Phosphor 常量，其余既有断言 0 改动；`Icons.*` 归零守卫在 `phosphor_icons_test`。APK 字体树摇：Regular 488,636→26,132 B、Fill 449,252→2,780 B；APK 内两字体 + LICENSE 1,705 B、MaterialIcons 2,408 B、CupertinoIcons 844 B；`FontManifest.json` 含 `PhosphorRegular`/`PhosphorFill`。*Why：自嵌既要把包体压下去（树摇），也要有测试防回归（映射、许可、零 Material 残留）。*
 
-## 引导动效（R23 W4）
+## 引导高亮与动效（R23 W4 → R26 W2 本体高亮）
 
-> 完整决策、边界、测试与未做项见 `docs/ui/r23-guide-motion.md`；此处只留硬规则。R21 的可滚/洞跟随/避让/吞返回行为必须保持。
+> 完整决策、边界、测试与未做项见 `docs/ui/r23-guide-motion.md`（R23 历史）与 `docs/开发日志.md` 顶部 R26 条目（R26 现行）；此处只留硬规则。R21 的可滚/洞跟随/避让/吞返回行为必须保持。**R23 历史**：`_AnimatedSpotlight` 的 200ms 洞矩形插值已在 R26 W2 移除（记录保留在 `docs/ui/r23-guide-motion.md` 与开发日志；现行规则以 R26 为准）。
 
-- **高亮洞**：`_AnimatedSpotlight`（`AnimationController` 200ms `AppMotion.easeOut`）在**同数量、非空、非减弱动效**时做矩形插值；滚动中每次更新从**当前显示值**续到新值，停止后 200ms 内收敛，动画结束不再排帧（空闲可 `pumpAndSettle`）。**首帧 / 空列表 / 数量变化（单洞↔多洞）/ 减弱动效 → 直切**，保住 R21「单帧测量即最新洞」断言与跟手手感；同长多洞（如两个锚点同时移动）按逐洞插值。*Why：滚动与换锚点时洞不跳变，但单帧测试与高频跟手不能被动画拖慢。*
+- **高亮洞（R26 起）**：删 `_AnimatedSpotlight` 与 200ms 洞插值/追踪；`holes` 每帧直取当前锚点（首帧即新矩形、无中间态、结束不排帧），`GuideSpotlightPainter.holes` 语义不变（当前帧要高亮的目标矩形，屏幕坐标；空 = 整屏遮罩；多个 = 多洞）；滚动中不做任何过渡，洞始终就是当前帧的 `holes`。*Why：R26 按「高亮画在目标本体上、滚动无延迟」执行；旧 200ms 插值会让高亮滞后于目标。*
+- **本体高亮（R26 起）**：洞外 `scheme.scrim@0.64` 静态压暗并挖洞（`Path.combine(difference)`；洞内不压暗、不再叠 64% 黑）；洞内叠 `primary@0.10` 极低透明度提亮；主色 `primary@0.40` 外发光（笔宽 6、`MaskFilter.blur` σ4）；本体 `primary` 2.25 实线描边；圆角 `tokens.radii.lg` 20；引导卡阴影 `scheme.shadow@0.4`。高亮色只由 `scheme.primary` 派生（亮/暗主题自动跟随，无写死色值）；`GuideSpotlightPainter` 一次性静态绘制，`shouldRepaint` 只由洞 / 遮罩 / 描边 / 圆角变化决定。*Why：先让眼睛看到「就是这一块」，描边 + 提亮 + 柔光比单纯压暗更明确，又不遮住目标内容。*
+- **宿主补帧与 1 帧边界（R26 起）**：`_tick` 在锚点矩形变化 `setState` 后补 `_scheduleMeasureFrame()`（persistent frame callback 阶段 `setState` 不会自己排帧；补一帧确认，下一帧不变即停）；滚动中洞最多滞后 1 帧测量（约 16ms），停止后精确=锚点；空闲不排帧（`pumpAndSettle` 可结束）。*Why：R21 每帧测量保留，但末帧不能停上一帧；只补必要的一帧，不引入常驻动画。*
+- **R23 历史（已由 R26 取代，不删记录）**：`_AnimatedSpotlight`（`AnimationController` 200ms `AppMotion.easeOut`）在**同数量、非空、非减弱动效**时做矩形插值；滚动中每次更新从**当前显示值**续到新值，停止后 200ms 内收敛，动画结束不再排帧（空闲可 `pumpAndSettle`）；**首帧 / 空列表 / 数量变化（单洞↔多洞）/ 减弱动效 → 直切**（保住 R21「单帧测量即最新洞」断言与跟手手感）；同长多洞按逐洞插值。*Why（R23 当时）：滚动与换锚点时洞不跳变；R26 因「本体高亮」去掉了洞插值。*
 - **卡片/进度**：步骤切换时新内容 `AppReveal`（淡入 + 4px 上移，200ms；`ValueKey('guide-card-enter-$step')`）；进度胶囊 160ms 淡入 + 2px 上移（`AppMotion.fast`）；**旧内容不保留第二份、不重复 Key**；离开不加重动画（快于进入）。*Why：状态/步骤切换防跳变；同一 Key 不双实例。*
 - **按压**：跳过/上一步/下一步包 `PressScale`（0.97 / 120ms `easeOut`；减弱动效不缩放；不拦点击、不拖住回调）。*Why：按钮按压必须响应；不改按钮类型/Key/文案。*
 - **减弱动效**（`MediaQuery.disableAnimations`）：洞直切；卡片/进度只留 120ms 淡入、**无位移/无缩放**；`PressScale` 不缩放。*Why：减弱 ≠ 零，但不能让人晕。*
-- **视觉走 B tokens**：引导卡 `surfaceContainerLowest`、顶部圆角 `radii.sheet` 28、进度 pill 999、主色青绿、洞描边 `scheme.primary` / 圆角 `radii.lg` 20；R21 矮屏适配见 Spacing 例外。*Why：引导属于 B 皮肤。*
-- **护栏**：5 步内容/文案/顺序/锚点不变；R21 行为（可滚、洞逐帧跟随、目标避让卡片、吞系统返回键）不退化；`guide_patch_test` 10/10、`guide_state_test` / `guide_flow_test` 既有断言 0 改动；新增 `guide_motion_test` 6 条（洞插值中间值/终态、多洞/空/长度变化直切、减弱动效、步骤淡入上移且无旧内容、PressScale 与回调、连续更新收敛且空闲不排帧）。**未做**：离开动画、视差、循环/呼吸、进度数字滚动。*Why：引导是首次/重放场景，可给标准动效，但不为动效牺牲 R21 的滚动与测量手感。*
+- **视觉走 B tokens**：引导卡 `surfaceContainerLowest`、顶部圆角 `radii.sheet` 28、进度 pill 999、主色青绿、洞描边 / 光晕 / 提亮走 `scheme.primary`（R26 本体高亮参数见上；洞圆角 `radii.lg` 20）；R21 矮屏适配见 Spacing 例外。*Why：引导属于 B 皮肤。*
+- **护栏与测试**：5 步内容 / 顺序 / 锚点不变（R26 仅同步第 5 步正文）；R21 行为（可滚、洞逐帧跟随、目标避让卡片、吞系统返回键）不退化；`guide_patch_test` 10/10、`guide_state_test` / `guide_flow_test` 既有断言 0 改动；`guide_motion_test` 6 条（R26-01 授权把旧 200ms 插值 1 条改写为零延迟直切；其余 5 条保留）；新增 `guide_target_highlight_test` 15 条（零延迟直切 / 减弱动效与结构保留 / `GuideSpotlightPainter` 本体高亮语义 / 亮暗像素探针 / 全 App 集成滚动至多滞后 1 帧）。**未做**：离开动画、视差、循环/呼吸、进度数字滚动。*Why：引导是首次/重放场景；性能与 R21 手感优先。*
 
 ## Motion
 
-完整决策表与不该动清单见 `docs/ui/motion-decisions.md`；此处只留硬规则（**R23 未改 `AppMotion` 曲线/时长，引导动效沿用同一套**）：
+完整决策表与不该动清单见 `docs/ui/motion-decisions.md`；此处只留硬规则（**R23 未改 `AppMotion` 曲线/时长，引导动效沿用同一套；R26 亦未改 `AppMotion` 曲线/时长，仅移除引导洞 200ms 插值**）：
 
 - **100+/天的操作一律不动画**：待办勾选/增删、设置开关/输入、周次切换、课表格点、滚动、专注计时数字、返回、AppBar 图标。*Why：高频操作要即时（emil 频率分档）。*
 - **按压反馈**：按钮 `scale(0.97)`、整卡 `scale(0.985)`、120ms `easeOut`（`PressScale`/`AppCard`）；保留 Material 水波纹。*Why：界面要“听到”按下。*
@@ -147,7 +150,7 @@
 - **降级**：`MediaQuery.disableAnimations`（系统「移除动画」）时位移/缩放归零，只留 120ms 透明度/颜色过渡。*Why：减弱动效 ≠ 零，但不能让人晕。*
 - **触觉**：锁定/解锁 `lightImpact`、拖拽落点/丢脏衣篓 `mediumImpact`、反馈 chip `selectionClick`，每语义一次、与视觉同帧；其余交互不震动。*Why：震动是语义确认，不是装饰。*
 - **换一套**不做整套内容动画；**页面转场**沿用 Android 默认（PredictiveBack/FadeForwards），不自定义。*Why：克制；高频内容切换要即时。*
-- **引导**：高亮洞 200ms 插值 + 直切边界、卡片/进度 `AppReveal`、按钮 `PressScale`；细节与边界见「引导动效」与 `docs/ui/r23-guide-motion.md`。*Why：引导是少数可给标准动效的场景；仍守 emil 规则。*
+- **引导（R26 起）**：高亮本体直切（无洞插值；本体高亮参数见「引导高亮与动效」）、卡片/进度 `AppReveal`、按钮 `PressScale`；卡片/进度/按压与减弱动效沿用 R23；细节与边界见「引导高亮与动效」与 `docs/ui/r23-guide-motion.md`（R23 历史）。*Why：引导是少数可给标准动效的场景；仍守 emil 规则。*
 - **不做**：循环/呼吸动画、数字滚动、骨架屏闪烁、hover 效果、列表 stagger。`AppStagger` 组件保留但**首页未启用**（CP2 评估后决定「不为了有动效而加」；若复审想要首屏轻微节奏可点名启用，40ms 步进、不阻塞交互）。*Why：`review-animations` 的 Remedial 1 是「删」；工具型 App 宁可少。*
 - **评审记录**：`docs/ui/emil-review.md`（R20 Before/After/Why + 逐层结论：Approve；残留风险仅 `AppStagger` 未启用、减弱动效未在 Android 10 系统开关上实测）；R23 引导动效的 Before/After/Why 与未做项见 `docs/ui/r23-guide-motion.md`。
 
@@ -160,28 +163,39 @@
 - 图标：Phosphor **Regular** 为主，**Fill** 仅用于选中/锁定/完成/主操作/危险/成功等强调；**只引用 const 表**；不混用 Material Icons；不引三方图标包。尺寸 16/20/24、语义色走 token。*Why：一套图标家族最干净；P1 自嵌已在 W3 全量替换。*
 - 不新增入口/不搬既有入口（衣柜/待办 FAB、课表 AppBar 导入、设置底部保存栏保持原位）。*Why：用户已形成的路径 + 测试。*
 
-## 新手引导与帮助（R21；R23 更新视觉与动效）
+## 反馈条与校准（R26）
 
-- **首启引导 = 蒙层高亮 + 底部分步卡片**（5 步，`lib/features/guide`）：全屏 `black@0.64` 遮罩按目标锚点挖圆角 20 的洞 + 主色 2px 描边；底部固定卡片（B 卡片面 `surfaceContainerLowest`、顶部圆角 28、`SafeArea`、最高 68% 屏高、正文区可滚；卡内上下 12 / 组距 8 / 正文行高 1.45（R23 矮屏适配））：「第 X / 5 步」pill + 标题 + 正文 + 「跳过 / 上一步 / 下一步（末步「完成」）」；首步「上一步」禁用仍显示；**遮罩只拦点击**（点下层不误触），**不吞纵向滚动**：蒙层上竖直拖动经 `onScrollBy` 转发给当前页主滚动体（R21 补丁 W1）；卡片自身拦点击/拖动。不引新依赖（`Stack` + `CustomPaint` + `Path.combine`）；入场/步骤切换走 B 的 `AppReveal`/`PressScale`（R23 W4，见「引导动效」）；宿主逐帧测量（引导激活时每帧结束重测锚点、变了才 setState；变化后补一帧确认稳定；无 30 帧上限、关闭即停、空闲不排帧、不拖死 `pumpAndSettle`，R21 W2）。*Why：用户 12-22 拍板「蒙层高亮 + 分步卡片（约 5 步，可跳过、可上一步）」；12-23 真机反馈「引导中不能滑、高亮显示不全」→ 可滚 + 洞跟随 + 完整可见；R23 按 B 换肤并加动效。*
+> 实装在 `lib/features/home/widgets/today_outfit_section.dart`（`_OutfitFeedbackBar`）与 `lib/app/providers.dart`（`OutfitFeedback` / `FeedbackVote`）；测试 `test/outfit_calibration_test.dart` 26 条。
+
+- **chips**：`ActionChip` ×3，顺序 有点冷 / 正好 / 有点热；反馈条旁常显「重置校准」（`TextButton.icon`，key `outfit-feedback-reset`）；锁定态 chips 禁用并显示「已锁定，解锁后可反馈」（`outfit-feedback-locked-hint`），重置仍可点。
+- **冷 / 热**：先落当天这套方案并写 `calibration_bins`，**当场按新偏置重算**（可能换套）；提示条（`outfit-feedback-result`）给出本次**实际生效**增量 `after-before`（带符号两位小数）与该温度段累计 `rBias`，到 ±0.45 上限按实际增量（可为 `+0.00`）并标「已达上限」；自动文案 `已记下：有点冷 · 需求偏置 +0.03 clo（本温度段累计 +0.06 clo），已按新偏置重算`；手动文案尾句 `不改当前手动搭配，会用于之后推荐校准`（手动套只写校准、不重算/覆盖手动）。
+- **正好 = 零写入**（R26 批复）：不写 DB、不调 `recordFeedback`、不挪偏置、不重算/不换套、不显示文字条，只清旧提示；手动套同；`OutfitRepository.recordFeedback(justRight)` 防御分支保留但产品路径不调用。
+- **同日同城护栏**：`FeedbackVote` 记 `dayKey`（`outfitDateKey(now)`）+ `cityId`（当前默认城市 id，可空），只在两者都与当前一致时显示；重算换套后仍显示同模式最新数值；跨天/换城不显示（无定时器，依赖界面重建触发（回前台 / 交互 / 重算等））；锁定视图（无 key）隐藏；手动/自动不串；`outfitFeedbackProvider` 仅内存态，重启即清。
+- **重置校准**：确认框 `重置校准？` / `把已累积的体感校准（全部温度段偏置与样本数）清零，之后推荐按默认算法` / 取消·重置；确认后清空 `calibration_bins` 全表、清提示、invalidate 推荐/手动/today，SnackBar「已重置校准」；锁定视图也可重置（只清校准、不动锁定快照）。
+- **不变**：算法公式 / delta 常量 / `maxBias` 0.45 / schema v10；反馈 chip 类型与 Key（`outfit-feedback-<feedback.name>`）不变；提示仅内存态、由 provider 驱动。*Why：按 R26 批复口径——冷热当场重算且给数值、正好不该写库、提示条只认同日同城、提供重置入口。*
+
+## 新手引导与帮助（R21；R23 更新视觉与动效；R26 更新高亮/入口/文案）
+
+- **首启引导 = 蒙层高亮 + 底部分步卡片**（5 步，`lib/features/guide`）：**R26 起本体高亮**——洞外 `scheme.scrim@0.64` 静态压暗 + 挖圆角 20 洞、洞内不压暗并叠 `primary@0.10` 提亮 + `primary` 2.25 描边 + `primary@0.40` 光晕（宽 6 / blur σ4）；R23 及以前为全屏 `black@0.64` 遮罩 + 主色 2px 描边（R26 已取代，参数见「引导高亮与动效」）；底部固定卡片（B 卡片面 `surfaceContainerLowest`、顶部圆角 28、`SafeArea`、最高 68% 屏高、正文区可滚；卡内上下 12 / 组距 8 / 正文行高 1.45（R23 矮屏适配））：「第 X / 5 步」pill + 标题 + 正文 + 「跳过 / 上一步 / 下一步（末步「完成」）」；首步「上一步」禁用仍显示；**遮罩只拦点击**（点下层不误触），**不吞纵向滚动**：蒙层上竖直拖动经 `onScrollBy` 转发给当前页主滚动体（R21 补丁 W1）；卡片自身拦点击/拖动。不引新依赖（`Stack` + `CustomPaint` + `Path.combine`）；入场/步骤切换走 B 的 `AppReveal`/`PressScale`（R23 W4；见「引导高亮与动效」）；宿主逐帧测量（引导激活时每帧结束重测锚点、变了才 setState；R26 起锚点变化后补 `_scheduleMeasureFrame()`，滚动中洞最多滞后 1 帧测量、停止后精确=锚点；无 30 帧上限、关闭即停、空闲不排帧、不拖死 `pumpAndSettle`，R21 W2）。*Why：用户 12-22 拍板「蒙层高亮 + 分步卡片（约 5 步，可跳过、可上一步）」；12-23 真机反馈「引导中不能滑、高亮显示不全」→ 可滚 + 洞跟随 + 完整可见；R23 按 B 换肤并加动效；R26 起改「本体高亮」并去掉 200ms 洞插值。*
 - **锚点与定位**：页面用 `GuideAnchor(id: ...)` 包住目标区域（`GuideAnchorIds` 集中）；首页 `ListView` 用 `scrollCacheExtent: 2400` 整页常驻（首屏外锚点也能量/能滚到）；`GuideScrollArea(page, controller)` 登记各页主滚动体 + 视口（首页 `ListView` / 课表网格·空态）；宿主稳定后按**卡片实际顶边**把目标（本步锚点 ∪ `scrollAnchor`）滚进「卡片以上可见区」，页面底部预留卡片高度（`guideCardBottomInset`）让余下内容能滑到卡片上方；目标比可见区高时先对齐顶部、可继续拖动看余下（W3）。课表步由宿主 push `TimetablePage`（路由包 `PopScope(canPop: false)`）并 pop 回首页；引导期间系统返回被吞（首页 `didPopRoute` 返回 true；课表路由 `maybePop` 走 `doNotPop`），跳过/完成后恢复（W4）。锚点缺失时退化为整屏遮罩 + 卡片，不崩。*Why：滚动页锚点会偏位；只高亮当前可见目标；返回键不打断引导、不退化遮罩。*
 - **持久化与重放**：`user_profiles.guide_version`（schema v9→v10）；新用户首启走完/跳过写当前版本（`kCurrentGuideVersion`），重启不再弹；老用户迁移时视为已看当前版本、不自动弹全屏；设置「新手引导」/ 各页「?」弹层 / 帮助中心「重看引导」随时可重放（先回首页），重放不写库、不改已看状态。*Why：用户 12-22 拍板「老用户不自动弹、可在设置里重复打开」。*
-- **「?」帮助入口**：7 页 AppBar 末尾用 `AppHelpButton`（自定义 `InkResponse` 48×48 + `Tooltip('怎么用')` + `Semantics`，**刻意不用 `IconButton`**，保住首页 4 / 课表 2 个 `IconButton` 的 R20 计数契约；R23 图标换为 `PhosphorRegular.question`）；点开 `showAppBottomSheet`（上限 85% 屏高、整层可滚）：`X怎么用` + 4–6 条（图标 + 小标题 + 正文）+「重看引导（Outlined）/ 知道了（Filled）」。帮助条目集中在 `help_content.dart`（页面 → 条目；帮助中心 8 类主题 + 5 条 FAQ 复用同一数据）；全离线、无埋点、无版本号、不出现开发术语；文案对照当前按钮名。*Why：不遮挡主要操作、空态按钮保留；入口集中在「?」。*
+- **「?」帮助入口（R26 起在左上）**：7 页（首页 / 课表 / 待办 / 专注 / 衣柜 / 脏衣篓 / 设置）统一由 `AppPageAppBar` 把 `AppHelpButton` 放在左上——根页 `leading` 仅 `?`（56，不画返回键）；二级页 `leading` = 返回键 + `?`（96，返回键最左、`?` 紧随，各 48×48 热区）；首页 4 / 课表 2 个 `IconButton` 仍在右上，R20 计数契约保持；`?` 仍**不是** `IconButton`（自定义 `InkResponse` 48×48 + `Tooltip('怎么用')` + `Semantics`，key `app-help-button`；R23 图标换为 `PhosphorRegular.question`）；返回键为 Phosphor `arrowLeft` + 本地化 Tooltip + `maybePop`。R23 及以前为「AppBar 末尾 `?`」，R26 已取代（AppBar 完整契约见「图标」节）。点开 `showAppBottomSheet`（上限 85% 屏高、整层可滚）：`X怎么用` + 4–6 条（图标 + 小标题 + 正文）+「重看引导（Outlined）/ 知道了（Filled）」。帮助条目集中在 `help_content.dart`（页面 → 条目；帮助中心 8 类主题 + 5 条 FAQ 复用同一数据）；全离线、无埋点、无版本号、不出现开发术语；文案对照当前按钮名。**R26 文案同步**：首页入口改「左上角问号与右上角入口」；课表「先校对再保存」补截图导入周次二选一、「学期和周次」补周视图只改当前周 / 显式选「全部」才整门改；引导第 5 步正文改右上角衣柜/设置 + 左上角问号可重看；其余帮助 / 贴士 / 引导条目未改；试衣间仍无帮助页 / `?`。*Why：不遮挡主要操作、空态按钮保留；入口集中在「?」；R26 统一左上后右侧操作区更干净。*
 - **帮助中心**：`HelpCenterPage`（设置「使用帮助」进入）：顶部「第一次用？」+「重看引导」+ `SectionHeader('功能目录')` + 8 类主题卡（天气与穿搭 / 衣柜 / 洗衣·脏衣篓 / 课表 / 待办 / 专注 / 提醒 / 常见问题）。*Why：用户 12-22 拍板目录项。*
 - **空态下一步**：`EmptyState.nextHint`（可选；渲染在说明与动作之间：小箭头 + 主色 `bodySmall/w600`；不传时布局与 R20 完全一致）；课表/衣柜/待办/脏衣篓空态各加一句「下一步怎么做」，**旧标题/说明/按钮逐字保留**。*Why：空态是引导；「旧文案不改」是既有测试契约。*
 
 ## Copy
 
-- 全部中文、短句、动词开头；保留既有文案与 Key（R20 不改文案；R21 仅按规格加文案；R23 不改文案）。空态/错误给“下一步怎么做”。*Why：用户与既有断言都依赖这些原句。*
+- 全部中文、短句、动词开头；保留既有文案与 Key（R20 不改文案；R21 仅按规格加文案；R23 不改文案；R26 仅按批准同步帮助首页入口、课表两处与引导第 5 步正文，其余不变）。空态/错误给“下一步怎么做”。*Why：用户与既有断言都依赖这些原句。*
 - 不出现英文按钮名、不带表情符号、不出现第三方品牌/版权营销素材；不写“AI 生成”类话术。Phosphor 的 MIT 许可与版权声明只随 `assets/fonts/Phosphor-LICENSE.txt` 留档（不进 UI 文案）。*Why：克制工具型；字体许可要件单独满足。*
 
 ## 检查（改 UI 后必跑）
 
-1. `flutter test --no-pub test/design_tokens_test.dart test/app_theme_test.dart test/theme_bundle_test.dart test/app_components_test.dart test/app_motion_test.dart test/phosphor_icons_test.dart test/guide_motion_test.dart test/guide_patch_test.dart`（令牌/主题包/组件/动效/图标/引导硬约束）。
-2. `flutter test --no-pub`（全量；R23 终态 **999** 全绿；既有断言默认不改，确需改列清单报批）。
+1. `flutter test --no-pub test/design_tokens_test.dart test/app_theme_test.dart test/theme_bundle_test.dart test/app_components_test.dart test/app_motion_test.dart test/phosphor_icons_test.dart test/guide_motion_test.dart test/guide_patch_test.dart test/guide_target_highlight_test.dart test/appbar_help_layout_test.dart test/outfit_calibration_test.dart`（令牌/主题包/组件/动效/图标/引导/AppBar/反馈校准硬约束）。
+2. `flutter test --no-pub`（全量；**R26 终态 1136 全绿**（R23 终态 999）；既有断言默认不改，确需改列清单报批）。
 3. `flutter analyze --no-pub lib test`（或 `dart analyze lib test`）。
-4. 真机亮/暗各看一遍：首页（B 皮肤 + Phosphor 图标 + 锁定/待洗/手动/拖拽高亮）、试衣间、设置 7 分组、衣柜/脏衣篓卡片、课表（空态/网格/周次/编辑/校对）、待办（列表/编辑弹层）、专注、引导 5 步（过渡/滚动/减弱动效）；确认无 overflow、对比度够、动效不拖沓。
-5. 静态复查：`lib/features` 不应再有裸 `Card(` / `SnackBar(` / `showModalBottomSheet` / 手写 `Color(0x…)`（课表调色板/人体模型/试衣间层色/`app` seed 除外；引导蒙层遮罩用 `black@0.64` 属遮罩语义）；`lib/` 无 `Icons.*`、无 `phosphor_flutter` / `phosphor_icons` / `phosphoricons_flutter` 依赖；除 `assets/fonts/` 与 `pubspec.yaml` 的字体/许可声明外无新增依赖，`pubspec.lock` 未变。
-6. 测试契约：`E:\dev\_tools\r20_ui_contract.md`（高危 TOP24、`pump()` 敏感点、Key/类型/文案唯一性）；改布局/顺序前先查；R20 的 `settings_page_test` 3 处 `ensureVisible` 与 `home_outfit_upper_panel_test` 的 2 条负断言、R21 的授权用例（`settings_city_preset_test` 重写、`settings_page_test` 第 1 条、`city_service_test` 2 条、`city_repository_test` 2 条 + 夹具、`settings_r20_groups_test` 6→7 组、迁移版本机械调整）、R22 的授权清单（试衣间，见 `交接/R22-授权清单.md`）为已批准例外。**R23 授权**：既有 980 条断言仅 **41 条**按批准更新（W2 14：`design_tokens_test` 3、`app_theme_test` 7、`app_components_test` 4；W3 27：`app_components_test` 9、`help_empty_states_test` 6、`todo_focus_r20_test` 1、`weather_card_weather_now_test` 10、`home_laundry_drag_test` 1；W4 **0** 改动），其余既有断言 0 改动；新增 19 条（`theme_bundle_test` 6 + `phosphor_icons_test` 7 + `guide_motion_test` 6）→ **999 全绿**（逐条见 `交接/R23-授权清单.md`）。R21 补丁仍为「既有 921 条 0 改动 + 新增 10 条 `guide_patch_test`」。
+4. 真机亮/暗各看一遍：首页（B 皮肤 + Phosphor 图标 + 锁定/待洗/手动/拖拽高亮 + R26 反馈条数值/重置/正好无变化）、试衣间、设置 7 分组、衣柜/脏衣篓卡片、课表（空态/网格/周次/编辑/校对）、待办（列表/编辑弹层）、专注、引导 5 步（R26 本体高亮、滚动无 200ms 拖尾、减弱动效）、`?` 左上 / 操作右上（根页 / 二级页返回 + `?`）与帮助/引导新文案；确认无 overflow、对比度够、动效不拖沓。
+5. 静态复查：`lib/features` 不应再有裸 `Card(` / `SnackBar(` / `showModalBottomSheet` / 手写 `Color(0x…)`（课表调色板/人体模型/试衣间层色/`app` seed 除外；引导蒙层遮罩用 `scheme.scrim@0.64`（R26 起；R23 为 `black@0.64`）属遮罩语义，高亮色只由 `scheme.primary` 派生；7 页 AppBar 统一走 `AppPageAppBar`，不得回退到 AppBar 末尾 `?`）；`lib/` 无 `Icons.*`、无 `phosphor_flutter` / `phosphor_icons` / `phosphoricons_flutter` 依赖；除 `assets/fonts/` 与 `pubspec.yaml` 的字体/许可声明外无新增依赖，`pubspec.lock` 未变。
+6. 测试契约：`E:\dev\_tools\r20_ui_contract.md`（高危 TOP24、`pump()` 敏感点、Key/类型/文案唯一性）；改布局/顺序前先查；R20 的 `settings_page_test` 3 处 `ensureVisible` 与 `home_outfit_upper_panel_test` 的 2 条负断言、R21 的授权用例（`settings_city_preset_test` 重写、`settings_page_test` 第 1 条、`city_service_test` 2 条、`city_repository_test` 2 条 + 夹具、`settings_r20_groups_test` 6→7 组、迁移版本机械调整）、R22 的授权清单（试衣间，见 `交接/R22-授权清单.md`）为已批准例外。**R23 授权**：既有 980 条断言仅 **41 条**按批准更新（W2 14：`design_tokens_test` 3、`app_theme_test` 7、`app_components_test` 4；W3 27：`app_components_test` 9、`help_empty_states_test` 6、`todo_focus_r20_test` 1、`weather_card_weather_now_test` 10、`home_laundry_drag_test` 1；W4 **0** 改动），其余既有断言 0 改动；新增 19 条（`theme_bundle_test` 6 + `phosphor_icons_test` 7 + `guide_motion_test` 6）→ **999 全绿**（逐条见 `交接/R23-授权清单.md`）。R21 补丁仍为「既有 921 条 0 改动 + 新增 10 条 `guide_patch_test`」。**R26 授权**：既有 1081 条中仅 R26-01 改写 1 条（`test/guide_motion_test.dart:72-92` 旧 200ms 洞插值 → 零延迟直切，`:12` 注释同步；不删用例），其余 1080 条 0 改动；新增 55 条（`outfit_calibration_test` 26 + `guide_target_highlight_test` 15 + `appbar_help_layout_test` 14）→ **1136 全绿**（逐条见 `docs/开发日志.md` 顶部 R26 条目）。
 
 ## 组件速查
 
@@ -200,9 +214,11 @@
 | 图标 | `PhosphorRegular.*` / `PhosphorFill.*`（`lib/app/icons/phosphor_icons.dart`；只引用 const；Regular 默认，Fill 仅强调） |
 | 引导锚点 | `GuideAnchor(id: ...)`（`GuideAnchorIds.*`；只包一层 `KeyedSubtree`，不改布局） |
 | 引导滚动/定位 | `GuideScrollArea(page, controller)`（登记主滚动体+视口）；`revealGuideStep(step, cardTop)`（按卡片顶边定位）；`guideCardBottomInset`（页面底部留卡片高度） |
-| 引导动效 | 高亮洞 `_AnimatedSpotlight`（200ms 插值/直切边界）；卡片/进度 `AppReveal`；按钮 `PressScale`；决策 `docs/ui/r23-guide-motion.md` |
-| 页面「?」帮助 | `AppHelpButton`（非 `IconButton`，`PhosphorRegular.question`）+ `showPageHelp(context, HelpPage.xxx)` |
+| 引导高亮/动效 | `GuideSpotlightPainter`（R26 本体高亮 / 零延迟直切；无 200ms 洞插值；`QuickStartGuideOverlay` 直传 `holes`）；卡片/进度 `AppReveal`；按钮 `PressScale`；R21 定位/滚动见上；`docs/ui/r23-guide-motion.md`（R23 历史） |
+| 页面 AppBar | `AppPageAppBar(title:, helpPage:, actions:)`（R26：`?` 左上 / 操作右上；根页 56 / 二级页 96；返回键 `PhosphorRegular.arrowLeft` + 本地化 Tooltip + `maybePop`；7 页统一） |
+| 页面「?」帮助 | `AppHelpButton`（非 `IconButton`，`PhosphorRegular.question`，key `app-help-button`，48×48；R26 起由 `AppPageAppBar` 放左上）+ `showPageHelp(context, HelpPage.xxx)` |
 | 帮助中心 | `HelpCenterPage`（设置「使用帮助」/ `settings-help-center`） |
 | 空态下一步 | `EmptyState(nextHint: '...')`（旧文案逐字保留） |
+| 首页反馈条 / 校准 | `_OutfitFeedbackBar`（`today_outfit_section.dart`）+ `outfitFeedbackProvider`（`OutfitFeedback` / `FeedbackVote`：冷热重算 + 数值、正好零写入、重置校准、同日同城护栏；`outfit-feedback-*` keys） |
 
-*更新记录：2026-12-22 初版（R20 W1/W2/W4，CP1）；2026-12-22 CP2 增补：W3 二级页卡片/设置 6 分组（使用贴士/关于）/空态规则、锁标记三处留两处、换装面板说明收一行、AppStagger 未启用、例外断言清单、emil-review 结论；2026-12-22 R21 增补：设置 7 分组（+ 帮助组：新手引导/使用帮助）、新手引导蒙层+分步卡片、7 页「?」帮助与帮助中心、空态 `nextHint`、城市选择精简（定位/搜索，无预设）、例外断言清单扩展；2026-12-23 R21 补丁增补：引导中蒙层只拦点击+纵向拖动转发、锚点逐帧测量/洞跟随、按卡片实际顶边定位+页面底部留白、系统返回键吞掉（课表路由 PopScope）、课表空态可滚不溢出、测试 931（既有断言 0 改动）；2026-12-23/24 **R23 增补（0.4.3+53）**：B 晨光青绿主题包（`AppThemeBundle/Spec/Tokens`，只注册 B、无切换；默认包兼容常量）、Phosphor 图标 P1 自嵌（Regular/Fill 各 103 const；`Icons.*` 归零；MIT 随仓库）、引导动效（洞 200ms 插值/直切边界、卡片/进度 AppReveal、PressScale、减弱动效）、R21 矮屏引导卡生产侧适配、测试 999（授权 41 + 新增 19）、R19 顺延 `0.4.4+54`、Unipage 改名待补。*；2026-12-24 R23 收尾：B 暖签名落点补齐（锁定/脏衣篓/穿搭卡头/天气现象图标/人形锁标；换装/主操作仍青绿）。
+*更新记录：2026-12-22 初版（R20 W1/W2/W4，CP1）；2026-12-22 CP2 增补：W3 二级页卡片/设置 6 分组（使用贴士/关于）/空态规则、锁标记三处留两处、换装面板说明收一行、AppStagger 未启用、例外断言清单、emil-review 结论；2026-12-22 R21 增补：设置 7 分组（+ 帮助组：新手引导/使用帮助）、新手引导蒙层+分步卡片、7 页「?」帮助与帮助中心、空态 `nextHint`、城市选择精简（定位/搜索，无预设）、例外断言清单扩展；2026-12-23 R21 补丁增补：引导中蒙层只拦点击+纵向拖动转发、锚点逐帧测量/洞跟随、按卡片实际顶边定位+页面底部留白、系统返回键吞掉（课表路由 PopScope）、课表空态可滚不溢出、测试 931（既有断言 0 改动）；2026-12-23/24 **R23 增补（0.4.3+53）**：B 晨光青绿主题包（`AppThemeBundle/Spec/Tokens`，只注册 B、无切换；默认包兼容常量）、Phosphor 图标 P1 自嵌（Regular/Fill 各 103 const；`Icons.*` 归零；MIT 随仓库）、引导动效（洞 200ms 插值/直切边界、卡片/进度 AppReveal、PressScale、减弱动效）、R21 矮屏引导卡生产侧适配、测试 999（授权 41 + 新增 19）、R19 顺延 `0.4.4+54`、Unipage 改名待补。*；2026-12-24 R23 收尾：B 暖签名落点补齐（锁定/脏衣篓/穿搭卡头/天气现象图标/人形锁标；换装/主操作仍青绿）；2026-12-26 **R26 增补（0.4.6+56，待发布）**：AppBar 统一（`AppPageAppBar`：`?` 左上 / 操作右上；根页 56 / 二级页返回键 + `?` 96；返回键 Phosphor `arrowLeft` + 本地化 Tooltip + `maybePop`；首页 4 / 课表 2 `IconButton` 计数与 Key 契约不变）、引导本体高亮（去 200ms 洞插值 / `_AnimatedSpotlight`；洞外 `scrim@0.64` / 洞内 `primary@0.10` / 光晕 `primary@0.40` 宽 6 σ4 / 描边 2.25 / 圆角 20；宿主补帧与 1 帧边界；`GuideSpotlightPainter.holes` 语义）、反馈条与校准（正好零写入 / 数值 / 重置校准 / 同日同城护栏 / 锁定禁用 / 手动不重算）、帮助与引导文案同步（R29 课表口径；7 页帮助入口不变；试衣间无 `?`）、测试 1136（既有仅 R26-01 改写 1 条 + 新增 55）、遗留（`AppThemeTokens` / `AppSemanticColors` 缺 `==` / `hashCode`、引导滚动 1 帧滞后、提示条跨天/换城依赖重建、APK debug 签名、Unipage 待补、待发布）。
