@@ -1064,8 +1064,6 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
       ),
       child: Row(
         children: [
-          Icon(PhosphorRegular.plus, size: 11, color: scheme.onSurfaceVariant),
-          const SizedBox(width: 3),
           Expanded(
             child: Text(
               '＋${_slotLayerLabel(slot)}',
