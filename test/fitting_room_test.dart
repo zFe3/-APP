@@ -1065,19 +1065,17 @@ void main() {
     }
     expect(item('c9', offstage: true), findsNothing);
 
-    // 空组（头部）：空提示 + 无 group-list。
+    // 头部组：真实件为空时列内置配件候选（R28 新口径；不再显示空提示）。
     await tester.tap(find.byKey(const Key('fitting-wardrobe-back')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('fitting-wardrobe-categories')), findsOneWidget);
     await tester.tap(find.byKey(const Key('fitting-group-head')));
     await tester.pumpAndSettle();
     expectGroupOpen(tester, FittingGroup.head);
-    expect(find.byKey(const Key('fitting-group-empty-head')), findsOneWidget);
-    expect(
-      tester.widget<Text>(find.byKey(const Key('fitting-group-empty-head'))).data,
-      '没有可穿的头部（帽·墨镜）',
-    );
-    expect(find.byKey(const Key('fitting-group-list')), findsNothing);
+    expect(find.byKey(const Key('fitting-group-empty-head')), findsNothing);
+    expect(find.byKey(const Key('fitting-group-list')), findsOneWidget);
+    await revealItem(tester, 'acc-beanie');
+    expect(item('acc-beanie'), findsOneWidget);
     await tester.tap(find.byKey(const Key('fitting-wardrobe-close')));
     await tester.pumpAndSettle();
     expectRightClosed();
@@ -1109,27 +1107,30 @@ void main() {
 
   // ═══════════════════════════ T8 ═══════════════════════════
 
-  testWidgets('空组提示：头部/配件组无真实件时显示 fitting-group-empty-*；有货组不显示', (tester) async {
+  testWidgets('头部/配件组无真实件时列内置候选、不显示空提示；有货组不显示', (tester) async {
     final view = await fullView();
     await pumpRoom(tester, view: view);
 
-    // 头部组空。
+    // 头部组：真实件空 → 列 3 件内置候选（R28）；不再显示空提示。
     await openGroup(tester, FittingGroup.head);
     expectGroupOpen(tester, FittingGroup.head);
-    expect(find.byKey(const Key('fitting-group-empty-head')), findsOneWidget);
-    expect(find.byKey(const Key('fitting-group-list')), findsNothing);
+    expect(find.byKey(const Key('fitting-group-empty-head')), findsNothing);
+    expect(find.byKey(const Key('fitting-group-list')), findsOneWidget);
+    for (final id in const ['acc-beanie', 'acc-cap', 'acc-sunglasses']) {
+      await revealItem(tester, id);
+      expect(item(id), findsOneWidget, reason: '$id 应出现在头部组');
+    }
 
-    // 配件组空。
+    // 配件组：同理列 3 件内置候选（围巾/手套/袖套）；无空提示。
     await openGroup(tester, FittingGroup.accessory);
     expectGroupOpen(tester, FittingGroup.accessory);
-    expect(find.byKey(const Key('fitting-group-empty-accessory')), findsOneWidget);
-    expect(
-      tester
-          .widget<Text>(find.byKey(const Key('fitting-group-empty-accessory')))
-          .data,
-      '没有可穿的配件',
-    );
-    expect(find.byKey(const Key('fitting-group-list')), findsNothing);
+    expect(find.byKey(const Key('fitting-group-empty-accessory')), findsNothing);
+    expect(find.byKey(const Key('fitting-group-list')), findsOneWidget);
+    for (final id in const ['acc-gloves', 'acc-scarf', 'acc-sleevelet']) {
+      await revealItem(tester, id);
+      expect(item(id), findsOneWidget, reason: '$id 应出现在配件组');
+    }
+    expect(find.text('没有可穿的配件'), findsNothing);
 
     // 上身内层组有货（c1/c3）：不显示空提示，列表存在。
     await openGroup(tester, FittingGroup.upperInner);
@@ -1576,7 +1577,7 @@ void main() {
 
   // ═══════════════════════════ T17 ═══════════════════════════
 
-  testWidgets('内置 acc-*：中列有行/可点选/不可拖、不列右栏；真实帽拖到内置行可替换', (tester) async {
+  testWidgets('内置 acc-*：中列有行/可点选/可拖（R28）；有真实同品类件时不列右栏；真实帽拖到内置行可替换', (tester) async {
     expect(await addAccessory('针织帽', category: 'hat', warmth: 8), 'c15');
     final view = viewOf([...await fullParts(), builtInBeanie()]);
     await pumpRoom(tester, view: view);
@@ -1599,15 +1600,15 @@ void main() {
         findsNothing);
     expect(eval0.accessoryLines, contains('头颈已保暖'));
 
-    // 可拖的 OutfitPartView 只有真实 DB 件的 5 件（内置不可拖）。
+    // 可拖的 OutfitPartView = 真实 DB 件 5 件 + 内置棉帽（R28 起内置配件可拖脱）。
     final draggableIds = tester
         .widgetList<LongPressDraggable<OutfitPartView>>(
           find.byType(LongPressDraggable<OutfitPartView>),
         )
         .map((w) => w.data!.id)
         .toSet();
-    expect(draggableIds, {'c2', 'c4', 'c9', 'c14', 's5'});
-    expect(draggableIds, isNot(contains('acc-beanie')));
+    expect(draggableIds, {'c2', 'c4', 'c9', 'c14', 's5', 'acc-beanie'});
+    expect(draggableIds, contains('acc-beanie'));
 
     // 点内置行：可选中/拎起；自动展开头部组（真实帽 c15 在列，内置不列）。
     await tapWorn(tester, 'acc-beanie');
@@ -1620,25 +1621,29 @@ void main() {
     expectSelected(tester, 'acc-beanie', on: false);
     expectRightClosed();
 
-    // 长按内置行拖向右栏：内置不可拖 → 无 drop 高亮、不写库、不变。
+    // 长按内置行可起拖（R28）：右列出现 drop 高亮；拖到摘要条松手为 no-op，不改状态。
+    // 注：完整「内置行 → 右列衣柜脱下」由新增 fitting_accessory_drag_test.dart 覆盖；
+    // 这里不把棉帽真脱掉，以保留后续「真实帽替换内置行」的初始套。
     final beanieCenter = tester.getCenter(worn('acc-beanie'));
-    final wardrobeCenter = tester.getCenter(
-      find.byKey(const Key('fitting-wardrobe')),
-    );
+    final summaryCenter = tester.getCenter(find.byKey(const Key('fitting-summary')));
     final gesture = await tester.startGesture(beanieCenter);
     await tester.pump(const Duration(milliseconds: 650));
     await tester.pump();
     expect(
       find.byKey(const Key('fitting-wardrobe-drop-highlight')),
-      findsNothing,
-      reason: '内置 acc-* 不可拖，不应出现 drop 高亮',
+      findsOneWidget,
+      reason: '内置 acc-* 现已可拖，起拖后右列应出现 drop 高亮',
     );
-    await gesture.moveTo(wardrobeCenter);
+    await gesture.moveTo(summaryCenter);
     await tester.pump(const Duration(milliseconds: 100));
     await gesture.up();
     await tester.pumpAndSettle();
     expect(worn('acc-beanie'), findsOneWidget);
     expect(worn('c9'), findsOneWidget);
+    expect(
+      find.byKey(const Key('fitting-wardrobe-drop-highlight')),
+      findsNothing,
+    );
     expect(await todayLog(), isNull);
     expect(await itemNames(), isEmpty);
 
@@ -1659,7 +1664,7 @@ void main() {
     expect(await itemNames(), contains('针织帽'));
     expect((await todayLog())!.isManual, isTrue);
 
-    // 被替换的棉帽是内置展示件，不会出现在右栏（头部组只剩空提示或其它真实件）。
+    // 被替换的棉帽是内置件；真实帽 c15 在柜里，内置帽不出现在右栏。
     await openGroup(tester, FittingGroup.head);
     expect(find.byKey(const Key('fitting-item-acc-beanie'), skipOffstage: false),
         findsNothing);
