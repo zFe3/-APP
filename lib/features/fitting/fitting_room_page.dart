@@ -33,7 +33,8 @@ import 'fitting_mannequin.dart';
 /// 落点：
 /// - 右列衣物 → 中列已穿件行（同槽/配件同品类替换，不兼容拒绝）或空槽行（仅接收
 ///   自动落位到该槽的件）/ 左模型落点区（添加/替换/越规则放行）；
-/// - 中列真实 DB 已穿件 → 右列 `fitting-wardrobe`（脱下）；内置 `acc-*` 不可拖；
+/// - 中列真实 DB 已穿件与内置 `acc-*` 配件 → 右列 `fitting-wardrobe`（脱下；
+///   真实件放回衣柜、内置件直接脱下；内置件拖脱走 `planFittingRemove` + 名称快照）；
 /// - 拖到外部/摘要条/非目标 → no-op。
 class FittingRoomPage extends ConsumerStatefulWidget {
   const FittingRoomPage({
@@ -476,14 +477,14 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
     setState(() => _draggingWorn = dragging);
   }
 
-  /// 中列真实已穿件拖回右列：卸下（空槽保留，可再穿）。
+  /// 中列已穿件拖回右列：真实件放回衣柜、内置配件直接脱下（空槽保留，可再穿）。
   void _onWornDropped(OutfitPartView part) {
     if (_busy || !mounted) return;
     if (_draggingWorn) setState(() => _draggingWorn = false);
     if (ref.read(outfitLockProvider).value != null) return;
     final context = _context;
     if (context == null) return;
-    if (!fittingPartCanRemove(part, context)) return;
+    if (!fittingPartCanUnequip(part, context)) return;
     final edit = planFittingRemove(_view, part.id);
     if (!edit.changed) return;
     unawaited(_applyEdit(edit));
@@ -921,6 +922,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
   ) {
     final selected = _selectedPartId == part.id;
     final real = fittingPartCanRemove(part, fittingContext);
+    final canUnequip = fittingPartCanUnequip(part, fittingContext);
     final layerTag = _wornLayerTag(part, fittingContext);
 
     Widget visual({required bool withSelectedKey}) {
@@ -984,7 +986,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
                 ],
               ),
             ),
-            if (real && !locked)
+            if (canUnequip && !locked)
               Icon(
                 PhosphorRegular.dotsSixVertical,
                 size: 11,
@@ -1011,15 +1013,15 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
       );
     }
 
-    // 真实 DB 已穿件可长按拖回右列衣柜；内置 acc-* 只展示不可拖（锁定全部不可拖）。
-    if (real && !locked) {
+    // 真实 DB 已穿件与内置 acc-* 配件都可长按拖回右列衣柜（锁定全部不可拖）。
+    if (canUnequip && !locked) {
       return LongPressDraggable<OutfitPartView>(
         key: Key('fitting-worn-${part.id}'),
         data: part,
         rootOverlay: true,
         feedback: FittingDragFeedback(
           icon: PhosphorRegular.archive,
-          text: '${part.name} → 放回衣柜',
+          text: real ? '${part.name} → 放回衣柜' : '${part.name} → 脱下',
         ),
         childWhenDragging: Opacity(
           opacity: 0.35,
@@ -1141,7 +1143,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
     return DragTarget<OutfitPartView>(
       key: const Key('fitting-wardrobe'),
       onWillAcceptWithDetails: (details) =>
-          !_busy && fittingContext.isRealId(details.data.id),
+          !_busy && fittingPartCanUnequip(details.data, fittingContext),
       onAcceptWithDetails: (details) => _onWornDropped(details.data),
       builder: (context, candidates, rejected) => column,
     );
@@ -1360,7 +1362,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
     FittingGroup.accessory => PhosphorRegular.watch,
   };
 
-  /// 子衣柜态：返回类别 / 标题 / 关闭 + 该类可穿且未穿的真实件。
+  /// 子衣柜态：返回类别 / 标题 / 关闭 + 该类真实可穿未穿件 + 内置配件候选。
   Widget _groupPanel(ThemeData theme, ColorScheme scheme, bool locked) {
     final group = _selectedGroup ?? FittingGroup.upperInner;
     final fittingContext = _context;
@@ -1369,6 +1371,11 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
     final items = <FittingItem>[
       for (final item in fittingContext.items)
         if (item.group == group && !worn.contains(item.id)) item,
+      ...fittingBuiltinAccessoryCandidates(
+        group: group,
+        wornIds: worn,
+        context: fittingContext,
+      ),
     ];
     return Column(
       key: const Key('fitting-wardrobe-panel'),

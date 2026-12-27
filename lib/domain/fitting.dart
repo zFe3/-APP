@@ -260,7 +260,8 @@ class FittingContext {
   ClothingItem? clothingOf(String id) => _clothing[id];
   ShoeItem? shoeOf(String id) => _shoes[id];
 
-  /// 是否是衣柜/鞋柜里真实存在的件（内置 `acc-*` 返回 false → 不可拖回衣柜）。
+  /// 是否是衣柜/鞋柜里真实存在的件（内置 `acc-*` 返回 false，拖脱走
+  /// [fittingPartCanUnequip]）。
   bool isRealId(String id) => _clothing.containsKey(id) || _shoes.containsKey(id);
 
   List<FittingItem> get items =>
@@ -537,12 +538,14 @@ FittingEdit planFittingRemove(OutfitView current, String partId) {
   );
 }
 
-/// 这一件能不能从模型拖回衣柜：只有真实衣柜/鞋柜件（有 DB 行）可以；
-/// 内置展示配件 `acc-*`（无 DB 行）只展示不可拖。
+/// 这一件能不能按「真实衣柜件」拖回衣柜：只有真实衣柜/鞋柜件（有 DB 行）可以。
+///
+/// R28 起内置配件 `acc-*` 也可拖脱，但走 [fittingPartCanUnequip]；本函数旧语义
+/// 保持不变（`fitting_rules_test` 的旧断言按原样保留）。
 bool fittingPartCanRemove(OutfitPartView part, FittingContext context) =>
     context.isRealId(part.id);
 
-/// 当前这套里可以拖回衣柜的件。
+/// 当前这套里可以按「真实衣柜件」拖回衣柜的件（不含内置配件；顺序不变）。
 List<OutfitPartView> fittingRemovableParts(
   OutfitView view,
   FittingContext context,
@@ -550,6 +553,84 @@ List<OutfitPartView> fittingRemovableParts(
   for (final p in view.parts)
     if (fittingPartCanRemove(p, context)) p,
 ];
+
+/// 内置配件候选里「不参与保暖」的 id（与推荐可选配件一致：`rOverride == 0`）。
+const Set<String> kFittingOptionalBuiltinAccessoryIds = {
+  'acc-cap',
+  'acc-sunglasses',
+};
+
+/// 把 `OutfitEngine.accessoryPool` 的一件内置配件包成试衣间可拖的 [FittingItem]。
+///
+/// - `acc-cap` / `acc-sunglasses`：`rOverride = 0` → `isOptionalAccessory == true`，
+///   卡片显示「不参与保暖」，评估不计入配件保暖；
+/// - 其余内置配件保留 `accessoryPool` 的 warmth 正常计暖；
+/// - `allowedSlots` / `category` / `slotTag` / `layerTag` 全走既有 [FittingItem]。
+FittingItem fittingBuiltinAccessoryItem(ClothingItem item) {
+  if (!kFittingOptionalBuiltinAccessoryIds.contains(item.id)) {
+    return FittingItem.clothing(item);
+  }
+  return FittingItem.clothing(
+    ClothingItem(
+      id: item.id,
+      name: item.name,
+      role: item.role,
+      warmth: item.warmth,
+      sleeve: item.sleeve,
+      windBlock: item.windBlock,
+      waterproof: item.waterproof,
+      activityTags: item.activityTags,
+      formality: item.formality,
+      rOverride: 0,
+      category: item.category,
+      color: item.color,
+    ),
+  );
+}
+
+/// 子衣柜某组的内置配件候选（R28 阶段一）。
+///
+/// 同时满足才列出：
+/// - 属于 [group]（按 [FittingItem.group]：帽/墨镜 → 头部，其余 → 配件）；
+/// - 未穿（`id` 不在 [wornIds]）；
+/// - 同品类 [FittingItem.accessoryKind] 在 [FittingContext.wardrobe] 的真实可穿件里
+///   没有任何一件（有真实帽子/围巾/手套等就不再出该品类的内置件）；
+/// - 可选内置件通过 [fittingBuiltinAccessoryItem] 构造，`isOptionalAccessory` 为真。
+///
+/// 只读、无副作用；`real` 件在前、内置候选在后的拼接由 UI 负责。
+List<FittingItem> fittingBuiltinAccessoryCandidates({
+  required FittingGroup group,
+  required Set<String> wornIds,
+  required FittingContext context,
+}) {
+  final realKinds = <String>{
+    for (final c in context.wardrobe)
+      if (c.role == LayerRole.accessory)
+        fittingAccessoryKind(normalizedAccessoryCategory(c.id, c.category)),
+  };
+  final out = <FittingItem>[];
+  for (final base in OutfitEngine.accessoryPool) {
+    if (wornIds.contains(base.id)) continue;
+    final item = fittingBuiltinAccessoryItem(base);
+    if (item.group != group) continue;
+    final kind = item.accessoryKind;
+    if (kind != null && realKinds.contains(kind)) continue;
+    out.add(item);
+  }
+  return out;
+}
+
+/// 这一件能不能从模型拖回右列衣柜：真实衣柜/鞋柜件（旧语义）+ 内置配件
+/// `acc-*`（head/accessory 槽；无 DB 行，走 `planFittingRemove` + 名称快照恢复）。
+///
+/// 旧 [fittingPartCanRemove] / [fittingRemovableParts] 保持原样，UI 与本函数用
+/// 「可拖脱」判定；锁定与拖放落点规则仍由页面负责。
+bool fittingPartCanUnequip(OutfitPartView part, FittingContext context) {
+  if (fittingPartCanRemove(part, context)) return true;
+  return part.id.startsWith('acc-') &&
+      (part.slot == OutfitPartSlot.head ||
+          part.slot == OutfitPartSlot.accessory);
+}
 
 // ───────────────────────────── 评估 ─────────────────────────────
 
