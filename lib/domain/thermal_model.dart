@@ -40,6 +40,11 @@ class ThermalParams {
     this.handsWindBonus = 0.012,
     // 躯干的风需求：阵风把体感往下拽，而衣柜的"厚一档"要靠它推。
     this.torsoWindBonus = 0.04,
+    // ── 穿衣标准偏移（R27）────────────────────────────────────
+    // 用户口径「穿衣指数标准 −0.06 clo」：只降躯干/上肢/下肢的总需求，
+    // 在风叠加之后、与 0 取大之前生效；头/手/脚需求与配件触发阈值不动。
+    // 置 0 即回到 R26 旧口径（逐项一致，便于回归对照）。
+    this.demandOffsetClo = -0.06,
     // ── 舒适带 ──────────────────────────────────────────────
     this.bandScale = 1.35,
     this.bandSlack = 0.04,
@@ -114,6 +119,13 @@ class ThermalParams {
 
   /// 躯干的风需求增量（乘 windStress）。
   final double torsoWindBonus;
+
+  /// 穿衣标准偏移（clo）：只作用于躯干/上肢/下肢的需求，默认 −0.06。
+  ///
+  /// `needLo` 里先算「热需求 + 风叠加」，再加本偏移，最后与 0 取大；
+  /// 头颈/手/脚与 `headAccessoryTrigger`/`beanieTrigger`/`gloveTrigger`
+  /// 均不受影响。设为 0 时与旧公式逐项一致。
+  final double demandOffsetClo;
 
   final double bandScale;
   final double bandSlack;
@@ -274,9 +286,19 @@ class ThermalParams {
         // 风不是"把衣服吹薄"，而是"把身体吹冷"。只削供给的话，六级的 −5℃
         // 仍然能用一件小羽绒凑够，但人站在操场上就是冷——所以躯干也补一点
         // 风需求，让衣柜主动往厚一档走。
-        BodyZone.torso => torsoThermal(t) + torsoWindBonus * windStress,
-        BodyZone.arms => armsThermal(t),
-        BodyZone.legs => legsThermal(t),
+        //
+        // R27 穿衣标准：三部位总需求按 `demandOffsetClo` 下调（默认 −0.06）。
+        // 躯干先加风再减偏移，最后与 0 取大；arms/legs 直接加减偏移后夹到 0。
+        // 下限放在偏移之后，所以高温段不会出现负需求，也不会因先夹 0 再减
+        // 而把风需求"吃掉"。
+        BodyZone.torso => math.max(
+            0.0,
+            torsoThermal(t) +
+                torsoWindBonus * windStress +
+                demandOffsetClo),
+        BodyZone.arms => math.max(0.0, armsThermal(t) + demandOffsetClo),
+        BodyZone.legs => math.max(0.0, legsThermal(t) + demandOffsetClo),
+        // 头颈/手由配件单独满足，脚不参与保暖：三者都不吃穿衣标准偏移。
         BodyZone.head => headThermal(t, windStress),
         BodyZone.hands => handsThermal(t, windStress),
         BodyZone.feet => 0.0,
