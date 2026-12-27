@@ -593,8 +593,9 @@ FittingItem fittingBuiltinAccessoryItem(ClothingItem item) {
 /// 同时满足才列出：
 /// - 属于 [group]（按 [FittingItem.group]：帽/墨镜 → 头部，其余 → 配件）；
 /// - 未穿（`id` 不在 [wornIds]）；
-/// - 同品类 [FittingItem.accessoryKind] 在 [FittingContext.wardrobe] 的真实可穿件里
-///   没有任何一件（有真实帽子/围巾/手套等就不再出该品类的内置件）；
+/// - 同品类 [FittingItem.accessoryKind] 在 [FittingContext.wardrobe] 里没有
+///   **参与保暖**（`thermalR(c) > 0`，与 `OutfitEngine._own` 一致）的真实可穿件；
+///   真实可选件（`rOverride == 0`）不压制内置件；
 /// - 可选内置件通过 [fittingBuiltinAccessoryItem] 构造，`isOptionalAccessory` 为真。
 ///
 /// 只读、无副作用；`real` 件在前、内置候选在后的拼接由 UI 负责。
@@ -605,7 +606,8 @@ List<FittingItem> fittingBuiltinAccessoryCandidates({
 }) {
   final realKinds = <String>{
     for (final c in context.wardrobe)
-      if (c.role == LayerRole.accessory)
+      if (c.role == LayerRole.accessory &&
+          thermalR(c, const ThermalParams()) > 0)
         fittingAccessoryKind(normalizedAccessoryCategory(c.id, c.category)),
   };
   final out = <FittingItem>[];

@@ -140,7 +140,7 @@ void main() {
       expect(byId['acc-sleevelet']!.accessoryKind, 'sleevelet');
     });
 
-    test('同品类真实可穿件存在时不出对应内置件；其它品类仍可出（含真实可选件也压制）', () {
+    test('同品类真实可穿件：参与保暖的真实件压制内置；rValue=0 真实可选件不压制', () {
       final realHat = realAccessory('c15', '毛线帽', category: 'hat');
       final ctxHatOnly = FittingContext(
         wardrobe: [...demoWardrobe, realHat],
@@ -208,8 +208,29 @@ void main() {
         category: 'hat',
         rOverride: 0,
       );
+      final optionalScarf = ClothingItem(
+        id: 'c20',
+        name: '装饰围巾',
+        role: LayerRole.accessory,
+        warmth: 2,
+        category: 'scarf',
+        rOverride: 0,
+      );
+      final optionalGloves = ClothingItem(
+        id: 'c21',
+        name: '装饰手套',
+        role: LayerRole.accessory,
+        warmth: 2,
+        category: 'gloves',
+        rOverride: 0,
+      );
       final ctxOptional = FittingContext(
-        wardrobe: [...demoWardrobe, optionalHat],
+        wardrobe: [
+          ...demoWardrobe,
+          optionalHat,
+          optionalScarf,
+          optionalGloves,
+        ],
         shoes: demoShoes,
       );
       expect(
@@ -220,8 +241,19 @@ void main() {
             context: ctxOptional,
           ),
         ),
-        ['acc-sunglasses'],
-        reason: '真实同品类件（含不参与保暖的）存在即不出该品类内置件',
+        ['acc-beanie', 'acc-cap', 'acc-sunglasses'],
+        reason: '真实可选帽（rValue=0）不压制内置帽/墨镜',
+      );
+      expect(
+        idsOf(
+          fittingBuiltinAccessoryCandidates(
+            group: FittingGroup.accessory,
+            wornIds: const {},
+            context: ctxOptional,
+          ),
+        ),
+        ['acc-gloves', 'acc-scarf', 'acc-sleevelet'],
+        reason: '真实可选围巾/手套（rValue=0）不压制对应内置件',
       );
     });
 
@@ -833,9 +865,15 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('真实同品类存在时不出对应内置；真实配件拖穿/拖回旧行为不变', (tester) async {
+    testWidgets('真实同品类（参与保暖）压制内置；真实可选件不压制；真实配件拖穿/拖回旧行为不变', (
+      tester,
+    ) async {
       expect(await addAccessory('针织帽', category: 'hat', warmth: 8), 'c15');
       expect(await addAccessory('羊绒围巾', category: 'scarf', warmth: 6), 'c16');
+      expect(
+        await addAccessory('薄手套', category: 'gloves', warmth: 5, rOverride: 0),
+        'c17',
+      );
       final view = await fullView();
       await pumpRoom(tester, view);
 
@@ -850,10 +888,20 @@ void main() {
       // 配件组：真实围巾在列；围巾内置被压制，手套/袖套内置仍出。
       await openGroup(tester, FittingGroup.accessory);
       expect(item('c16'), findsOneWidget);
+      await revealItem(tester, 'c17');
+      expect(item('c17'), findsOneWidget, reason: '真实可选手套仍列右栏');
+      expect(
+        find.descendant(of: item('c17'), matching: find.text('不参与保暖')),
+        findsOneWidget,
+      );
       expect(item('acc-scarf', offstage: true), findsNothing);
       await revealItem(tester, 'acc-gloves');
+      expect(
+        item('acc-gloves'),
+        findsOneWidget,
+        reason: '真实同品类为 rValue=0 可选件时不压制内置手套',
+      );
       await revealItem(tester, 'acc-sleevelet');
-      expect(item('acc-gloves'), findsOneWidget);
       expect(item('acc-sleevelet'), findsOneWidget);
 
       // 真实帽拖到空头部槽：穿上；摘要与 DB 正常（旧路径）。
