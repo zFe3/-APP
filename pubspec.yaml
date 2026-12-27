@@ -1,4 +1,4 @@
-name: student_overview
+﻿name: student_overview
 description: "学生每日总览：天气、穿搭、衣柜，把「一个学生的今天」收进一次打开。"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 0.4.6+56
+version: 0.4.7+57
 
 environment:
   sdk: ^3.14.0
