@@ -1,4 +1,4 @@
-﻿name: student_overview
+name: student_overview
 description: "学生每日总览：天气、穿搭、衣柜，把「一个学生的今天」收进一次打开。"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
