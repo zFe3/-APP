@@ -120,12 +120,29 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// 试衣间：打开右栏 upperOuter 子衣柜（旧测试直接找卡片；R27 右栏默认 closed）。
+  Future<void> openGroup(WidgetTester tester, String group) async {
+    final door = find.byKey(const Key('fitting-wardrobe-door'));
+    if (door.evaluate().isNotEmpty) {
+      await tester.tap(door);
+      await tester.pumpAndSettle();
+    }
+    final cats = find.byKey(const Key('fitting-wardrobe-categories'));
+    if (cats.evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(Key('fitting-group-$group')));
+      await tester.pumpAndSettle();
+    }
+  }
+
   /// 试衣间：长按右栏衣柜卡片起拖，拖到左侧落点区松手。
   Future<void> dragItemToZone(
     WidgetTester tester,
     String itemId,
     String zone,
   ) async {
+    if (find.byKey(Key('fitting-item-$itemId')).evaluate().isEmpty) {
+      await openGroup(tester, 'upperOuter');
+    }
     final from = tester.getCenter(
       find.byKey(Key('fitting-item-$itemId')),
     );
@@ -338,8 +355,8 @@ void main() {
           !usedIds.contains(c.id),
     ).toList();
     expect(outerPool.length, greaterThanOrEqualTo(2));
-    final toWash = outerPool.first;
-    expect(toWash.name, '薄外套');
+    final toWash = outerPool.firstWhere((c) => c.name == '厚外套（抓绒）');
+    expect(toWash.name, '厚外套（抓绒）');
     await containerOf(tester)
         .read(laundryProvider.notifier)
         .sendToLaundry(
@@ -356,7 +373,7 @@ void main() {
     final target = view.firstInSlot(OutfitPartSlot.upperOuter)!;
     final usedAfter = view.parts.map((p) => p.id).toSet();
     final candidate = (await availableClothes(tester)).firstWhere(
-      (c) => c.name == '小羽绒外套' && !usedAfter.contains(c.id),
+      (c) => c.name == '薄外套' && !usedAfter.contains(c.id),
     );
 
     await tester.longPress(find.byKey(Key('mannequin-part-${target.id}')));
@@ -367,7 +384,7 @@ void main() {
       tester.widget<Text>(find.byKey(const Key('fitting-focus-label'))).data,
       '定位：上身外层',
     );
-    // 右栏：清洗中的件不列；已穿在身上的件不列；厚羽绒服在列。
+    // 右栏：清洗中的件不列；已穿在身上的件不列；薄外套/厚羽绒服在列。
     expect(
       find.byKey(Key('fitting-item-${toWash.id}')),
       findsNothing,
@@ -381,8 +398,8 @@ void main() {
     expect(find.byKey(Key('fitting-item-${candidate.id}')), findsOneWidget);
 
     await dragItemToZone(tester, candidate.id, 'upper');
-    // 替换生效：右栏/摘要更新；-10℃ 这套（薄长袖 + 厚外套抓绒 + 厚羽绒服 +
-    // 加绒冬裤）+ 小羽绒替换厚羽绒 = 上身略薄 → 可能偏冷；保暖 0.60 / 需要 0.63 clo。
+    // 替换生效：右栏/摘要更新；-10℃ 这套（薄长袖 + 卫衣 + 小羽绒 + 加绒冬裤）+
+    // 薄外套替换小羽绒 = 上身偏薄 → 可能偏冷；保暖 0.50 / 需要 0.57 clo。
     expect(
       find.byKey(Key('fitting-item-${candidate.id}')),
       findsNothing,
@@ -395,18 +412,18 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('保暖 0.60 / 需要 0.63 clo'), findsOneWidget);
-    expect(find.text('上身略薄，建议加一件'), findsOneWidget);
+    expect(find.text('保暖 0.50 / 需要 0.57 clo'), findsOneWidget);
+    expect(find.text('上身偏薄，建议加一件'), findsOneWidget);
     final log = await OutfitRepository(db).today(outfitDateKey(now));
     expect(log!.isManual, isTrue);
-    expect(log.rNeed, closeTo(0.62625, 1e-9));
-    expect(log.rWear, closeTo(0.6013801171875001, 1e-9));
+    expect(log.rNeed, closeTo(0.56625, 1e-9));
+    expect(log.rWear, closeTo(0.500240625, 1e-9));
     final items = await db.select(db.outfitItems).get();
-    expect(items.map((e) => e.nameSnapshot), contains('小羽绒外套'));
+    expect(items.map((e) => e.nameSnapshot), contains('薄外套'));
     expect(
       items.map((e) => e.nameSnapshot),
       isNot(contains(firstOuter.name)),
-      reason: '被换下的厚羽绒服回衣柜',
+      reason: '被换下的小羽绒外套回衣柜',
     );
 
     // 完成回首页：手动卡显示冷热结论 +「手动」徽标 + 非阻塞提示；旧固定
@@ -483,6 +500,7 @@ void main() {
     // 按钮进入不带定位。
     expect(find.byKey(const Key('fitting-focus-label')), findsNothing);
 
+    await openGroup(tester, 'upperOuter');
     final from = tester.getCenter(
       find.byKey(Key('fitting-item-${candidate.id}')),
     );
@@ -526,7 +544,7 @@ void main() {
     final target = view.firstInSlot(OutfitPartSlot.upperOuter)!;
     final used = view.parts.map((p) => p.id).toSet();
     final candidate = (await availableClothes(tester)).firstWhere(
-      (c) => c.name == '小羽绒外套' && !used.contains(c.id),
+      (c) => c.name == '薄外套' && !used.contains(c.id),
     );
 
     await tester.tap(find.byKey(const Key('outfit-fitting-button')));
@@ -596,7 +614,7 @@ void main() {
     final view = OutfitView.fromRecommendation(rec);
     final used = view.parts.map((p) => p.id).toSet();
     final candidate = (await availableClothes(tester)).firstWhere(
-      (c) => c.name == '小羽绒外套' && !used.contains(c.id),
+      (c) => c.name == '薄外套' && !used.contains(c.id),
     );
 
     await tester.tap(find.byKey(const Key('outfit-fitting-button')));
@@ -618,9 +636,14 @@ void main() {
     expect(await repo.manualView(now), isNull);
     final log = await repo.today(outfitDateKey(now));
     expect(log!.isManual, isFalse);
-    // 推荐第 1 套 = 薄长袖 + 厚外套（抓绒）+ 小羽绒外套 + 加绒冬裤（探针夹具）；
-    // 手动套里的卫衣不应再出现在卡上；手动徽标也消失。
-    expect(find.text('卫衣'), findsNothing, reason: '推荐第 1 套不含手动套的卫衣');
+    // 手动套后按「换一套」跳到推荐第 2 套（2/6）= 保暖秋衣 + 薄外套 + 小羽绒
+    // 外套 + 加绒冬裤（DB 口径）；手动套里的薄长袖/卫衣不应再出现在卡上。
+    expect(
+      find.text('小羽绒外套'),
+      findsOneWidget,
+      reason: '换一套后的推荐含小羽绒外套',
+    );
+    expect(find.text('卫衣'), findsNothing, reason: '换一套后的推荐不含手动套的卫衣');
     expect(find.byKey(const Key('outfit-manual-badge')), findsNothing);
     expect(find.byKey(const Key('outfit-manual-hint')), findsNothing);
     expect(find.byKey(const Key('outfit-feedback-locked-hint')), findsNothing);

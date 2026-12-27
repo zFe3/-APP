@@ -1293,9 +1293,10 @@ void main() {
         weather: weather,
         rBias: -0.05,
       );
-      expect(plain.rNeed, closeTo(0.42, 1e-9));
-      expect(raised.rNeed, closeTo(0.52, 1e-9));
-      expect(lowered.rNeed, closeTo(0.37, 1e-9));
+      // R27 −0.06：10℃ 无风 torso 0.42 − 0.06 = 0.36；rBias 在 offset 之后再叠加。
+      expect(plain.rNeed, closeTo(0.36, 1e-9));
+      expect(raised.rNeed, closeTo(0.46, 1e-9));
+      expect(lowered.rNeed, closeTo(0.31, 1e-9));
       expect(plain.rWear, closeTo(0.159, 1e-9));
       expect(raised.rWear, closeTo(plain.rWear, 1e-12), reason: '偏置不改供给');
       expect(lowered.rWear, closeTo(plain.rWear, 1e-12));
@@ -1326,7 +1327,7 @@ void main() {
       final rec = recAt(-10);
       final view = OutfitView.fromRecommendation(rec);
       final mid = view.firstInSlot(OutfitPartSlot.upperMid)!;
-      expect(mid.id, 'out-coat', reason: '-10℃ 推荐套的中层是厚外套（抓绒）');
+      expect(mid.id, 'out-light', reason: '-10℃ 推荐套的中层是薄外套');
 
       final edit = planFittingRemove(view, mid.id);
       final ev = evaluateFitting(
@@ -1334,16 +1335,22 @@ void main() {
         context: ctx,
         weather: weatherOf(d),
       );
-      expect(ev.rNeed, closeTo(rec.solution.rNeed, 1e-9), reason: '需求只由天气/偏置决定');
-      expect(ev.rNeed, closeTo(0.62625, 1e-9));
+      // R27 −0.06：整推荐套 binding 是腿（0.28），卸掉中层后 binding 变躯干；
+      // 躯干需求 = torsoThermal(−10) + 0.04×0.15625 − 0.06 = 0.56625。
+      expect(ev.rNeed, closeTo(0.56625, 1e-9));
+      expect(
+        ev.rNeed,
+        closeTo(const ThermalParams().needLo(BodyZone.torso, -10, 0.15625), 1e-9),
+        reason: '需求只由天气/偏置决定（此刻 binding 是躯干）',
+      );
       expect(ev.rWear, lessThan(ev.rNeed));
-      expect(ev.rWear, closeTo(0.42644, 1e-4));
+      expect(ev.rWear, closeTo(0.45851, 1e-4));
       expect(ev.detailLabel, '上身偏薄，建议加一件');
       expect(ev.conclusion, FittingConclusion.cold);
       expect(ev.conclusionLabel, '可能偏冷');
       expect(ev.suggestion, '上身偏薄，建议加一件');
       expect(ev.suggestion, contains('建议加一件'));
-      expect(ev.warmthLine, '保暖 0.43 / 需要 0.63 clo');
+      expect(ev.warmthLine, '保暖 0.46 / 需要 0.57 clo');
       expect(
         ev.warmthLine,
         '保暖 ${ev.rWear.toStringAsFixed(2)} / 需要 ${ev.rNeed.toStringAsFixed(2)} clo',
@@ -1375,7 +1382,7 @@ void main() {
       expect(ev.ruleViolations, isEmpty);
       expect(ev.rNeed, closeTo(rec.solution.rNeed, 1e-9));
       expect(ev.rWear, closeTo(rec.solution.rWear, 1e-9));
-      expect(ev.warmthLine, '保暖 0.33 / 需要 0.15 clo');
+      expect(ev.warmthLine, '保暖 0.36 / 需要 0.09 clo');
     });
 
     test('偏热：20℃ 推荐套加厚羽绒外层 → 可能偏热、上身偏厚，可以减一件', () {
@@ -1397,8 +1404,8 @@ void main() {
         weather: weatherOf(d),
       );
       expect(ev.rNeed, closeTo(rec.solution.rNeed, 1e-9));
-      expect(ev.rNeed, closeTo(0.16625, 1e-9));
-      expect(ev.rWear, closeTo(0.52098, 1e-4));
+      expect(ev.rNeed, closeTo(0.10625, 1e-9));
+      expect(ev.rWear, closeTo(0.48891, 1e-4));
       expect(ev.rWear, greaterThan(ev.rNeed));
       expect(ev.detailLabel, '上身偏厚，可以减一件');
       expect(ev.conclusion, FittingConclusion.hot);
@@ -1427,14 +1434,15 @@ void main() {
       expect(thin.suggestion, contains('建议加一件'));
       expect(thin.conclusion, FittingConclusion.cold);
 
-      // 略薄：18℃ 保暖秋衣 + 厚裤 + 鞋 → 缺 0.028 clo
+      // R27 −0.06：18℃ 保暖秋衣 + 厚裤 已不薄（0.16 < 0.192）；改用 17℃ 薄长袖 +
+      // 厚裤 → 躯干缺 0.035 clo（0.005 < 缺 < 0.04）→ 保留「略薄」档。
       final slightlyThin = evaluate(
         viewOf([
-          part('top-thermal', OutfitPartSlot.upperInner),
+          part('top-longtee', OutfitPartSlot.upperInner),
           part('bot-thick', OutfitPartSlot.lowerOuter),
           shoe,
         ]),
-        feels: 18,
+        feels: 17,
       );
       expect(slightlyThin.detailLabel, '上身略薄');
       expect(slightlyThin.suggestion, '上身略薄，建议加一件');
@@ -1512,7 +1520,7 @@ void main() {
     test('全空→缺上衣+缺下装+缺鞋、结论偏冷、建议提缺件；只有下装→缺上衣；只有鞋→不报缺鞋', () {
       final empty = evaluate(viewOf(const []), feels: 10);
       expect(empty.rWear, 0);
-      expect(empty.rNeed, closeTo(0.42, 1e-9));
+      expect(empty.rNeed, closeTo(0.36, 1e-9));
       expect(empty.missing, ['缺上衣', '缺下装', '缺鞋']);
       expect(empty.conclusion, FittingConclusion.cold);
       expect(empty.conclusionLabel, '可能偏冷');
@@ -1521,7 +1529,7 @@ void main() {
       expect(empty.suggestion, contains('缺下装'));
       expect(empty.ruleViolations, isEmpty);
       expect(empty.accessoryLines, isEmpty);
-      expect(empty.warmthLine, '保暖 0.00 / 需要 0.42 clo');
+      expect(empty.warmthLine, '保暖 0.00 / 需要 0.36 clo');
 
       // 只有下装：缺上衣 + 缺鞋，不报缺下装 / 缺外层
       final bottomOnly = evaluate(
@@ -1556,7 +1564,9 @@ void main() {
         ['缺下装', '缺鞋'],
         reason: '暖天单穿长袖不应把「缺下装」误报成缺外层',
       );
-      expect(warm.detailLabel, '下身略薄');
+      // R27 −0.06：25℃ 躯干/腿需求都夹到 0 → binding 退化为中性 fit（取首区实际
+      // 供给 0.159），躯干超带沿 0.159−0.12=0.039 → 穿得略厚。
+      expect(warm.detailLabel, '上身略厚');
       expect(warm.conclusion, FittingConclusion.cold, reason: '缺下装 → 按缺核心件处理');
 
       // 冷天穿上长裤和鞋、上身仍只有内层：只缺外层
@@ -1656,8 +1666,8 @@ void main() {
         wind: 3,
       );
       expect(ghost.missing, isEmpty);
-      // rNeed 取最吃紧部位：10℃ 时胳膊超带的余量最大，binding = 胳膊
-      expect(ghost.rNeed, closeTo(0.154, 1e-9));
+      // rNeed 取最吃紧部位：10℃ 时 binding = 胳膊（armsThermal 0.154 − 0.06 = 0.094）
+      expect(ghost.rNeed, closeTo(0.094, 1e-9));
       expect(ghost.rWear, greaterThan(0));
       expect(ghost.detailLabel, isNotEmpty);
       expect(ghost.ruleViolations, isEmpty, reason: '幽灵外层按 outerLight 兜底，10℃ 不触发规则');
@@ -1691,7 +1701,7 @@ void main() {
         ]),
         feels: 10,
       );
-      expect(dup.rNeed, closeTo(0.154, 1e-9));
+      expect(dup.rNeed, closeTo(0.094, 1e-9));
       expect(dup.rWear, greaterThan(0));
       expect(dup.detailLabel, isNotEmpty);
       expect(dup.ruleViolations, isEmpty);
@@ -1803,7 +1813,8 @@ void main() {
       final view = OutfitView.fromRecommendation(rec);
 
       // DB 件 id 是 c*/s*；内置配件 acc-* 没有 DB 行
-      expect(view.parts.map((p) => p.id), containsAll(['c2', 'c4', 'c9', 'c14', 'c15', 'c17', 'c16']));
+      // R27 −0.06：−10℃ 外层由 c9 厚羽绒服变为 c8 小羽绒外套（其余 c2/c4/c14/配件/鞋不变）。
+      expect(view.parts.map((p) => p.id), containsAll(['c2', 'c4', 'c8', 'c14', 'c15', 'c17', 'c16']));
       expect(view.shoe!.id, startsWith('s'));
       expect(ctx.isRealId('c1'), isTrue);
       expect(ctx.isRealId('s1'), isTrue);
@@ -1849,15 +1860,15 @@ void main() {
 
       // 卸下真实外层：parts 去掉、removed 正确、位置变空
       final outer = view.firstInSlot(OutfitPartSlot.upperOuter)!;
-      expect(outer.id, 'c9');
+      expect(outer.id, 'c8');
       final edit = planFittingRemove(view, outer.id);
       expect(edit.changed, isTrue);
       expect(edit.slot, isNull);
       expect(edit.added, isNull);
-      expect(edit.removed.map((p) => p.id), ['c9']);
+      expect(edit.removed.map((p) => p.id), ['c8']);
       expect(
         edit.parts.map((p) => p.id),
-        view.parts.where((p) => p.id != 'c9').map((p) => p.id),
+        view.parts.where((p) => p.id != 'c8').map((p) => p.id),
       );
       expect(edit.parts.any((p) => p.slot == OutfitPartSlot.upperOuter), isFalse);
 
@@ -1962,7 +1973,7 @@ void main() {
       final before = evaluateFitting(view: baseView, context: ctx, weather: weather);
       expect(before.accessoryLines, ['头颈偏薄，建议戴帽子或围巾', '手偏冷，建议戴手套']);
       expect(before.missing, ['缺外层']);
-      expect(before.rNeed, closeTo(0.53, 1e-9));
+      expect(before.rNeed, closeTo(0.47, 1e-9));
       expect(before.rWear, closeTo(0.159, 1e-9));
 
       // 只戴毛线帽：头颈已保暖、手仍偏冷
@@ -2258,7 +2269,7 @@ void main() {
       final innerEv = evaluate(innerView, feels: 20, context: ctx);
       final rBase = const ThermalParams().warmR(4);
       final rMid = const ThermalParams().warmR(5);
-      expect(midEv.rNeed, closeTo(0.16, 1e-9));
+      expect(midEv.rNeed, closeTo(0.1, 1e-9));
       expect(
         midEv.rWear,
         closeTo(rBase + rMid * midLayerScale, 1e-9),
@@ -2271,17 +2282,19 @@ void main() {
       );
       expect(midEv.rWear, lessThan(innerEv.rWear));
 
-      // 25℃：腿是唯一 binding；秋裤(0.6) vs 不穿
+      // R27 −0.06：25℃ 三区需求都夹到 0，evaluateFitting 没有 binding 区，
+      // 改用 23.5℃：躯干需求 0.008（≤0.02 不参与 binding）、腿 0.029 是唯一 binding；
+      // 秋裤(0.6) vs 不穿。
       final pants = viewOf([part('bot-thick', OutfitPartSlot.lowerOuter)]);
       final pantsInner = viewOf([
         part('bot-thick', OutfitPartSlot.lowerOuter),
         part('bot-thermal', OutfitPartSlot.lowerInner),
       ]);
-      final pantsEv = evaluate(pants, feels: 25, context: ctx);
-      final pantsInnerEv = evaluate(pantsInner, feels: 25, context: ctx);
+      final pantsEv = evaluate(pants, feels: 23.5, context: ctx);
+      final pantsInnerEv = evaluate(pantsInner, feels: 23.5, context: ctx);
       final rThick = const ThermalParams().warmR(7);
       final rThermal = const ThermalParams().warmR(5);
-      expect(pantsEv.rNeed, closeTo(0.0203125, 1e-9));
+      expect(pantsEv.rNeed, closeTo(0.0288671875, 1e-9));
       expect(pantsEv.rWear, closeTo(rThick, 1e-9), reason: '腿是 binding → rWear = 腿实际供给');
       expect(
         pantsInnerEv.rWear,
@@ -2317,7 +2330,7 @@ void main() {
       expect(shortDown.conclusion, FittingConclusion.cold);
       expect(shortDown.conclusionLabel, '可能偏冷');
       expect(shortDown.suggestion, '胳膊偏薄，建议加一件');
-      expect(shortDown.rNeed, closeTo(0.364, 1e-9));
+      expect(shortDown.rNeed, closeTo(0.304, 1e-9));
       expect(shortDown.rWear, closeTo(0.25995, 1e-9));
 
       // 短袖 + 壳叠在 upperShell（推荐里「壳罩羽绒」的位置）

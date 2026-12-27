@@ -377,7 +377,12 @@ void main() {
 
       expect(biased.solution.rNeed, lessThan(plain.solution.rNeed));
       expect(biased.solution.rNeed, greaterThan(0));
-      expect(biased.solution.outer, isNotNull, reason: '−5℃ 再怎么说热也得有外套');
+      // R27 −0.06：−5℃ 再叠加 −0.30 偏置后需求只够「薄长袖 + 卫衣 + 薄裤」，
+      // 不再强求外套；但仍不该退化成短袖过冬——保留长袖 + 至少一层叠穿。
+      expect(biased.solution.base.sleeve, Sleeve.long,
+          reason: '−5℃ 再怎么说热也不该穿短袖');
+      expect(biased.solution.garments.length, greaterThanOrEqualTo(2),
+          reason: '−5℃ 再怎么说热也得有内搭 + 至少一层');
     });
 
     test('偏置只作用于上身和下身，不让头和手跟着变', () {

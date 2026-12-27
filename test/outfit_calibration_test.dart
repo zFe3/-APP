@@ -113,7 +113,7 @@ void main() {
         HourlyPoint(
           localTime: DateTime(2026, 12, 21, h),
           tempC: -8,
-          feelsC: -10,
+          feelsC: -12,
           humidityPct: 45,
           windScale: 3,
           windSpeedMs: 5,
@@ -124,9 +124,9 @@ void main() {
       status: WeatherLoadStatus.fresh,
       weather: MergedWeather(
         hours: hours,
-        feelsUsed: -10,
-        feelsRef: -10,
-        feelsQw: -10,
+        feelsUsed: -12,
+        feelsRef: -12,
+        feelsQw: -12,
         sourceDelta: 0,
         tempDelta: 0,
         confidence: Confidence.high,
@@ -984,7 +984,7 @@ void main() {
       expect(vote1.dayKey, outfitDateKey(now));
       expect(vote1.cityId, isNull, reason: '夹具无城市 → cityId=null');
 
-      // 重算后（-10℃ 夹具会换套 → 旧 key 失效）提示条仍在：靠校准结果继续显示。
+      // 重算后（-12℃ 夹具会换套 → 旧 key 失效）提示条仍在：靠校准结果继续显示。
       final rec1 = await currentRec(tester);
       expect(
         outfitVoteKey(rec1),
@@ -1564,7 +1564,7 @@ void main() {
       await tester.tap(find.byKey(const Key('outfit-feedback-slightlyCold')));
       await tester.pumpAndSettle();
 
-      // 换套：-10℃ 夹具下按新偏置重算会换一套，旧 key 失效。
+      // 换套：-12℃ 夹具下按新偏置重算会换一套，旧 key 失效。
       final rec1 = await currentRec(tester);
       expect(
         outfitVoteKey(rec1),

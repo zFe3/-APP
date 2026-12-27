@@ -3,24 +3,13 @@ import 'package:student_overview/core/constants/enums.dart';
 import 'package:student_overview/domain/demo_wardrobe.dart';
 import 'package:student_overview/domain/models.dart';
 import 'package:student_overview/domain/outfit_candidates.dart';
-import 'package:student_overview/domain/outfit_service.dart';
 import 'package:student_overview/domain/outfit_view.dart';
-import 'package:student_overview/domain/weather_digest.dart';
 
 /// R18 W4：上身内外层分组候选（`upperLayerCandidates`）领域测试。
 ///
 /// 外层 = upperOuter + upperShell，内层 = upperInner + upperMid；同槽位换件、
 /// 按占用槽位分组、只列传入的可穿集合、排除当前已穿、不增删层。
 void main() {
-  OutfitView coldView() {
-    final rec = const OutfitService().recommend(
-      digest: const WeatherDigest(feels: -10, windScale: 3, precipProb: 20),
-      wardrobe: demoWardrobe,
-      shoes: demoShoes,
-    )!;
-    return OutfitView.fromRecommendation(rec);
-  }
-
   OutfitView viewOf(List<OutfitPartView> parts) => OutfitView(
     parts: parts,
     fitLabel: '刚刚好',
@@ -35,6 +24,15 @@ void main() {
       outfitPartFromClothing(item, slot);
 
   ClothingItem demo(String id) => demoWardrobe.firstWhere((c) => c.id == id);
+
+  /// 固定夹具：不依赖推荐输出（R27 −0.06 后 −10℃ 推荐套已变）；用旧推荐套
+  /// 薄长袖 + 厚外套（抓绒）+ 小羽绒外套 + 加绒冬裤，候选分组语义不变。
+  OutfitView coldView() => viewOf([
+        partOf(demo('top-longtee'), OutfitPartSlot.upperInner),
+        partOf(demo('out-coat'), OutfitPartSlot.upperMid),
+        partOf(demo('out-down-s'), OutfitPartSlot.upperOuter),
+        partOf(demo('bot-winter'), OutfitPartSlot.lowerOuter),
+      ]);
 
   /// 所有候选都来自传入的 wardrobe，且排除当前套已穿件。
   void expectOnlyAvailableAndNotWorn({

@@ -106,11 +106,28 @@ void main() {
     return deck.first;
   }
 
+  Future<void> openGroup(WidgetTester tester, String group) async {
+    final door = find.byKey(const Key('fitting-wardrobe-door'));
+    if (door.evaluate().isNotEmpty) {
+      await tester.tap(door);
+      await tester.pumpAndSettle();
+    }
+    final cats = find.byKey(const Key('fitting-wardrobe-categories'));
+    if (cats.evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(Key('fitting-group-$group')));
+      await tester.pumpAndSettle();
+    }
+  }
+
   Future<void> dragItemToZone(
     WidgetTester tester,
     String itemId,
-    String zone,
-  ) async {
+    String zone, {
+    String group = 'upperOuter',
+  }) async {
+    if (find.byKey(Key('fitting-item-$itemId')).evaluate().isEmpty) {
+      await openGroup(tester, group);
+    }
     final from = tester.getCenter(find.byKey(Key('fitting-item-$itemId')));
     final to = tester.getCenter(find.byKey(Key('fitting-zone-$zone')));
     final gesture = await tester.startGesture(from);
@@ -241,7 +258,7 @@ void main() {
     final view = OutfitView.fromRecommendation(await currentRec(tester));
     expect(
       view.parts.map((p) => p.name),
-      containsAll(<String>['保暖秋衣', '牛仔裤']),
+      containsAll(<String>['薄长袖', '薄裤子']),
       reason: '20℃ 推荐套不含外套（探针夹具）',
     );
     final used = view.parts.map((p) => p.id).toSet();
@@ -253,7 +270,7 @@ void main() {
     await tester.pumpAndSettle();
     await dragItemToZone(tester, down.id, 'upper');
 
-    // 位置兼容 → 放行；按现有评估：rWear 0.52098... / rNeed 0.16625 → 上身偏厚 → 可能偏热。
+    // 位置兼容 → 放行；按现有评估：rWear 0.48890... / rNeed 0.10625 → 上身偏厚 → 可能偏热。
     expect(
       find.descendant(
         of: find.byKey(const Key('fitting-summary')),
@@ -261,7 +278,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('保暖 0.52 / 需要 0.17 clo'), findsOneWidget);
+    expect(find.text('保暖 0.49 / 需要 0.11 clo'), findsOneWidget);
     expect(find.text('上身偏厚，可以减一件'), findsOneWidget);
     expect(
       find.textContaining('20℃ 以上不用穿羽绒'),
@@ -275,8 +292,8 @@ void main() {
     );
     final log = await OutfitRepository(db).today(outfitDateKey(now));
     expect(log!.isManual, isTrue);
-    expect(log.rNeed, closeTo(0.16625, 1e-9));
-    expect(log.rWear, closeTo(0.520980703125, 1e-9));
+    expect(log.rNeed, closeTo(0.10625, 1e-9));
+    expect(log.rWear, closeTo(0.488908828125, 1e-9));
 
     await closeFitting(tester);
     // 手动卡：冷热结论 +「手动」徽标 + 非阻塞提示；不再显示固定「手动搭配」。
@@ -289,8 +306,8 @@ void main() {
     final manual = await containerOf(tester).read(manualOutfitProvider.future);
     expect(manual, isNotNull);
     expect(manual!.fitLabel, '可能偏热');
-    expect(manual.rNeed, closeTo(0.16625, 1e-9));
-    expect(manual.rWear, closeTo(0.520980703125, 1e-9));
+    expect(manual.rNeed, closeTo(0.10625, 1e-9));
+    expect(manual.rWear, closeTo(0.488908828125, 1e-9));
 
     // 重启（新 ProviderScope）：手动套经 manualView 重算，仍显示可能偏热 + 手动。
     await pumpHome(tester, feels: 20, temp: 22);
@@ -307,25 +324,25 @@ void main() {
     await pumpHome(tester);
     final firstView = OutfitView.fromRecommendation(await currentRec(tester));
     final wornDown = firstView.firstInSlot(OutfitPartSlot.upperOuter)!;
-    expect(wornDown.name, '厚羽绒服');
+    expect(wornDown.name, '小羽绒外套');
     final used = firstView.parts.map((p) => p.id).toSet();
     final replacement = (await availableClothes(tester)).firstWhere(
-      (c) => c.name == '小羽绒外套' && !used.contains(c.id),
+      (c) => c.name == '薄外套' && !used.contains(c.id),
     );
 
-    // 第一次：拖小羽绒外套替换厚羽绒服 → 可能偏冷；回首页成手动套。
+    // 第一次：拖薄外套替换小羽绒外套 → 可能偏冷；回首页成手动套。
     await tester.tap(find.byKey(const Key('outfit-fitting-button')));
     await tester.pumpAndSettle();
     await dragItemToZone(tester, replacement.id, 'upper');
     await closeFitting(tester);
-    expect(find.text('小羽绒外套'), findsOneWidget);
+    expect(find.text('薄外套'), findsOneWidget);
 
     // 第二次：从手动套进试衣间。
     await tester.tap(find.byKey(const Key('outfit-fitting-button')));
     await tester.pumpAndSettle();
     expect(find.byType(FittingRoomPage), findsOneWidget);
-    // 初始摘要 = 当前手动套的评估（-10℃ 小羽绒版 = 上身略薄 → 可能偏冷 / 0.60 vs 0.63）。
-    expect(find.text('保暖 0.60 / 需要 0.63 clo'), findsOneWidget);
+    // 初始摘要 = 当前手动套的评估（-10℃ 薄外套版 = 上身偏薄 → 可能偏冷 / 0.50 vs 0.57）。
+    expect(find.text('保暖 0.50 / 需要 0.57 clo'), findsOneWidget);
     expect(
       find.descendant(
         of: find.byKey(const Key('fitting-summary')),
@@ -333,7 +350,8 @@ void main() {
       ),
       findsOneWidget,
     );
-    // 右栏：已穿的小羽绒外套不在列；被换下的厚羽绒服回列可再穿。
+    // 右栏：已穿的薄外套不在列；被换下的小羽绒外套回列可再穿。
+    await openGroup(tester, 'upperOuter');
     expect(find.byKey(Key('fitting-item-${replacement.id}')), findsNothing);
     expect(find.byKey(Key('fitting-item-${wornDown.id}')), findsOneWidget);
     await closeFitting(tester);
