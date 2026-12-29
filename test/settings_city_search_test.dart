@@ -99,6 +99,26 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  String currentCity(WidgetTester tester) => tester
+      .widget<Text>(find.byKey(const ValueKey('city-current-label')))
+      .data!;
+
+  /// 行式城市（R28 2B）：`city-search-open` 是「当前城市」整行，选中后值写
+  /// 行尾 `city-current-label`，不再有「当前城市：」前缀。
+  void expectCurrentCity(WidgetTester tester, String name) {
+    expect(
+      find.byKey(const ValueKey('city-current-label')),
+      findsOneWidget,
+      reason: '当前城市值应在「当前城市」行尾',
+    );
+    expect(currentCity(tester), name);
+    expect(
+      find.textContaining('当前城市：'),
+      findsNothing,
+      reason: '行式城市不再有「当前城市：」前缀',
+    );
+  }
+
   testWidgets('搜索空输入：提示「请输入城市名」，不发请求、不写库', (tester) async {
     await seedProfile(db, notifyEnabled: false);
     final requests = <Uri>[];
@@ -176,7 +196,7 @@ void main() {
       city.id,
     );
 
-    expect(find.text('当前城市：大连'), findsOneWidget);
+    expectCurrentCity(tester, '大连');
     expect(find.text('已切换到：大连'), findsOneWidget);
     expect(calls.weather, 2, reason: '选城市后天气应重算');
     expect(calls.outfit, 2, reason: '穿搭随天气重算');
@@ -223,7 +243,7 @@ void main() {
     expect(cities.single.name, '朝阳');
     expect(cities.single.admArea, '北京市 · 中国');
     expect(cities.single.remoteId, '1002');
-    expect(find.text('当前城市：朝阳'), findsOneWidget);
+    expectCurrentCity(tester, '朝阳');
 
     // 再搜一次选辽宁朝阳：同名不同省必须新建一行，不能复用北京那行。
     await openSearch(tester);
@@ -238,6 +258,7 @@ void main() {
     final profile = await db.select(db.userProfiles).getSingle();
     final defaultCity = cities.firstWhere((c) => c.id == profile.defaultCityId);
     expect(defaultCity.admArea, '辽宁省 · 中国');
+    expectCurrentCity(tester, '朝阳');
     expect(find.text('已切换到：朝阳'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
@@ -298,7 +319,7 @@ void main() {
       (await db.select(db.userProfiles).getSingle()).defaultCityId,
       isNull,
     );
-    expect(find.text('当前城市：未选择'), findsOneWidget);
+    expectCurrentCity(tester, '未选择');
     expect(find.textContaining('已切换到'), findsNothing);
     expect(tester.takeException(), isNull);
   });

@@ -104,7 +104,7 @@ final Map<HelpPage, List<HelpEntry>> pageHelpEntries = {
     HelpEntry(
       icon: UnipageIcons.laundryBasket,
       title: '脏衣篓',
-      body: '点「脏衣篓」看清洗和晾晒；在试衣间把不穿的衣服拖进脏衣篓，锁定后只标「待洗」不补位。',
+      body: '点「脏衣篓」看清洗和晾晒；在衣橱里点「更多」→「放进脏衣篓」，锁定后仍可放，解锁后重算。',
     ),
   ],
   HelpPage.timetable: const [
@@ -244,7 +244,7 @@ final Map<HelpPage, List<HelpEntry>> pageHelpEntries = {
     HelpEntry(
       icon: UnipageIcons.laundryBasket,
       title: '怎么把衣服放进来',
-      body: '在试衣间概览点已穿清单/衣柜门进三栏，把不穿的衣服拖进脏衣篓；或在衣橱的「更多」里点「放进脏衣篓」。',
+      body: '在衣橱里点衣服或鞋右侧的「更多」→「放进脏衣篓」；锁定后也能放，解锁后会重新搭配。',
     ),
   ],
   HelpPage.settings: const [
@@ -370,8 +370,8 @@ final List<HelpCenterTopic> _helpCenterTopics = [
       ),
       HelpEntry(
         icon: UnipageIcons.lock,
-        title: '锁定后拖进脏衣篓为什么只标「待洗」？',
-        body: '锁定的是今天定好的整套搭配，不会自动补位；在试衣间三栏把衣服拖进脏衣篓只标「待洗」留在原位，解锁后才会重新搭配。',
+        title: '锁定后还能放进脏衣篓吗？',
+        body: '可以。锁定的是今天定好的整套搭配，不会自动补位；在衣橱「更多」里点「放进脏衣篓」仍可用，衣服标「待洗」，解锁后才会重新搭配。',
       ),
       HelpEntry(
         icon: UnipageIcons.bell,

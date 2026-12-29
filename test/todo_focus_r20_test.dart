@@ -15,7 +15,7 @@ import 'package:student_overview/features/onboarding/onboarding_page.dart';
 import 'package:student_overview/features/todo/todo_page.dart';
 
 import 'support/focus_fakes.dart';
-import 'package:student_overview/app/icons/phosphor_icons.dart';
+import 'package:student_overview/app/icons/unipage_icons.dart';
 
 /// secure storage 在 widget test 里没有平台通道，用内存实现替身。
 class _FakeStore implements CredentialStore {
@@ -75,7 +75,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('待办：错误态保留「待办加载失败 / 重试」；空态 + FAB 在', (tester) async {
+  testWidgets('待办：错误态保留「待办加载失败 / 重试」；空态 + 顶栏 + 在', (tester) async {
     useSize(tester, const Size(420, 950));
     await tester.pumpWidget(
       ProviderScope(
@@ -97,11 +97,20 @@ void main() {
     await pumpTodo(tester);
     expect(find.byKey(const Key('todo-empty')), findsOneWidget);
     expect(find.text('还没有待办'), findsOneWidget);
-    expect(find.text('添加待办'), findsOneWidget, reason: '空态只有 FAB 上的添加待办');
+    // §5-5：空库仍渲染专注小条 + 本周进度（空态在其下方；引导第 4 步锚点可用）。
+    expect(find.byKey(const Key('todo-focus-strip')), findsOneWidget);
+    expect(find.byKey(const Key('todo-week-progress')), findsOneWidget);
+    // 顶栏 `+` 为纯图标：tooltip 不参与 find.text，空态文案也不再含「添加待办」。
+    expect(find.text('添加待办'), findsNothing);
+    final add = find.byKey(const Key('todo-add-fab'));
+    expect(add, findsOneWidget);
+    expect(tester.widget(add), isA<MochiCircleIconButton>());
     expect(
-      tester.widget(find.byKey(const Key('todo-add-fab'))),
-      isA<FloatingActionButton>(),
+      find.descendant(of: find.byType(AppBar), matching: add),
+      findsOneWidget,
+      reason: '＋ 已从 FAB 移到顶栏',
     );
+    expect(find.byType(FloatingActionButton), findsNothing);
   });
 
   testWidgets('待办：分组头 Key 在标题 Text 上；行卡 AppCard 无整卡按压、行高紧凑、内容区可进编辑', (
@@ -146,7 +155,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: row, matching: find.byIcon(PhosphorRegular.caretRight)),
+      find.descendant(of: row, matching: find.byIcon(UnipageIcons.chevronRight)),
       findsOneWidget,
     );
 

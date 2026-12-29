@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:student_overview/app/shell_tab.dart';
 import 'package:student_overview/data/db/app_database.dart';
 import 'package:student_overview/features/guide/guide_anchors.dart';
 import 'package:student_overview/features/guide/guide_content.dart';
@@ -8,6 +9,7 @@ import 'package:student_overview/features/home/home_page.dart';
 import 'package:student_overview/features/onboarding/onboarding_page.dart';
 import 'package:student_overview/features/settings/settings_page.dart';
 import 'package:student_overview/features/timetable/timetable_page.dart';
+import 'package:student_overview/features/todo/todo_page.dart';
 
 import 'guide_test_support.dart';
 
@@ -20,7 +22,8 @@ import 'guide_test_support.dart';
 /// - 老用户不自动弹 → 设置「新手引导」重放（可重复、不写库）；
 /// - 首页「?」帮助弹层 → 重看引导；
 /// - 空库端到端：onboarding 定位选城 → 开始使用 → 首页自动弹引导；
-/// - 课表步 push/pop 路由联动；锚点测量（guide-spotlight 的洞）。
+/// - 课表/待办步按 Tab 切换（五 Tab 壳层）；锚点测量（guide-spotlight 的洞）；
+///   末步高亮底栏、完成后回「今天」Tab。
 void main() {
   late AppDatabase db;
 
@@ -66,40 +69,54 @@ void main() {
     await tapGuidePrev(tester);
     expectGuideStep(tester, 0);
 
-    // 重新走到第 5 步：0→1→2（课表）→3（待办/专注）→4（衣柜/设置）。
+    // 重新走到第 5 步：0→1→2（课表 Tab）→3（待办 Tab：专注+进度）→4（今天底栏）。
     await tapGuideNext(tester);
     expectGuideStep(tester, 1);
     await tapGuideNext(tester);
     expectGuideStep(tester, 2);
-    expect(find.byType(TimetablePage), findsOneWidget, reason: '第 3 步应自动进入课表页');
+    expect(find.byType(TimetablePage), findsOneWidget, reason: '第 3 步应切到课表 Tab');
+    expect(find.byType(HomePage), findsNothing, reason: '第 3 步课表 Tab 显示时今天页应隐藏');
     await tapGuideNext(tester);
     expectGuideStep(tester, 3);
-    expect(find.byType(TimetablePage), findsNothing, reason: '第 4 步应回首页');
+    expect(find.byType(TodoPage), findsOneWidget, reason: '第 4 步应切到待办 Tab');
+    expect(find.byType(HomePage), findsNothing, reason: '第 4 步待办 Tab 显示时今天页应隐藏');
+    expect(find.byType(TimetablePage), findsNothing, reason: '第 4 步应离开课表 Tab');
+    final todoAnchor = GuideAnchors.rectOf(GuideAnchorIds.todoFocusStrip);
+    final progressAnchor = GuideAnchors.rectOf(GuideAnchorIds.todoProgress);
+    expect(todoAnchor, isNotNull, reason: '待办步应量到专注小条锚点');
+    expect(progressAnchor, isNotNull, reason: '待办步应量到本周进度锚点');
     expect(
       spotlight(tester).holes,
-      hasLength(2),
-      reason: '第 4 步应量到待办 + 专注两个锚点（首页需滚到待办区）',
+      [todoAnchor, progressAnchor],
+      reason: '第 4 步应量到待办 Tab 的专注小条 + 本周进度两个锚点',
     );
     await tapGuideNext(tester);
     expectGuideStep(tester, 4);
+    expect(find.byType(HomePage), findsOneWidget, reason: '第 5 步应回到今天 Tab');
+    expect(find.byType(TodoPage), findsNothing, reason: '第 5 步应离开待办 Tab');
+    final bottomNav = GuideAnchors.rectOf(GuideAnchorIds.shellBottomNav);
+    expect(bottomNav, isNotNull, reason: '第 5 步应量到底栏锚点');
     expect(
       spotlight(tester).holes,
-      hasLength(2),
-      reason: '第 5 步应量到衣柜 + 设置两个 AppBar 锚点',
+      [bottomNav],
+      reason: '第 5 步应量到底栏（shellBottomNav）一个锚点',
     );
 
-    // 最后一步点「完成」→ 引导消失、回首页。
+    // 最后一步点「完成」→ 引导消失、回今天 Tab。
     await tapGuideNext(tester);
     expect(find.byKey(const Key('quick-start-guide')), findsNothing);
     expect(find.byType(HomePage), findsOneWidget);
     expect(find.byType(TimetablePage), findsNothing);
+    expect(find.byType(TodoPage), findsNothing);
+    expect(currentShellTab(tester), ShellTab.today, reason: '完成后回今天 Tab');
     final profile = await readGuideProfile(db);
     expect(profile.guideVersion, 1, reason: '首启完成写 guide_version=1');
     expect(profile.updatedAt.isAfter(kGuideSeedTime), isTrue);
 
-    // 重启（新 ProviderScope + 同一 DB）→ 不再自动弹。
+    // 重启（新 ProviderScope + 同一 DB）→ 不再自动弹；默认今天 Tab。
     await pumpGuideApp(tester, db: db);
     expect(find.byType(HomePage), findsOneWidget);
+    expect(currentShellTab(tester), ShellTab.today);
     expect(find.byKey(const Key('quick-start-guide')), findsNothing);
     expect(find.text(kGuideSteps.first.title), findsNothing);
     expect((await readGuideProfile(db)).guideVersion, 1);
@@ -127,17 +144,19 @@ void main() {
     expect(find.byType(HomePage), findsOneWidget);
     expect(find.byKey(const Key('quick-start-guide')), findsNothing);
 
-    // 第一次重放：首页 → 设置 → 新手引导 → 回首页弹第 1 步。
+    // 第一次重放：底栏「设置」Tab → 新手引导 → 切回今天 Tab 弹第 1 步。
     await openSettingsFromHome(tester);
     expect(find.byType(SettingsPage), findsOneWidget);
+    expect(currentShellTab(tester), ShellTab.settings);
     await tapSettingsGuideReplay(tester);
     expectGuideStep(tester, 0);
     expect(
       find.byType(SettingsPage),
       findsNothing,
-      reason: '重放开始时应由引导宿主 pop 回首页',
+      reason: '重放开始时应由引导宿主切回今天 Tab（设置 Tab 隐藏）',
     );
     expect(find.byType(HomePage), findsOneWidget);
+    expect(currentShellTab(tester), ShellTab.today);
 
     // 走完 5 步并点「完成」。
     await advanceGuideToLastStep(tester);
@@ -154,8 +173,10 @@ void main() {
     await tapSettingsGuideReplay(tester);
     expectGuideStep(tester, 0);
     expect(find.byType(SettingsPage), findsNothing);
+    expect(currentShellTab(tester), ShellTab.today);
     await tapGuideSkip(tester);
     expect(find.byKey(const Key('quick-start-guide')), findsNothing);
+    expect(currentShellTab(tester), ShellTab.today);
     profile = await readGuideProfile(db);
     expect(profile.guideVersion, 1);
     expect(profile.updatedAt, kGuideSeedTime, reason: '再次重放仍不写库');
@@ -238,7 +259,7 @@ void main() {
     expect(profile.guideVersion, 1);
   });
 
-  testWidgets('路由联动：第 3 步 push 课表页并量到 2 个锚点；上一步回第 2 步 pop；下一步到第 4 步回首页', (
+  testWidgets('路由联动：第 3 步切课表 Tab 并量到 2 个锚点；上一步回第 2 步今天；下一步到第 4 步切待办 Tab', (
     tester,
   ) async {
     await seedNewUser(db);
@@ -252,33 +273,47 @@ void main() {
     await tapGuideNext(tester); // 第 3 步（课表）
     expectGuideStep(tester, 2);
     expect(find.byType(TimetablePage), findsOneWidget);
+    expect(find.byType(HomePage), findsNothing, reason: '课表 Tab 显示时今天页隐藏');
+    expect(currentShellTab(tester), ShellTab.timetable);
     expect(
       spotlight(tester).holes,
       hasLength(2),
       reason: '课表步应量到导入按钮 + 课表主体两个锚点',
     );
 
-    // 上一步 → 回第 2 步：课表页 pop，首页回来。
+    // 上一步 → 回第 2 步：切回今天 Tab，课表隐藏。
     await tapGuidePrev(tester);
     expectGuideStep(tester, 1);
     expect(find.byType(TimetablePage), findsNothing);
     expect(find.byType(HomePage), findsOneWidget);
+    expect(currentShellTab(tester), ShellTab.today);
 
-    // 再进一步 → 重新 push 课表页（_timetablePushed 已清）。
+    // 再进一步 → 重新切到课表 Tab。
     await tapGuideNext(tester);
     expectGuideStep(tester, 2);
     expect(find.byType(TimetablePage), findsOneWidget);
+    expect(currentShellTab(tester), ShellTab.timetable);
 
-    // 下一步 → 第 4 步：回首页，课表页 pop。
+    // 下一步 → 第 4 步：切到待办 Tab（课表/今天都隐藏）。
     await tapGuideNext(tester);
     expectGuideStep(tester, 3);
+    expect(find.byType(TodoPage), findsOneWidget, reason: '第 4 步应切到待办 Tab');
     expect(find.byType(TimetablePage), findsNothing);
-    expect(find.byType(HomePage), findsOneWidget);
+    expect(find.byType(HomePage), findsNothing);
+    expect(currentShellTab(tester), ShellTab.todo);
+    expect(
+      spotlight(tester).holes,
+      hasLength(2),
+      reason: '待办步应量到专注小条 + 本周进度两个锚点',
+    );
 
-    // 直接跳过后 DB 写 1，引导层消失且仍在首页。
+    // 直接跳过后 DB 写 1，引导层消失且回今天 Tab。
     await tapGuideSkip(tester);
     expect(find.byKey(const Key('quick-start-guide')), findsNothing);
     expect(find.byType(TimetablePage), findsNothing);
+    expect(find.byType(TodoPage), findsNothing);
+    expect(find.byType(HomePage), findsOneWidget);
+    expect(currentShellTab(tester), ShellTab.today);
     expect((await readGuideProfile(db)).guideVersion, 1);
   });
 

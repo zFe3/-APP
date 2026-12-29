@@ -1,10 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:student_overview/app/shell_tab.dart';
 import 'package:student_overview/features/guide/guide_content.dart';
 import 'package:student_overview/features/guide/guide_controller.dart';
 import 'package:student_overview/features/help/help_center_page.dart';
 import 'package:student_overview/features/help/help_content.dart';
+import 'package:student_overview/features/home/home_page.dart';
 
 import 'guide_test_support.dart';
 
@@ -13,12 +15,12 @@ import 'guide_test_support.dart';
 /// 契约：
 /// - 帮助中心：AppBar「使用帮助」、root key、顶部「第一次用？」+ 重看引导、
 ///   8 类主题标题逐字在、常见问题 ≥4；不出现版本号；
-/// - 数据：7 页帮助 3–6 条、帮助中心 8 类（标题固定）、FAQ ≥4、无开发术语、
-///   正文长度合理；全部离线静态文案。
+/// - 数据：8 页帮助（含新增「试衣间」）3–6 条、帮助中心 8 类（标题固定，
+///   「衣橱」命名统一）、FAQ ≥4、无开发术语、正文长度合理；全部离线静态文案。
 void main() {
   const topicTitles = <String>[
     '天气与穿搭',
-    '衣柜',
+    '衣橱',
     '洗衣·脏衣篓',
     '课表',
     '待办',
@@ -29,7 +31,7 @@ void main() {
   const faqQuestions = <String>[
     '为什么推荐变了？',
     '课表为什么少了几节？',
-    '锁定后拖进脏衣篓为什么只标「待洗」？',
+    '锁定后还能放进脏衣篓吗？',
     '为什么提醒会晚几分钟？',
     '不填和风 Key 也能用吗？',
   ];
@@ -55,13 +57,15 @@ void main() {
   }
 
   group('帮助数据（离线静态）', () {
-    test('pageHelpEntries：7 页齐全、每页 3–6 条、标题/正文非空且长度合理', () {
-      expect(HelpPage.values, hasLength(7));
-      expect(helpPageTitle(HelpPage.home), '首页');
+    test('pageHelpEntries：8 页齐全（含试衣间）、每页 3–6 条、标题/正文非空且长度合理', () {
+      expect(HelpPage.values, hasLength(8));
+      expect(HelpPage.values, contains(HelpPage.fitting));
+      expect(helpPageTitle(HelpPage.home), '今天');
+      expect(helpPageTitle(HelpPage.fitting), '试衣间');
       expect(helpPageTitle(HelpPage.timetable), '课表');
       expect(helpPageTitle(HelpPage.todo), '待办');
       expect(helpPageTitle(HelpPage.focus), '专注');
-      expect(helpPageTitle(HelpPage.wardrobe), '衣柜');
+      expect(helpPageTitle(HelpPage.wardrobe), '衣橱');
       expect(helpPageTitle(HelpPage.laundry), '脏衣篓');
       expect(helpPageTitle(HelpPage.settings), '设置');
 
@@ -87,7 +91,7 @@ void main() {
       }
     });
 
-    test('helpCenterTopics：8 类、标题固定、每类 2–4 条、FAQ ≥4 且含指定问题', () {
+    test('helpCenterTopics：8 类、标题固定（衣橱）、每类 2–4 条、含 fitting 条目映射、FAQ ≥4 且含指定问题', () {
       expect(helpCenterTopics, hasLength(8));
       expect(
         helpCenterTopics.map((t) => t.title).toList(),
@@ -112,6 +116,30 @@ void main() {
       expect(
         faq.entries.map((e) => e.title).toSet(),
         containsAll(faqQuestions),
+      );
+
+      // 2B 映射：「天气与穿搭」= home[0..1] + fitting[0..1]；「衣橱」= wardrobe[0..2] + fitting[2]；
+      // 「课表」仍取课表前 4 条（下标映射随 8 页/新 fitting 页调整，类目顺序不变）。
+      final home = pageHelpEntries[HelpPage.home]!;
+      final fitting = pageHelpEntries[HelpPage.fitting]!;
+      final wardrobe = pageHelpEntries[HelpPage.wardrobe]!;
+      expect(helpCenterTopics[0].title, '天气与穿搭');
+      expect(helpCenterTopics[0].entries, [home[0], home[1], fitting[0], fitting[1]]);
+      expect(helpCenterTopics[1].title, '衣橱');
+      expect(helpCenterTopics[1].entries, [
+        wardrobe[0],
+        wardrobe[1],
+        wardrobe[2],
+        fitting[2],
+      ]);
+      expect(
+        helpCenterTopics[3].entries,
+        pageHelpEntries[HelpPage.timetable]!.take(4).toList(),
+      );
+      expect(
+        helpCenterTopics[1].entries.map((e) => e.title),
+        contains('锁定后只读'),
+        reason: '衣橱主题应并入 fitting 的锁定只读条目',
       );
     });
 
@@ -211,7 +239,7 @@ void main() {
     });
 
     testWidgets(
-      '全流程：首页设置 → 使用帮助 → 重看引导 → 引导宿主回首页并弹第 1 步',
+      '全流程：底栏设置 Tab → 使用帮助 → 重看引导 → 引导宿主回今天 Tab 并弹第 1 步',
       (tester) async {
         final db = newGuideDb();
         addTearDown(db.close);
@@ -219,7 +247,7 @@ void main() {
         await pumpGuideApp(tester, db: db);
         expect(find.byKey(const Key('quick-start-guide')), findsNothing);
 
-        // 首页右上角「设置」→ 设置页「帮助」组 → 使用帮助。
+        // 底栏「设置」Tab → 设置页「使用帮助」→ 帮助中心。
         await openSettingsFromHome(tester);
         final entry = find.byKey(const ValueKey('settings-help-center'));
         expect(entry, findsOneWidget, reason: '设置页应有「使用帮助」入口');
@@ -229,7 +257,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('help-center-page')), findsOneWidget);
 
-        // 帮助中心顶部「重看引导」：宿主负责回首页并弹第 1 步。
+        // 帮助中心顶部「重看引导」：宿主负责回今天 Tab 并弹第 1 步。
         final replay = find.byKey(const ValueKey('help-center-replay-guide'));
         expect(replay.hitTestable(), findsOneWidget);
         await tester.tap(replay);
@@ -238,11 +266,13 @@ void main() {
         expect(
           find.byKey(const ValueKey('help-center-page')),
           findsNothing,
-          reason: '重看引导后应离开帮助中心、回首页',
+          reason: '重看引导后应离开帮助中心、回今天 Tab',
         );
         expect(find.byKey(const Key('quick-start-guide')), findsOneWidget);
         expect(find.text(kGuideSteps.first.title), findsOneWidget);
         expect(find.text(guideProgressLabel(0)), findsOneWidget);
+        expect(find.byType(HomePage), findsOneWidget, reason: '应回今天 Tab');
+        expect(currentShellTab(tester), ShellTab.today);
         expect(tester.takeException(), isNull);
       },
     );

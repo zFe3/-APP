@@ -31,13 +31,13 @@ Map<String, dynamic> _shanghaiBody() => {
   ],
 };
 
-/// R21 W4：设置页城市卡只保留「使用当前位置 + 搜索城市」，不再有内置预设。
+/// R28 2B：设置页行式城市卡 + 凭据弹层。
 ///
 /// 覆盖：
-/// - 城市卡只有 当前城市 / 使用当前位置 / 搜索城市：无 ChoiceChip、无预设文本/提示；
-/// - 底部「保存」只写/清凭据：无城市时不造城市、不写档案；已有城市时不改城市/档案；
+/// - 城市卡只有 当前城市（整行打开搜索）/ 使用当前位置：无 ChoiceChip、无预设文本/提示；
+/// - 底部「保存」栏只写/清凭据：无城市时不造城市、不写档案；已有城市时不改城市/档案；
 /// - 搜索选定后保存不覆盖城市、不新增行，凭据照常落库；
-/// - 800×600 无 overflow；无城市点「测试连接」先提示选城市，不进入测试中、不写库。
+/// - 800×600 无 overflow；无城市点「测试连接」先提示选城市（弹层内），不进入测试中、不写库。
 void main() {
   late AppDatabase db;
   late FakeCredentialStore store;
@@ -76,6 +76,70 @@ void main() {
     largeSurface: largeSurface,
   );
 
+  String currentCity(WidgetTester tester) => tester
+      .widget<Text>(find.byKey(const ValueKey('city-current-label')))
+      .data!;
+
+  /// 行式城市：当前城市值在行尾 `city-current-label`，不再有「当前城市：」前缀。
+  void expectCurrentCity(WidgetTester tester, String name) {
+    expect(
+      find.byKey(const ValueKey('city-current-label')),
+      findsOneWidget,
+      reason: '当前城市值应在「当前城市」行尾',
+    );
+    expect(currentCity(tester), name);
+    expect(
+      find.textContaining('当前城市：'),
+      findsNothing,
+      reason: '行式城市不再有「当前城市：」前缀',
+    );
+  }
+
+  /// 打开凭据弹层：点行式「和风天气 Key」（整行可点）。
+  Future<void> openCredentials(WidgetTester tester) async {
+    final row = find.byKey(const ValueKey('weather-key-row'));
+    expect(row, findsOneWidget, reason: '缺少「和风天气 Key」行');
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('settings-credentials-sheet')),
+      findsOneWidget,
+      reason: '点行应打开凭据弹层',
+    );
+  }
+
+  Future<void> fillCredentials(
+    WidgetTester tester,
+    String host,
+    String key,
+  ) async {
+    final hostField = find.byKey(const ValueKey('weather-host-field'));
+    final keyField = find.byKey(const ValueKey('weather-key-field'));
+    await tester.ensureVisible(hostField);
+    await tester.pumpAndSettle();
+    await tester.enterText(hostField, host);
+    await tester.ensureVisible(keyField);
+    await tester.pumpAndSettle();
+    await tester.enterText(keyField, key);
+    await tester.pump();
+  }
+
+  Future<void> saveCredentials(WidgetTester tester) async {
+    final save = find.byKey(const ValueKey('weather-save-button'));
+    expect(save, findsOneWidget);
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('settings-credentials-sheet')),
+      findsNothing,
+      reason: '保存凭据后关闭弹层',
+    );
+  }
+
   Future<void> searchAndSelectShanghai(WidgetTester tester) async {
     await tester.tap(find.byKey(const ValueKey('city-search-open')));
     await tester.pumpAndSettle();
@@ -87,12 +151,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('city-search-result-0')));
     await tester.pumpAndSettle();
-    expect(find.text('当前城市：上海'), findsOneWidget);
+    expectCurrentCity(tester, '上海');
   }
 
   testWidgets('城市卡只有 当前城市/使用当前位置/搜索城市：无 ChoiceChip、无预设文本/提示', (tester) async {
     await pump(tester, emptyClient());
 
+    // 行式城市卡：当前城市行（整行打开搜索）+ 使用当前位置行。
     expect(find.byKey(const ValueKey('city-card')), findsOneWidget);
     expect(find.byKey(const ValueKey('city-current-label')), findsOneWidget);
     expect(
@@ -100,9 +165,26 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('city-search-open')), findsOneWidget);
-    expect(find.text('当前城市：未选择'), findsOneWidget);
+    expect(find.text('当前城市'), findsOneWidget);
     expect(find.text('使用当前位置'), findsOneWidget);
-    expect(find.text('搜索城市'), findsOneWidget);
+    expect(
+      find.text('搜索城市'),
+      findsNothing,
+      reason: '搜索城市入口已并入「当前城市」整行，页面不再有独立搜索按钮',
+    );
+    expectCurrentCity(tester, '未选择');
+
+    // 点「当前城市」整行打开搜索对话框（标题「搜索城市」）；关闭不写库。
+    await tester.tap(find.byKey(const ValueKey('city-search-open')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('city-search-dialog')), findsOneWidget);
+    expect(find.text('搜索城市'), findsOneWidget, reason: '搜索对话框标题');
+    await tester.tap(find.byKey(const ValueKey('city-search-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('city-search-dialog')), findsNothing);
+    expect(await db.select(db.cities).get(), isEmpty);
+    expectCurrentCity(tester, '未选择');
+
     expect(find.byType(ChoiceChip), findsNothing, reason: 'R21 起不再有预设 chip');
     for (final preset in const [
       '大连·凌水',
@@ -117,23 +199,17 @@ void main() {
       expect(find.text(preset), findsNothing, reason: '不应再出现预设城市「$preset」');
     }
     expect(find.textContaining('预设'), findsNothing);
-    expect(find.text('定位或搜索选城市会立即生效；搜索只输入城市名（中文或拼音）。'), findsOneWidget);
-    expect(find.text('切城市会重新取数，缓存同时作废。'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('无城市保存凭据：凭据落库，cities 与 user_profiles 均为空', (tester) async {
     await pump(tester, emptyClient());
-    expect(find.text('当前城市：未选择'), findsOneWidget);
+    expectCurrentCity(tester, '未选择');
 
-    await tester.enterText(
-      find.byType(TextField).at(0),
-      'abc123.qweatherapi.com',
-    );
-    await tester.enterText(find.byType(TextField).at(1), 'secret-key');
-    await tester.pump();
-    await tester.tap(find.text('保存'));
-    await tester.pumpAndSettle();
+    await openCredentials(tester);
+    await fillCredentials(tester, 'abc123.qweatherapi.com', 'secret-key');
+    expect(find.text('已配置 · 双源'), findsOneWidget);
+    await saveCredentials(tester);
 
     expect(store.saves, 1);
     expect(store.creds!.host, 'abc123.qweatherapi.com');
@@ -144,7 +220,7 @@ void main() {
       isEmpty,
       reason: '保存凭据不得写档案',
     );
-    expect(find.text('当前城市：未选择'), findsOneWidget);
+    expectCurrentCity(tester, '未选择');
     expect(tester.takeException(), isNull);
   });
 
@@ -158,13 +234,11 @@ void main() {
     );
     await seedProfile(db, defaultCityId: seeded.id, notifyEnabled: false);
     await pump(tester, emptyClient());
-    expect(find.text('当前城市：上海'), findsOneWidget);
+    expectCurrentCity(tester, '上海');
 
-    await tester.enterText(find.byType(TextField).at(0), 'abc.qweatherapi.com');
-    await tester.enterText(find.byType(TextField).at(1), 'k');
-    await tester.pump();
-    await tester.tap(find.text('保存'));
-    await tester.pumpAndSettle();
+    await openCredentials(tester);
+    await fillCredentials(tester, 'abc.qweatherapi.com', 'k');
+    await saveCredentials(tester);
 
     final cities = await db.select(db.cities).get();
     expect(cities, hasLength(1), reason: '保存不得新增/覆盖城市');
@@ -174,7 +248,7 @@ void main() {
     final profile = await db.select(db.userProfiles).getSingle();
     expect(profile.defaultCityId, seeded.id, reason: '默认城市不变');
     expect(store.saves, 1);
-    expect(find.text('当前城市：上海'), findsOneWidget);
+    expectCurrentCity(tester, '上海');
     expect(tester.takeException(), isNull);
   });
 
@@ -185,11 +259,9 @@ void main() {
     await searchAndSelectShanghai(tester);
     expect((await db.select(db.cities).get()).single.name, '上海');
 
-    await tester.enterText(find.byType(TextField).at(0), 'abc.qweatherapi.com');
-    await tester.enterText(find.byType(TextField).at(1), 'k');
-    await tester.pump();
-    await tester.tap(find.text('保存'));
-    await tester.pumpAndSettle();
+    await openCredentials(tester);
+    await fillCredentials(tester, 'abc.qweatherapi.com', 'k');
+    await saveCredentials(tester);
 
     final cities = await db.select(db.cities).get();
     expect(cities, hasLength(1), reason: '保存不得把搜索城市覆盖/追加成别的城市');
@@ -198,7 +270,7 @@ void main() {
     final profile = await db.select(db.userProfiles).getSingle();
     expect(profile.defaultCityId, cities.single.id);
     expect(store.saves, 1);
-    expect(find.text('当前城市：上海'), findsOneWidget);
+    expectCurrentCity(tester, '上海');
     expect(tester.takeException(), isNull);
   });
 
@@ -219,31 +291,26 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('city-search-open')), findsOneWidget);
-    expect(find.text('当前城市：未选择'), findsOneWidget);
+    expect(find.byKey(const ValueKey('city-current-label')), findsOneWidget);
+    expect(find.text('当前城市'), findsOneWidget);
     expect(find.text('使用当前位置'), findsOneWidget);
-    expect(find.text('搜索城市'), findsOneWidget);
+    expectCurrentCity(tester, '未选择');
     expect(find.byType(ChoiceChip), findsNothing);
     expect(find.textContaining('预设'), findsNothing);
     expect(tester.takeException(), isNull);
 
-    // 填好 Host/Key 后点「测试连接」：没有城市时必须先提示选城市，不进入测试中、
-    // 不发起 QWeather 请求、不写任何库。
-    await tester.scrollUntilVisible(
-      find.text('和风天气（可选）'),
-      120,
-      scrollable: find.byType(Scrollable).first,
-    );
+    // 打开凭据弹层，填好 Host/Key 后点「测试连接」：没有城市时必须先提示选城市，
+    // 不进入测试中、不发起 QWeather 请求、不写任何库。
+    await openCredentials(tester);
+    expect(find.byKey(const ValueKey('weather-test-button')), findsOneWidget);
+    expect(find.text('测试连接'), findsOneWidget);
+    await fillCredentials(tester, 'abc.qweatherapi.com', 'k');
+    expect(find.text('已配置 · 双源'), findsOneWidget);
+
+    final testButton = find.byKey(const ValueKey('weather-test-button'));
+    await tester.ensureVisible(testButton);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byType(TextField).at(0));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).at(0), 'abc.qweatherapi.com');
-    await tester.ensureVisible(find.byType(TextField).at(1));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).at(1), 'k');
-    await tester.pump();
-    await tester.ensureVisible(find.text('测试连接'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('测试连接'));
+    await tester.tap(testButton);
     await tester.pump();
 
     // 同步就给出「请先选城市」：没有进入测试中、也没有任何网络结果文案。
@@ -251,6 +318,11 @@ void main() {
     expect(find.text('测试中…'), findsNothing, reason: '未发请求，不应进入测试中');
     await tester.pumpAndSettle();
     expect(find.textContaining('连接成功'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('settings-credentials-sheet')),
+      findsOneWidget,
+      reason: '提示留在弹层内',
+    );
     expect(await db.select(db.cities).get(), isEmpty);
     expect(await db.select(db.userProfiles).get(), isEmpty);
     expect(store.saves, 0);

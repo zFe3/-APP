@@ -13,6 +13,7 @@ import 'package:student_overview/features/guide/quick_start_guide_overlay.dart';
 import 'package:student_overview/features/home/home_page.dart';
 import 'package:student_overview/features/settings/settings_page.dart';
 import 'package:student_overview/features/timetable/timetable_page.dart';
+import 'package:student_overview/features/todo/todo_page.dart';
 import 'package:student_overview/features/wardrobe/wardrobe_page.dart';
 
 import 'guide_test_support.dart';
@@ -91,16 +92,20 @@ void main() {
     expect(pos.pixels, lessThan(up - 40), reason: '蒙层上向下拖应往回滚');
     expect(find.byKey(const Key('quick-start-guide')), findsOneWidget);
 
-    // 点下层 AppBar「衣柜」：被蒙层拦住，不跳页、引导还在。
-    await tester.tapAt(tester.getCenter(find.byTooltip('衣柜')));
+    // 点下层穿搭卡里的「去衣橱添加」：被蒙层拦住，不跳衣橱页、引导还在。
+    // （空衣柜时穿搭卡是「还不能给出搭配」引导卡；它整张在卡片以上可见。）
+    final wardrobeEntry = find.text('去衣橱添加');
+    expect(wardrobeEntry, findsOneWidget, reason: '空衣柜穿搭卡应有衣橱入口');
+    await tester.tapAt(tester.getCenter(wardrobeEntry));
     await tester.pumpAndSettle();
     expect(find.byType(WardrobePage), findsNothing, reason: '引导期间下层点击必须被拦截');
     expectGuideStep(tester, 1);
 
-    // 卡片里的按钮仍可点：下一步 → 第 3 步。
+    // 卡片里的按钮仍可点：下一步 → 第 3 步（课表 Tab）。
     await tapGuideNext(tester);
     expectGuideStep(tester, 2);
     expect(find.byType(TimetablePage), findsOneWidget);
+    expect(find.byType(HomePage), findsNothing);
     await tapGuideSkip(tester);
     expect(find.byKey(const Key('quick-start-guide')), findsNothing);
     expect((await readGuideProfile(db)).guideVersion, 1);
@@ -170,7 +175,9 @@ void main() {
     await tapGuideSkip(tester);
   });
 
-  testWidgets('W3：真机尺寸 360×800 各步进入后目标都在卡片以上可见（含课表空态入口）', (tester) async {
+  testWidgets('W3：真机尺寸 360×800 前 4 步目标都在卡片以上可见（含课表空态入口）；末步回今天高亮底栏', (
+    tester,
+  ) async {
     final db = newGuideDb();
     addTearDown(db.close);
     await seedNewUser(db);
@@ -213,11 +220,23 @@ void main() {
           lessThanOrEqualTo(top),
         );
       } else if (i == 4) {
-        // 末步：两个 AppBar 图标都在卡片以上、在屏幕内。
-        for (final hole in holes) {
-          expect(hole.top, greaterThanOrEqualTo(0));
-          expect(hole.bottom, lessThanOrEqualTo(top));
-        }
+        // 末步：切回今天 Tab，高亮底栏（shellBottomNav，固定在屏幕底部）；
+        // 今天页按 scrollAnchor（homeWeather）回到顶部，天气卡在卡片以上可见。
+        expect(find.byType(HomePage), findsOneWidget, reason: '末步应回今天 Tab');
+        expect(find.byType(TodoPage), findsNothing);
+        final bottomNav = GuideAnchors.rectOf(GuideAnchorIds.shellBottomNav);
+        expect(bottomNav, isNotNull, reason: '末步应量到底栏锚点');
+        expect(holes, [bottomNav], reason: '末步 1 个洞 = 底栏锚点');
+        expect(bottomNav!.top, greaterThanOrEqualTo(0));
+        expect(bottomNav.bottom, lessThanOrEqualTo(800 + 0.5));
+        final weather = GuideAnchors.rectOf(GuideAnchorIds.homeWeather);
+        expect(weather, isNotNull, reason: '末步今天页天气锚点应已挂载');
+        expect(
+          weather!.bottom,
+          lessThanOrEqualTo(top - 12 + 0.5),
+          reason: '末步应把今天页滚回顶部，天气卡在卡片以上可见',
+        );
+        expect(weather.top, greaterThanOrEqualTo(56), reason: '天气卡在 AppBar 之下');
       } else {
         final target = unionOf(holes);
         expect(
@@ -308,9 +327,9 @@ void main() {
       reason: '拖动后空态入口应露在卡片以上',
     );
     expect(
-      tester.getRect(find.byKey(const ValueKey('import-screenshot-empty'))).top,
-      greaterThanOrEqualTo(0),
-      reason: '空态顶部不应被滚出屏幕',
+      tester.getRect(find.byKey(const ValueKey('import-screenshot-empty'))).bottom,
+      lessThanOrEqualTo(top),
+      reason: '截图导入入口也应拖到卡片上方（2B：壳层底栏 + 新空态更高，顶部可滚到屏外）',
     );
     final holesAfter = spotlight(tester).holes;
     expect(holesAfter, hasLength(2));
@@ -376,7 +395,7 @@ void main() {
     await tapGuideSkip(tester);
   });
 
-  testWidgets('W4：课表步按系统返回不 pop 课表、不退化整屏遮罩；上一步/下一步照常', (tester) async {
+  testWidgets('W4：课表步按系统返回不切 Tab、不退化整屏遮罩；上一步/下一步照常', (tester) async {
     final db = newGuideDb();
     addTearDown(db.close);
     await seedNewUser(db);
@@ -388,12 +407,12 @@ void main() {
     final holesBefore = spotlight(tester).holes;
     expect(holesBefore, hasLength(2));
 
-    // 系统返回：仍在课表步，课表没被 pop，洞没退化成整屏遮罩。
+    // 系统返回：仍在课表步、仍在课表 Tab，洞没退化成整屏遮罩。
     await systemBack(tester);
     expect(
       find.byType(TimetablePage),
       findsOneWidget,
-      reason: '系统返回不应 pop 课表页',
+      reason: '系统返回不应离开课表 Tab',
     );
     expectGuideStep(tester, 2);
     expect(find.byType(HomePage), findsNothing);
@@ -405,7 +424,7 @@ void main() {
     expectGuideStep(tester, 2);
     expect(tester.takeException(), isNull);
 
-    // 上一步 → 第 2 步首页（宿主正常 pop 课表）；下一步 → 回课表；再到第 4 步。
+    // 上一步 → 第 2 步今天 Tab；下一步 → 回课表 Tab；再到第 4 步待办 Tab。
     await tapGuidePrev(tester);
     expectGuideStep(tester, 1);
     expect(find.byType(TimetablePage), findsNothing);
@@ -415,9 +434,11 @@ void main() {
     expect(find.byType(TimetablePage), findsOneWidget);
     await tapGuideNext(tester);
     expectGuideStep(tester, 3);
+    expect(find.byType(TodoPage), findsOneWidget, reason: '第 4 步应切到待办 Tab');
     expect(find.byType(TimetablePage), findsNothing);
-    expect(find.byType(HomePage), findsOneWidget);
+    expect(find.byType(HomePage), findsNothing);
     await tapGuideSkip(tester);
+    expect(find.byType(HomePage), findsOneWidget, reason: '跳过后回今天 Tab');
   });
 
   testWidgets('W4：首页步骤返回键被吞掉（不触发系统退出）；跳过后返回恢复', (tester) async {
@@ -448,7 +469,7 @@ void main() {
     await systemBack(tester);
     expect(systemPops, 1, reason: '跳过引导后返回键应恢复正常');
 
-    // 二级页也能正常返回。
+    // 设置 Tab 按返回 → 回今天 Tab（根 Tab 返回语义；设置入口已从首页 AppBar 迁到底栏）。
     await openSettingsFromHome(tester);
     expect(find.byType(SettingsPage), findsOneWidget);
     await systemBack(tester);
@@ -469,7 +490,7 @@ void main() {
     expect(
       find.byType(SettingsPage),
       findsNothing,
-      reason: '重放开始时应由引导宿主 pop 回首页',
+      reason: '重放开始时应由引导宿主切回今天 Tab',
     );
 
     // 第 1 步：天气卡完整在卡片以上。

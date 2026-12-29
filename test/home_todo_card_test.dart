@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:student_overview/app/providers.dart';
+import 'package:student_overview/app/shell_tab.dart';
 import 'package:student_overview/data/db/app_database.dart';
 import 'package:student_overview/data/repositories/todo_repository.dart';
 import 'package:student_overview/domain/todo.dart';
@@ -170,7 +171,9 @@ void main() {
     expect(find.text('今天没有待办'), findsOneWidget);
   });
 
-  testWidgets('首页 AppBar 有待办入口；「查看全部」进入待办页', (tester) async {
+  testWidgets('顶栏无待办入口；「查看全部」独立场景 push 待办页、壳层内切待办 Tab', (
+    tester,
+  ) async {
     usePhoneSize(tester);
     await tester.pumpWidget(
       ProviderScope(
@@ -183,7 +186,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byTooltip('待办'), findsOneWidget);
+    // D2 顶栏收敛：今天顶栏只 `?` + 刷新天气，旧待办入口已移除。
+    expect(find.byKey(const Key('home-todo-button')), findsNothing);
+    expect(find.byTooltip('待办'), findsNothing);
+    expect(find.byKey(const Key('home-refresh-weather')), findsOneWidget);
+
+    // 独立 pump（无壳层）：「查看全部」回退 push 待办页，返回回今天。
     await tester.ensureVisible(find.byKey(const Key('home-todo-view-all')));
     await tester.tap(find.byKey(const Key('home-todo-view-all')));
     await tester.pumpAndSettle();
@@ -192,8 +200,33 @@ void main() {
 
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('home-todo-button')));
+    expect(find.byType(HomePage), findsOneWidget);
+    expect(find.byType(TodoPage), findsNothing);
+
+    // 壳层内：「查看全部」切到待办 Tab（不 push 新页）。
+    ShellTab? selected;
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: [
+          dbProvider.overrideWithValue(db),
+          todoClockProvider.overrideWithValue(() => clock),
+        ],
+        child: MaterialApp(
+          home: ShellScope(
+            currentTab: ShellTab.today,
+            onSelect: (tab) => selected = tab,
+            child: const HomePage(),
+          ),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
-    expect(find.byType(TodoPage), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('home-todo-view-all')));
+    await tester.tap(find.byKey(const Key('home-todo-view-all')));
+    await tester.pumpAndSettle();
+    expect(selected, ShellTab.todo);
+    expect(find.byType(HomePage), findsOneWidget);
+    expect(find.byType(TodoPage), findsNothing);
   });
 }

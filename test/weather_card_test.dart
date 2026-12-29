@@ -6,14 +6,24 @@ import 'package:student_overview/data/repositories/weather_repository.dart';
 import 'package:student_overview/domain/weather_merger.dart';
 import 'package:student_overview/features/home/widgets/weather_card.dart';
 
+/// R28 2B：WeatherCard 改为 Mochi hero——
+/// - kicker（`weather-now`）：`城市 · 天气 · 现象 · N 级风`；
+/// - 大数字：当前整点气温（缺当前现象/气温时退回白天体感）；
+/// - sub：`体感 …` + 早/午/晚分时段（缺时段退回 `气温 x ~ y ℃`）；
+/// - footer：缓存角标 / 降水 / 单双源 / 提示 / 刷新。
+///
+/// 夹具固定「当前」= 2026-12-07 14:00 且逐时带 WMO code 61（雨），
+/// 让当前整点命中 —— 大数字断言的是**当前气温**（-5°）而不是体感 -12.0。
 HourlyPoint _hourAt(int h, {int wind = 4, double pop = 20}) => HourlyPoint(
       localTime: DateTime(2026, 12, 7, h),
-      tempC: -4.0,
+      tempC: -5.0,
       feelsC: -12.0,
       humidityPct: 41,
       windScale: wind,
       windSpeedMs: 7.4,
       precipProbPct: pop,
+      weatherCode: 61,
+      condition: '雨',
     );
 
 HourlyPoint _hour(int h) => _hourAt(h);
@@ -35,7 +45,11 @@ MergedWeather _weather({
       notes: firstNote.isEmpty ? const [] : [firstNote],
     );
 
-Future<void> _pump(WidgetTester tester, WeatherLoadResult result) async {
+Future<void> _pump(
+  WidgetTester tester,
+  WeatherLoadResult result, {
+  DateTime? now,
+}) async {
   await tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
@@ -45,6 +59,7 @@ Future<void> _pump(WidgetTester tester, WeatherLoadResult result) async {
             result: result,
             cityName: '大连·凌水',
             onRetry: () {},
+            now: now ?? DateTime(2026, 12, 7, 14),
           ),
         ),
       ),
@@ -53,7 +68,9 @@ Future<void> _pump(WidgetTester tester, WeatherLoadResult result) async {
 }
 
 void main() {
-  testWidgets('fresh：展示体感、双源标记，无角标', (tester) async {
+  testWidgets('fresh：kicker=城市·天气·现象·风级，大数字为当前气温，体感/双源/降水，无角标', (
+    tester,
+  ) async {
     await _pump(
       tester,
       WeatherLoadResult(
@@ -63,12 +80,23 @@ void main() {
       ),
     );
 
-    expect(find.text('大连·凌水'), findsOneWidget);
-    expect(find.text('-12.0'), findsOneWidget);
-    expect(find.text('℃ 体感'), findsOneWidget);
-    expect(find.text('双源校验'), findsOneWidget);
-    expect(find.text('4 级风'), findsOneWidget);
+    // 城市名/现象/风级都在 kicker（weather-now 键保留）。
+    expect(find.byKey(const Key('weather-now')), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('weather-now'))).data,
+      '大连·凌水 · 天气 · 雨 · 4 级风',
+    );
+    expect(find.textContaining('大连·凌水'), findsOneWidget);
+    expect(find.textContaining('4 级风'), findsOneWidget);
+    // 大数字是当前整点气温 -5°（不是旧布局的体感 -12.0 /「℃ 体感」）。
+    expect(find.text('-5°'), findsOneWidget);
+    expect(find.text('-12.0'), findsNothing);
+    expect(find.text('℃ 体感'), findsNothing);
+    // 现象在大数字右侧；体感在 sub；降水在 footer 徽标。
+    expect(find.text('雨'), findsOneWidget);
+    expect(find.text('体感 -12° · 气温 -5 ~ -5 ℃'), findsOneWidget);
     expect(find.text('降水 20%'), findsOneWidget);
+    expect(find.text('双源校验'), findsOneWidget);
     // fresh 不加角标
     expect(find.textContaining('缓存'), findsNothing);
   });
@@ -100,9 +128,14 @@ void main() {
       ),
     );
 
-    expect(find.text('6 级风'), findsOneWidget);
+    // 风级在 kicker（取白天峰值 6 级，不是凌晨 4 点的 2 级）；降水在 footer 徽标。
+    expect(
+      tester.widget<Text>(find.byKey(const Key('weather-now'))).data,
+      '大连·凌水 · 天气 · 雨 · 6 级风',
+    );
+    expect(find.textContaining('6 级风'), findsOneWidget);
     expect(find.text('降水 65%'), findsOneWidget);
-    expect(find.text('2 级风'), findsNothing,
+    expect(find.textContaining('2 级风'), findsNothing,
         reason: '凌晨的风不该代表白天');
   });
 

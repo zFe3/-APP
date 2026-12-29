@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Feedback;
 import 'package:student_overview/app/providers.dart';
+import 'package:student_overview/app/widgets/mochi_segmented.dart';
 import 'package:student_overview/core/constants/enums.dart';
 import 'package:student_overview/data/datasources/weather/hourly_point.dart';
 import 'package:student_overview/data/db/app_database.dart';
@@ -1015,7 +1016,7 @@ void main() {
       expect(await currentRec(tester), isNotNull);
     });
 
-    testWidgets('正好（干净状态）：零写入——行仍无反馈、不调 recordFeedback/saveToday、bins 仍空、无提示不换套不重算；chips 仍 ActionChip 可点且顺序不变', (
+    testWidgets('正好（干净状态）：零写入——行仍无反馈、不调 recordFeedback/saveToday、bins 仍空、无提示不换套不重算；分段仍可点且顺序不变', (
       tester,
     ) async {
       await pumpHome(tester);
@@ -1031,19 +1032,33 @@ void main() {
       final savesBefore = repo.saveTodayCalls;
       final feedbackCallsBefore = repo.recordFeedbackCalls;
 
-      // chip 契约：仍是 ActionChip、可点、文案/顺序不变。
+      // 分段契约（R28 2B：ActionChip → MochiSegmented/InkWell）：
+      // 三键 key/文案/顺序不变、仍可点，默认选中「正好」。
       for (final (key, label) in const [
         ('outfit-feedback-slightlyCold', '有点冷'),
         ('outfit-feedback-justRight', '正好'),
         ('outfit-feedback-slightlyHot', '有点热'),
       ]) {
-        final chip = tester.widget<ActionChip>(find.byKey(Key(key)));
-        expect(chip.onPressed, isNotNull);
+        final finder = find.byKey(Key(key));
         expect(
-          find.descendant(of: find.byKey(Key(key)), matching: find.text(label)),
+          tester.widget<InkWell>(finder).onTap,
+          isNotNull,
+          reason: '$label 分段应可点',
+        );
+        expect(
+          find.descendant(of: finder, matching: find.text(label)),
           findsOneWidget,
         );
       }
+      final segmented = tester.widget<MochiSegmented>(
+        find.ancestor(
+          of: find.byKey(const Key('outfit-feedback-justRight')),
+          matching: find.byType(MochiSegmented),
+        ),
+      );
+      expect(segmented.labels, const ['有点冷', '正好', '有点热']);
+      expect(segmented.selectedIndex, 1, reason: '干净状态默认选中「正好」');
+      expect(segmented.enabled, isTrue);
       final coldX = tester
           .getCenter(find.byKey(const Key('outfit-feedback-slightlyCold')))
           .dx;
@@ -1204,7 +1219,8 @@ void main() {
       await pumpHome(tester);
       final (_, replacementName) = await seedManual(tester);
       expect(find.byKey(const Key('outfit-manual-hint')), findsOneWidget);
-      expect(find.text(replacementName), findsOneWidget);
+      // R28 2B：标题合并为单 Text（外→内真实件名），手动替换件用 textContaining 命中。
+      expect(find.textContaining(replacementName), findsOneWidget);
       final rowBefore = await outfitRow();
       expect(rowBefore.isManual, isTrue);
       final itemsBefore = await db.select(db.outfitItems).get();
@@ -1247,7 +1263,7 @@ void main() {
         reason: '手动反馈不重算/不覆盖手动明细',
       );
       expect(itemsAfter.map((e) => e.nameSnapshot), itemsBefore.map((e) => e.nameSnapshot));
-      expect(find.text(replacementName), findsOneWidget);
+      expect(find.textContaining(replacementName), findsOneWidget);
       expect(find.byKey(const Key('outfit-manual-hint')), findsOneWidget);
       final vote = containerOf(tester).read(outfitFeedbackProvider);
       expect(vote, isNotNull);
@@ -1289,7 +1305,7 @@ void main() {
         reason: '手动明细不变',
       );
       expect(repo.saveTodayCalls, savesBefore, reason: '「正好」零写入：不 saveToday');
-      expect(find.text(replacementName), findsOneWidget);
+      expect(find.textContaining(replacementName), findsOneWidget);
       final rowJr = await outfitRow();
       expect(rowJr.id, rowBeforeJr.id);
       expect(rowJr.isManual, isTrue);
@@ -1474,7 +1490,7 @@ void main() {
       expect(bins.single.samples, 7);
     });
 
-    testWidgets('锁定态：重置按钮仍可点/确认；chips 仍禁用、锁定提示/快照保留；确认后 bins 清空 + SnackBar', (
+    testWidgets('锁定态（fixture 锁；入口已迁试衣间概览）：重置按钮仍可点/确认；分段仍禁用、锁定提示/快照保留；确认后 bins 清空 + SnackBar', (
       tester,
     ) async {
       await seedBin(lo: -40, hi: 0, rBias: 0.30, samples: 4);
@@ -1483,7 +1499,14 @@ void main() {
       final recBeforeLock = await currentRec(tester);
       final outerName = recBeforeLock.solution.outer!.name;
 
-      await tester.tap(find.byKey(const Key('outfit-lock-button')));
+      // R28 2B：锁定入口已从今天页迁到试衣间概览（outfit-lock-button 不在今天）；
+      // 用与概览同口径的 saveLock 夹具锁定当前这套。
+      expect(find.byKey(const Key('outfit-lock-button')), findsNothing);
+      await OutfitRepository(db).saveLock(
+        day: now,
+        view: OutfitView.fromRecommendation(recBeforeLock),
+      );
+      containerOf(tester).invalidate(outfitLockProvider);
       await tester.pumpAndSettle();
 
       expect(
@@ -1492,16 +1515,17 @@ void main() {
       );
       expect(find.byKey(const Key('outfit-feedback-locked-hint')), findsOneWidget);
       expect(find.byKey(const Key('outfit-locked-hint')), findsOneWidget);
-      expect(find.text(outerName), findsOneWidget);
+      // 标题合并为单 Text（外→内真实件名）：外层件名用 textContaining 命中。
+      expect(find.textContaining(outerName), findsOneWidget);
       for (final key in const [
         'outfit-feedback-slightlyCold',
         'outfit-feedback-justRight',
         'outfit-feedback-slightlyHot',
       ]) {
         expect(
-          tester.widget<ActionChip>(find.byKey(Key(key))).onPressed,
+          tester.widget<InkWell>(find.byKey(Key(key))).onTap,
           isNull,
-          reason: '锁定时 chip 仍禁用',
+          reason: '锁定时分段仍禁用',
         );
       }
       final resetFinder = find.byKey(const Key('outfit-feedback-reset'));
@@ -1540,13 +1564,17 @@ void main() {
       );
       expect(find.byKey(const Key('outfit-feedback-locked-hint')), findsOneWidget);
       expect(find.byKey(const Key('outfit-locked-hint')), findsOneWidget);
-      expect(find.text(outerName), findsOneWidget, reason: '锁定卡仍展示快照那套');
+      expect(
+        find.textContaining(outerName),
+        findsOneWidget,
+        reason: '锁定卡仍展示快照那套',
+      );
       for (final key in const [
         'outfit-feedback-slightlyCold',
         'outfit-feedback-justRight',
         'outfit-feedback-slightlyHot',
       ]) {
-        expect(tester.widget<ActionChip>(find.byKey(Key(key))).onPressed, isNull);
+        expect(tester.widget<InkWell>(find.byKey(Key(key))).onTap, isNull);
       }
       expect(find.byKey(const Key('outfit-feedback-result')), findsNothing);
       await dismissSnack(tester);
@@ -1737,13 +1765,16 @@ void main() {
       expect(manualVote.cityId, isNull);
       expect(manualVote.calibration, isNotNull);
       expect(manualVote.calibration!.after, closeTo(0.06, 1e-12));
-      expect(find.text(replacementName), findsOneWidget);
+      expect(find.textContaining(replacementName), findsOneWidget);
 
-      // 手动套按「换一套」回推荐（_shuffle 覆盖手动）：手动提示隐藏。
-      await tester.tap(find.byKey(const Key('outfit-shuffle-button')));
+      // 手动套切回自动（旧「换一套」入口已从今天页移除）：清手动标记并失效手动/推荐
+      // 视图，按当前天气与偏置重算回自动推荐卡（与旧 _shuffle 覆盖手动的语义一致）。
+      await OutfitRepository(db).clearManual(now);
+      c.invalidate(manualOutfitProvider);
+      c.invalidate(outfitDeckProvider);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('outfit-manual-hint')), findsNothing);
-      expect(find.byKey(const Key('outfit-notice')), findsOneWidget);
+      expect(find.byKey(const Key('outfit-manual-badge')), findsNothing);
       expect(
         find.byKey(const Key('outfit-feedback-result')),
         findsNothing,

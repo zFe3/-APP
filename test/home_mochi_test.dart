@@ -18,10 +18,12 @@ import 'package:student_overview/data/repositories/todo_repository.dart';
 import 'package:student_overview/data/repositories/wardrobe_repository.dart';
 import 'package:student_overview/data/repositories/weather_repository.dart';
 import 'package:student_overview/domain/demo_wardrobe.dart';
+import 'package:student_overview/domain/fitting.dart';
 import 'package:student_overview/domain/outfit_view.dart';
 import 'package:student_overview/domain/timetable/course_parser.dart';
 import 'package:student_overview/domain/timetable/timetable_entry.dart';
 import 'package:student_overview/domain/todo.dart';
+import 'package:student_overview/domain/weather_digest.dart';
 import 'package:student_overview/domain/weather_merger.dart';
 import 'package:student_overview/features/guide/guide_anchors.dart';
 import 'package:student_overview/features/home/home_page.dart';
@@ -180,11 +182,46 @@ void main() {
     );
   }
 
-  overrides() => [
+  /// 暖天（体感 20℃）夹具：厚羽绒服在这套天气下属「越规则」（20℃ 以上不用穿羽绒）。
+  ///
+  /// 时间/城市与 `now`（12 月 28 日 20:00）对齐，保证当前天气行与评估同日同源。
+  WeatherLoadResult warmWeather() {
+    final hours = [
+      for (final h in [8, 12, 18])
+        HourlyPoint(
+          localTime: DateTime(2026, 12, 28, h),
+          tempC: 22,
+          feelsC: 20,
+          humidityPct: 45,
+          windScale: 3,
+          windSpeedMs: 5,
+          precipProbPct: 20,
+          weatherCode: 0,
+          condition: '晴',
+        ),
+    ];
+    return WeatherLoadResult(
+      status: WeatherLoadStatus.fresh,
+      weather: MergedWeather(
+        hours: hours,
+        feelsUsed: 20,
+        feelsRef: 20,
+        feelsQw: 20,
+        sourceDelta: 0,
+        tempDelta: 0,
+        confidence: Confidence.high,
+        mode: WeatherSourceMode.singleOpenMeteo,
+        notes: const [],
+      ),
+      age: Duration.zero,
+    );
+  }
+
+  overrides({WeatherLoadResult? weather}) => [
     dbProvider.overrideWithValue(db),
     laundryClockProvider.overrideWithValue(() => now),
     todoClockProvider.overrideWithValue(() => now),
-    weatherProvider.overrideWith((ref) async => fakeWeather()),
+    weatherProvider.overrideWith((ref) async => weather ?? fakeWeather()),
   ];
 
   Future<void> pumpHome(
@@ -193,6 +230,7 @@ void main() {
     ThemeData? theme,
     bool withShell = false,
     ValueChanged<ShellTab>? onSelect,
+    WeatherLoadResult? weather,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
@@ -208,7 +246,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         key: UniqueKey(),
-        overrides: overrides(),
+        overrides: overrides(weather: weather),
         child: MaterialApp(theme: theme ?? AppTheme.light(), home: page),
       ),
     );
@@ -589,6 +627,11 @@ void main() {
     );
     expect(find.byKey(const Key('outfit-locked-hint')), findsOneWidget);
     expect(
+      tester.widget<Text>(find.byKey(const Key('outfit-locked-hint'))).data,
+      contains('去试衣间可解锁'),
+      reason: '§5-7：锁定提示须明确「去试衣间解锁」，不能只写已锁定',
+    );
+    expect(
       find.byKey(const Key('outfit-feedback-locked-hint')),
       findsOneWidget,
     );
@@ -623,6 +666,135 @@ void main() {
     await tester.tap(find.byKey(const Key('home-enter-fitting')));
     await tester.pumpAndSettle();
     expect(selected, ShellTab.fitting);
+  });
+
+  // ---------------------------------------------------------------------------
+  // 4b. 语义③：暖天越规则手动套 → 今天卡结论 + 手动徽标 + 提示 + 保暖值
+  // ---------------------------------------------------------------------------
+
+  testWidgets('暖天厚羽绒手动套：今天卡=「可能偏热」+「手动」徽标 + 提示 + 保暖值；重启仍在', (
+    tester,
+  ) async {
+    final warm = warmWeather();
+
+    /// 造一套暖天越规则手动套：20℃ 推荐首套（薄长袖 + 薄裤子）上叠穿厚羽绒服
+    /// （走真实 `planFittingDrop` 自动落位 = 上层外层；真实拖穿路径由
+    /// fitting_room_test / home_fitting_entry_test 覆盖）。保存后重算一次，
+    /// 让落库的 rNeed/rWear 与真实拖穿写库一致。
+    Future<OutfitView> seedWarmManual() async {
+      final tmp = ProviderContainer(overrides: overrides(weather: warm));
+      try {
+        final deck = await tmp.read(outfitDeckProvider.future);
+        expect(deck, isNotEmpty);
+        final rows = await tmp.read(wardrobeRowsProvider.future);
+        final shoeRows = await tmp.read(shoeRowsProvider.future);
+        final base = OutfitView.fromRecommendation(deck.first);
+        final clothes = rows.map(clothingToDomain).toList();
+        final shoes = shoeRows.map(shoeToDomain).toList();
+        expect(
+          base.parts.map((p) => p.name),
+          containsAll(<String>['薄长袖', '薄裤子']),
+          reason: '20℃ 推荐首套不含外套（越规则夹具前提）',
+        );
+        expect(base.parts.map((p) => p.name), isNot(contains('厚羽绒服')));
+        final down = clothes.firstWhere((c) => c.name == '厚羽绒服');
+        final edit = planFittingDrop(
+          current: base,
+          item: FittingItem.clothing(down),
+          context: FittingContext(wardrobe: clothes, shoes: shoes),
+        );
+        expect(edit, isNotNull);
+        expect(edit!.added?.name, '厚羽绒服');
+        expect(edit.slot, OutfitPartSlot.upperOuter);
+        final repo = OutfitRepository(db);
+        await repo.saveManualOutfit(
+          view: buildFittingManualView(source: base, parts: edit.parts),
+          day: now,
+          cityName: '大连',
+        );
+        final evaluated = await repo.manualView(
+          now,
+          digest: WeatherDigest.from(warm.weather!),
+        );
+        expect(evaluated, isNotNull);
+        await repo.saveManualOutfit(
+          view: evaluated!,
+          day: now,
+          cityName: '大连',
+        );
+        return evaluated;
+      } finally {
+        tmp.dispose();
+      }
+    }
+
+    final manual = await seedWarmManual();
+    expect(manual.isManual, isTrue);
+    expect(manual.parts.map((p) => p.name), contains('厚羽绒服'));
+    expect(manual.fitLabel, '可能偏热', reason: '越规则（20℃ 穿厚羽绒）→ 上身偏厚');
+    expect(manual.rNeed, closeTo(0.10625, 1e-9));
+    expect(manual.rWear, closeTo(0.488908828125, 1e-9));
+    expect(manual.rWear! - manual.rNeed!, greaterThan(0.3));
+
+    await pumpHome(tester, weather: warm);
+    await scrollTo(tester, find.byKey(const Key('outfit-fit-badge')));
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('outfit-fit-badge')),
+        matching: find.text('可能偏热'),
+      ),
+      findsOneWidget,
+      reason: '今天手动卡显示冷热结论（fitLabel）',
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('outfit-manual-badge')),
+        matching: find.text('手动'),
+      ),
+      findsOneWidget,
+      reason: '手动套显示「手动」徽标',
+    );
+    expect(find.byKey(const Key('outfit-manual-hint')), findsOneWidget);
+    expect(find.text(kManualOutfitHint), findsOneWidget);
+    expect(find.text('手动搭配'), findsNothing, reason: '不再用固定「手动搭配」冒充冷热结论');
+    expect(find.text('保暖 0.49 clo'), findsOneWidget);
+    expect(find.textContaining('厚羽绒服'), findsWidgets);
+    expect(find.byKey(const Key('outfit-weather-now')), findsOneWidget);
+    expect(find.byKey(const Key('outfit-lock-status')), findsNothing);
+    expect(
+      (await OutfitRepository(db).today(outfitDateKey(now)))!.isManual,
+      isTrue,
+    );
+
+    // 重启（pumpHome 用新 ProviderScope）：手动套/结论/徽标/保暖值仍在。
+    await pumpHome(tester, weather: warm);
+    await scrollTo(tester, find.byKey(const Key('outfit-fit-badge')));
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('outfit-fit-badge')),
+        matching: find.text('可能偏热'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('outfit-manual-badge')),
+        matching: find.text('手动'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('outfit-manual-hint')), findsOneWidget);
+    expect(find.text('保暖 0.49 clo'), findsOneWidget);
+    expect(find.textContaining('厚羽绒服'), findsWidgets);
+    final manualAfter = await containerOf(tester).read(manualOutfitProvider.future);
+    expect(manualAfter, isNotNull);
+    expect(manualAfter!.fitLabel, '可能偏热');
+    expect(
+      (await OutfitRepository(db).today(outfitDateKey(now)))!.isManual,
+      isTrue,
+      reason: '重启后仍是同一套手动搭配，不被推荐覆盖',
+    );
+    expect(tester.takeException(), isNull);
   });
 
   // ---------------------------------------------------------------------------

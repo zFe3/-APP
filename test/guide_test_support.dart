@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:student_overview/app/app.dart';
 import 'package:student_overview/app/city_providers.dart';
 import 'package:student_overview/app/providers.dart';
+import 'package:student_overview/app/shell_tab.dart';
+import 'package:student_overview/app/widgets/mochi_bottom_nav.dart';
 import 'package:student_overview/data/db/app_database.dart';
 import 'package:student_overview/features/guide/guide_content.dart';
 
@@ -171,7 +173,7 @@ Future<void> tapGuidePrev(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-/// 点「跳过」并等落库/回首页结束。
+/// 点「跳过」并等落库/回今天 Tab 结束。
 Future<void> tapGuideSkip(WidgetTester tester) async {
   await tester.tap(find.byKey(const Key('guide-skip')));
   await tester.pumpAndSettle();
@@ -184,9 +186,23 @@ Future<void> advanceGuideToLastStep(WidgetTester tester) async {
   }
 }
 
-/// 首页右上角「设置」入口（按 tooltip 定位；T1/T3 保留该 tooltip）。
+/// 当前壳层选中的 Tab（读底栏 `MochiBottomNav.selectedIndex`；壳层未挂载时 null）。
+///
+/// R28 2B：`StudentOverviewApp` 的首页是五 Tab 壳层 `AppShell`（今天/试衣间/
+/// 课表/待办/设置），当前页 = 底栏选中的 Tab；IndexedStack 会把访问过的 Tab
+/// 保留在树里，因此「现在在哪一页」以底栏选中项为准。
+ShellTab? currentShellTab(WidgetTester tester) {
+  final finder = find.byType(MochiBottomNav);
+  if (finder.evaluate().isEmpty) return null;
+  final index = tester.widget<MochiBottomNav>(finder).selectedIndex;
+  return ShellTab.values[index];
+}
+
+/// 进入设置 Tab（R28 2B：设置入口从首页 AppBar 迁到底栏「设置」Tab）。
 Future<void> openSettingsFromHome(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('设置'));
+  final tab = find.byKey(const ValueKey('shell-tab-settings'));
+  expect(tab, findsOneWidget, reason: '底栏应有「设置」Tab');
+  await tester.tap(tab);
   await tester.pumpAndSettle();
 }
 

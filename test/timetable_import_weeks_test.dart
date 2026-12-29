@@ -2,7 +2,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:student_overview/app/icons/phosphor_icons.dart';
+import 'package:student_overview/app/icons/unipage_icons.dart';
 import 'package:student_overview/app/providers.dart';
 import 'package:student_overview/data/db/app_database.dart';
 import 'package:student_overview/data/repositories/schedule_repository.dart';
@@ -220,13 +220,13 @@ void main() {
     // 默认选中①：主色对勾只在①卡片尾部；②没有。
     final allCheck = find.descendant(
       of: find.byKey(const ValueKey('import-weeks-all')),
-      matching: find.byIcon(PhosphorFill.check),
+      matching: find.byIcon(UnipageIcons.check),
     );
     expect(allCheck, findsOneWidget);
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('import-weeks-single')),
-        matching: find.byIcon(PhosphorFill.check),
+        matching: find.byIcon(UnipageIcons.check),
       ),
       findsNothing,
     );

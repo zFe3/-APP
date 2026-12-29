@@ -9,9 +9,11 @@ import 'package:student_overview/app/providers.dart';
 import 'package:student_overview/app/widgets/app_widgets.dart';
 import 'package:student_overview/core/constants/enums.dart';
 import 'package:student_overview/data/db/app_database.dart';
+import 'package:student_overview/data/repositories/outfit_repository.dart';
 import 'package:student_overview/data/repositories/wardrobe_repository.dart';
 import 'package:student_overview/domain/laundry.dart';
 import 'package:student_overview/domain/models.dart';
+import 'package:student_overview/domain/outfit_view.dart';
 import 'package:student_overview/features/laundry/laundry_basket_button.dart';
 import 'package:student_overview/features/laundry/laundry_page.dart';
 import 'package:student_overview/features/wardrobe/item_form.dart';
@@ -605,8 +607,10 @@ void main() {
       expect(empty.message, contains('试衣间'));
       expect(empty.message, contains('衣橱'));
       expect(empty.message, contains('放进脏衣篓'));
-      expect(empty.nextHint, contains('试衣间'));
+      expect(empty.message, contains('试衣间概览'));
+      expect(empty.nextHint, contains('衣橱'));
       expect(empty.nextHint, contains('待洗'));
+      expect(empty.nextHint, contains('锁定后也能放'));
       expect(empty.nextHint, isNot(contains('首页')));
       expect(find.textContaining('长按今天穿的衣服'), findsNothing);
 
@@ -909,6 +913,76 @@ void main() {
       expect(find.text('清洗中（待洗）'), findsOneWidget);
       expect(find.byKey(Key('laundry-item-clothing-$a')), findsOneWidget);
     });
+  });
+
+  // ---------------------------------------------------------------------------
+  // 语义⑤：锁定时衣橱「放进脏衣篓」与洗护仍可用；锁快照不被改写
+  // ---------------------------------------------------------------------------
+
+  testWidgets('锁定时衣橱「放进脏衣篓」与洗护仍可用；锁定快照不被改写', (tester) async {
+    final a = await addCoat('外套A');
+    final b = await addCoat('外套B');
+    // 造今日锁：快照带一件标记件，用于证明衣橱/洗护不会覆盖锁定。
+    const snapPart = OutfitPartView(
+      id: 'c999',
+      name: '锁定外套',
+      slot: OutfitPartSlot.upperOuter,
+      category: 'coat',
+      warmth: 8,
+      rValue: 0.35,
+      sleeve: 'long',
+    );
+    const snapView = OutfitView(
+      parts: [snapPart],
+      fitLabel: '刚刚好',
+      windScale: 3,
+      precipProb: 20,
+      hasWeather: true,
+      isPe: false,
+      peVenue: null,
+      feels: -10,
+      showFeels: false,
+      isManual: true,
+    );
+    await OutfitRepository(db).saveLock(day: now, view: snapView);
+    final lockBefore = await db.select(db.outfitLocks).getSingle();
+    expect(lockBefore.briefDate, outfitDateKey(now));
+    expect(lockBefore.snapshotJson, contains('c999'));
+    expect(lockBefore.snapshotJson, contains('锁定外套'));
+
+    // 锁定中：衣橱「更多 → 放进脏衣篓」照常落库（清洗中）。
+    await pumpPage(tester, const WardrobePage(), size: const Size(420, 1200));
+    await tester.tap(find.byKey(Key('wardrobe-menu-clothing-$a')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('放进脏衣篓'));
+    await tester.pumpAndSettle();
+    final moved = await clothingRow(a);
+    expect(moved.status, WearStatus.laundry);
+    expect(moved.laundryDoneAt, isNull, reason: '放进脏衣篓 = 清洗中');
+    expect(find.byKey(Key('wardrobe-row-clothing-$a')), findsNothing);
+    expect((await clothingRow(b)).status, WearStatus.available, reason: '其它件不受影响');
+    expect(await db.select(db.outfitLocks).get(), hasLength(1));
+    expect(
+      (await db.select(db.outfitLocks).getSingle()).snapshotJson,
+      lockBefore.snapshotJson,
+      reason: '衣橱放进脏衣篓不触碰锁快照',
+    );
+
+    // 洗护仍可用：脏衣篓一键洗衣服 → a 进入晾晒中；锁仍 1 条且快照逐字不变。
+    await tester.pumpWidget(scoped(const LaundryPage()));
+    await tester.pumpAndSettle();
+    expect(find.byKey(Key('laundry-item-clothing-$a')), findsOneWidget);
+    expect(find.text('清洗中（待洗）'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('laundry-wash-all')));
+    await tester.pumpAndSettle();
+    expect((await clothingRow(a)).laundryDoneAt, now);
+    expect(find.text('清洗中 0 件 · 晾晒中 1 件'), findsOneWidget);
+    expect(find.text('晾晒中（还剩 2 天）'), findsOneWidget);
+    final lockAfter = await db.select(db.outfitLocks).getSingle();
+    expect(lockAfter.briefDate, outfitDateKey(now));
+    expect(lockAfter.snapshotJson, lockBefore.snapshotJson);
+    expect((await clothingRow(b)).status, WearStatus.available);
+    expect(tester.takeException(), isNull);
   });
 }
 

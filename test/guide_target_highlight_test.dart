@@ -6,11 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:student_overview/app/app_theme.dart';
 import 'package:student_overview/app/design_tokens.dart';
+import 'package:student_overview/app/shell_tab.dart';
 import 'package:student_overview/app/widgets/app_motion.dart';
 import 'package:student_overview/features/guide/guide_anchors.dart';
 import 'package:student_overview/features/guide/guide_content.dart';
 import 'package:student_overview/features/guide/quick_start_guide_overlay.dart';
+import 'package:student_overview/features/home/home_page.dart';
 import 'package:student_overview/features/timetable/timetable_page.dart';
+import 'package:student_overview/features/todo/todo_page.dart';
 
 import 'guide_test_support.dart';
 
@@ -253,7 +256,7 @@ void main() {
       const a = Rect.fromLTWH(20, 60, 280, 120);
       const b = Rect.fromLTWH(20, 140, 280, 160);
       const barrier = Color(0x00000000);
-      const stroke = Color(0xFF0E6E63);
+      const stroke = Color(0xFF3C6CF5);
       GuideSpotlightPainter paint({
         List<Rect> holes = const [a],
         Color barrierColor = barrier,
@@ -284,7 +287,7 @@ void main() {
         reason: '遮罩色变了要重画',
       );
       expect(
-        base.shouldRepaint(paint(strokeColor: const Color(0xFF7BD6BF))),
+        base.shouldRepaint(paint(strokeColor: const Color(0xFF7EA2FF))),
         isTrue,
         reason: '描边色变了要重画',
       );
@@ -499,7 +502,7 @@ void main() {
 
   group('R26 W2 本体高亮语义', () {
     testWidgets(
-      '亮色：strokeColor=scheme.primary、holeRadius=tokens.radii.lg=20、barrier=scrim@0.64，高亮只由主色派生',
+      '亮色：strokeColor=scheme.primary(#3C6CF5)、holeRadius=tokens.radii.lg=16、barrier=scrim@0.64，高亮只由主色派生',
       (tester) async {
         const a = Rect.fromLTWH(20, 60, 280, 120);
         await _pumpOverlay(tester, holes: const [a]);
@@ -507,15 +510,18 @@ void main() {
         final scheme = _lightTheme.colorScheme;
         final painter = _spot(tester);
 
+        expect(scheme.primary, const Color(0xFF3C6CF5), reason: 'Mochi 亮色主色');
         expect(painter.holes, [a]);
         expect(
           painter.strokeColor,
           scheme.primary,
           reason: '本体描边色 = scheme.primary',
         );
+        expect(painter.strokeColor, const Color(0xFF3C6CF5));
+        expect(painter.holeRadius, AppRadii.mochi.lg);
         expect(painter.holeRadius, AppRadii.freshMorningTeal.lg);
         expect(painter.holeRadius, AppRadius.lg);
-        expect(painter.holeRadius, 20, reason: '圆角沿用 tokens.radii.lg（默认泵 20）');
+        expect(painter.holeRadius, 16, reason: '圆角沿用 tokens.radii.lg（Mochi 16）');
         expect(
           painter.barrierColor,
           scheme.scrim.withValues(alpha: 0.64),
@@ -524,14 +530,16 @@ void main() {
         expect(painter.barrierColor.a, closeTo(0.64, 1e-9));
         expect((painter.barrierColor.a * 255).round(), 163);
 
-        // 默认 holeRadius 与 overlay 传入的 tokens.radii.lg 一致（未传时也是 20）。
+        // 默认 holeRadius 与 overlay 传入的 tokens.radii.lg 一致（未传时也是 16）。
         const defaults = GuideSpotlightPainter(
           holes: <Rect>[],
           barrierColor: Color(0xFF000000),
           strokeColor: Color(0xFF000000),
         );
         expect(defaults.holeRadius, AppRadius.lg);
+        expect(defaults.holeRadius, AppRadii.mochi.lg);
         expect(defaults.holeRadius, AppRadii.freshMorningTeal.lg);
+        expect(defaults.holeRadius, 16);
 
         // 外发光/提亮只由 strokeColor 派生（无硬编码色值），量级符合「轻」。
         expect(
@@ -584,9 +592,11 @@ void main() {
             .brightness,
         Brightness.dark,
       );
+      expect(dark.primary, const Color(0xFF7EA2FF), reason: 'Mochi 暗色主色');
       expect(painter.strokeColor, dark.primary, reason: '深色主题描边 = 暗色 primary');
       expect(painter.strokeColor, isNot(light.primary), reason: '不是写死的亮色主色');
       expect(painter.holeRadius, AppRadius.lg);
+      expect(painter.holeRadius, 16);
       expect(painter.barrierColor, dark.scrim.withValues(alpha: 0.64));
       expect(
         painter.glowColor,
@@ -639,7 +649,7 @@ void main() {
       },
     );
 
-    testWidgets('像素探针（亮/暗）：洞内主色提亮不压暗、洞外 64% 静态压暗、洞边主色实线、外圈主色柔光、圆角生效', (
+    testWidgets('像素探针（亮/暗）：洞内主色提亮不压暗、洞外 64% 静态压暗、洞边主色实线、外圈 Mochi 主色柔光、圆角生效', (
       tester,
     ) async {
       const size = Size(320, 240);
@@ -653,6 +663,13 @@ void main() {
         final pg = (primary.g * 255).round();
         final pb = (primary.b * 255).round();
         final label = theme.brightness == Brightness.dark ? 'dark' : 'light';
+        expect(
+          primary,
+          theme.brightness == Brightness.dark
+              ? const Color(0xFF7EA2FF)
+              : const Color(0xFF3C6CF5),
+          reason: '$label：Mochi 主色（亮 #3C6CF5 / 暗 #7EA2FF）',
+        );
 
         await _pumpOverlay(tester, holes: const [hole], theme: theme);
         await tester.pumpAndSettle();
@@ -741,12 +758,19 @@ void main() {
           greaterThanOrEqualTo(outside[3]),
           reason: '$label：远处回到遮罩基线',
         );
+        // 光晕应是主色（亮 #3C6CF5 / 暗 #7EA2FF 的蓝通道明显高于红/绿），
+        // 而不是灰/白（灰/白三通道接近）。
         expect(
-          nearHalo[1],
+          nearHalo[2],
           greaterThan(nearHalo[0] + 8),
-          reason: '$label：光晕应是主色（青绿）而非灰/白',
+          reason: '$label：光晕应偏主色（蓝 > 红）而非灰/白',
         );
-        expect(nearHalo[2], greaterThan(nearHalo[0] + 6));
+        expect(
+          nearHalo[2],
+          greaterThan(nearHalo[1] + 8),
+          reason: '$label：光晕应偏主色（蓝 > 绿）',
+        );
+        expect(nearHalo[1], greaterThan(nearHalo[0]), reason: '$label：光晕 G 也高于 R');
 
         // 5) 圆角半径生效：圆角外（61,61）仍压暗；圆角内（75,75）是洞内提亮。
         final cornerOutside = probe.at(61, 61);
@@ -754,7 +778,7 @@ void main() {
         expect(
           cornerOutside[3],
           greaterThan(140),
-          reason: '$label：圆角外的洞角仍被压暗（holeRadius=20 生效）',
+          reason: '$label：圆角外的洞角仍被压暗（holeRadius=16 生效）',
         );
         expect(
           cornerInside[3],
@@ -897,20 +921,21 @@ void main() {
     });
 
     testWidgets(
-      '步骤/锚点：第 3 步=导入+主体、第 4 步=待办+专注（pop 转场后精确）、末步=衣柜+设置；完成后无引导层且空闲不排帧',
+      '步骤/锚点：第 3 步=导入+主体（课表 Tab）、第 4 步=待办+专注（待办 Tab）、末步=底栏；完成后回今天且空闲不排帧',
       (tester) async {
         final db = newGuideDb();
         addTearDown(db.close);
         await seedNewUser(db);
         await pumpGuideApp(tester, db: db, size: const Size(360, 800));
 
-        await tapGuideNext(tester); // 第 2 步（首页）
+        await tapGuideNext(tester); // 第 2 步（今天）
         expectGuideStep(tester, 1);
 
-        // 第 3 步：课表页 → 2 个洞 = 导入按钮 + 课表主体。
+        // 第 3 步：课表 Tab → 2 个洞 = 导入按钮 + 课表主体。
         await tapGuideNext(tester);
         expectGuideStep(tester, 2);
         expect(find.byType(TimetablePage), findsOneWidget);
+        expect(find.byType(HomePage), findsNothing, reason: '第 3 步应离开今天 Tab');
         final timetableImport = GuideAnchors.rectOf(
           GuideAnchorIds.timetableImport,
         );
@@ -927,45 +952,48 @@ void main() {
         ], reason: '第 3 步 2 个洞 = 导入按钮 + 课表主体');
         expect(tester.binding.hasScheduledFrame, isFalse);
 
-        // 第 4 步：回首页（pop 转场）→ 2 个洞 = 待办 + 专注；转场最后一帧不滞后。
+        // 第 4 步：切到待办 Tab → 2 个洞 = 专注小条 + 本周进度；切 Tab 后即精确。
         await tapGuideNext(tester);
         expectGuideStep(tester, 3);
-        expect(find.byType(TimetablePage), findsNothing);
-        final todo = GuideAnchors.rectOf(GuideAnchorIds.homeTodo);
-        final focus = GuideAnchors.rectOf(GuideAnchorIds.homeFocus);
-        expect(todo, isNotNull);
-        expect(focus, isNotNull);
+        expect(find.byType(TodoPage), findsOneWidget, reason: '第 4 步应切到待办 Tab');
+        expect(find.byType(TimetablePage), findsNothing, reason: '第 4 步应离开课表 Tab');
+        expect(find.byType(HomePage), findsNothing, reason: '第 4 步应离开今天 Tab');
+        final todoFocus = GuideAnchors.rectOf(GuideAnchorIds.todoFocusStrip);
+        final todoProgress = GuideAnchors.rectOf(GuideAnchorIds.todoProgress);
+        expect(todoFocus, isNotNull, reason: '待办页专注小条锚点应已挂载');
+        expect(todoProgress, isNotNull, reason: '待办页本周进度锚点应已挂载');
         expect(kGuideSteps[3].anchors, [
-          GuideAnchorIds.homeTodo,
-          GuideAnchorIds.homeFocus,
+          GuideAnchorIds.todoFocusStrip,
+          GuideAnchorIds.todoProgress,
         ]);
         expect(_spot(tester).holes, [
-          todo,
-          focus,
-        ], reason: '第 4 步 2 个洞 = 待办 + 专注；转场结束即精确等于当前锚点');
+          todoFocus,
+          todoProgress,
+        ], reason: '第 4 步 2 个洞 = 专注小条 + 本周进度；切 Tab 后即精确等于当前锚点');
         expect(tester.binding.hasScheduledFrame, isFalse);
 
-        // 末步：2 个洞 = 衣柜 + 设置（用 kGuideSteps 动态取步骤/锚点）。
+        // 末步：回今天 Tab → 1 个洞 = 底栏（shellBottomNav；用 kGuideSteps 动态取锚点）。
         await tapGuideNext(tester);
         final last = kGuideSteps.length - 1;
         expectGuideStep(tester, last);
         expect(last, 4, reason: '当前口径 5 步：末步即第 5 步');
-        expect(kGuideSteps[last].anchors, [
-          GuideAnchorIds.homeAppBarWardrobe,
-          GuideAnchorIds.homeAppBarSettings,
-        ]);
+        expect(find.byType(HomePage), findsOneWidget, reason: '末步应回今天 Tab');
+        expect(find.byType(TodoPage), findsNothing);
+        expect(kGuideSteps[last].anchors, [GuideAnchorIds.shellBottomNav]);
         final lastAnchors = <Rect>[
           for (final id in kGuideSteps[last].anchors) GuideAnchors.rectOf(id)!,
         ];
-        expect(lastAnchors, hasLength(2));
-        expect(_spot(tester).holes, lastAnchors, reason: '末步 2 个洞 = 衣柜 + 设置');
+        expect(lastAnchors, hasLength(1));
+        expect(_spot(tester).holes, lastAnchors, reason: '末步 1 个洞 = 底栏');
         expect(tester.binding.hasScheduledFrame, isFalse);
         await _expectIdleNoFrames(tester, reason: '末步稳定后空闲不排帧');
 
-        // 「完成」结束：引导层 / guide-spotlight 消失、写库、空闲不排帧。
+        // 「完成」结束：引导层 / guide-spotlight 消失、回今天 Tab、写库、空闲不排帧。
         await tapGuideNext(tester); // 末步按钮为「完成」
         expect(find.byKey(const Key('quick-start-guide')), findsNothing);
         expect(find.byKey(const Key('guide-spotlight')), findsNothing);
+        expect(find.byType(HomePage), findsOneWidget);
+        expect(currentShellTab(tester), ShellTab.today);
         expect(tester.binding.hasScheduledFrame, isFalse);
         await _expectIdleNoFrames(tester, reason: '完成后空闲不排帧');
         expect((await readGuideProfile(db)).guideVersion, 1);

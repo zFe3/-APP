@@ -214,6 +214,17 @@ void main() {
         isFalse,
         reason: '锁定换装提醒行整体禁用（不做死按钮）',
       );
+      // 整行不可点直证：行本身没有 onTap（不包 InkWell），不是「可点但被 enabled 兜住」。
+      expect(
+        tester.widget<MochiListRow>(lockedRow).onTap,
+        isNull,
+        reason: '锁定换装提醒整行不可点（不传 onTap）',
+      );
+      expect(
+        find.descendant(of: lockedRow, matching: find.byType(InkWell)),
+        findsNothing,
+        reason: '行内无 InkWell：点行/点开关都无波纹、无路由、无弹层',
+      );
 
       // 底部保存栏：唯一「保存」+ FilledButton + 不在滚动区。
       expect(find.text('保存'), findsOneWidget);

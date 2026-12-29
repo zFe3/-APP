@@ -11,9 +11,12 @@ import 'package:student_overview/domain/laundry.dart';
 import 'package:student_overview/domain/models.dart';
 import 'package:student_overview/features/laundry/laundry_page.dart';
 
-/// R20 W3：脏衣篓卡片分层（SectionHeader 两段 + AppCard 行卡 + AppBadge 状态徽标）。
+/// R20 W3 → R28 2B B-07/B-08/E-18：脏衣篓 Mochi 重排后的卡片分层。
 ///
-/// 契约：不改既有 Key/类型/文案；420×1200 下不 `ensureVisible` 也能命中全部动作按钮。
+/// 旧 `AppCard` 行卡 → `MochiListSection` 行组（行内 `Padding` 挂 `laundry-item-*`
+/// Key）；摘要卡为 `MochiGroupCard`、行内空段提示为 `MochiNotice`；两段仍为
+/// `SectionHeader`。Key/徽标/动作/420×1200 可命中契约保留；空态文案改为试衣间/
+/// 衣橱「更多」入口，动作「回首页搭配」→「回试衣间」。
 void main() {
   late AppDatabase db;
   late DateTime now;
@@ -70,7 +73,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('两段标题为 SectionHeader、每件为 AppCard：待洗/倒计时徽标与 420×1200 全动作可命中', (
+  testWidgets('两段标题为 SectionHeader、行组为 MochiListSection：待洗/倒计时徽标与 420×1200 全动作可命中', (
     tester,
   ) async {
     final a = await addCoat('外套A');
@@ -112,22 +115,28 @@ void main() {
       reason: '清洗中在晾晒中上方',
     );
 
-    // 每件一张 AppCard（Key 仍在卡根）。
-    expect(find.byType(AppCard), findsNWidgets(4));
-    final cardKeys = <String>[
+    // 两段各一个 MochiListSection 行组；旧 AppCard 行卡退役（每件不再是一张卡）。
+    expect(find.byType(MochiListSection), findsNWidgets(2));
+    expect(find.byType(MochiGroupCard), findsNWidgets(3), reason: '摘要卡 + 两段行组');
+    expect(find.byType(AppCard), findsNothing);
+    final itemKeys = <String>[
       'clothing-$c',
       'shoe-$s',
       'clothing-$a',
       'clothing-$b',
     ];
-    for (final id in cardKeys) {
-      final card = find.byKey(Key('laundry-item-$id'));
-      expect(card, findsOneWidget);
-      expect(tester.widget<AppCard>(card), isA<AppCard>());
+    for (final id in itemKeys) {
+      final tile = find.byKey(Key('laundry-item-$id'));
+      expect(tile, findsOneWidget);
       expect(
-        tester.getBottomLeft(card).dy,
+        find.ancestor(of: tile, matching: find.byType(MochiListSection)),
+        findsOneWidget,
+        reason: '$id 行应在 MochiListSection 行组内',
+      );
+      expect(
+        tester.getBottomLeft(tile).dy,
         lessThanOrEqualTo(1200),
-        reason: '$id 卡片应完整落在 420×1200 视口内',
+        reason: '$id 行应完整落在 420×1200 视口内',
       );
     }
 
@@ -189,7 +198,7 @@ void main() {
     }
   });
 
-  testWidgets('清洗中为空（只有晾晒中）：行内空段提示、不出现整页空态；洗衣服仍为 FilledButton 且禁用', (
+  testWidgets('清洗中为空（只有晾晒中）：MochiNotice 行内空段提示、不出现整页空态；洗衣服仍为 FilledButton 且禁用', (
     tester,
   ) async {
     final a = await addCoat('外套A');
@@ -205,11 +214,14 @@ void main() {
     expect(find.text('清洗中（待洗）'), findsOneWidget);
     expect(find.text('晾晒中（还剩 2 天）'), findsOneWidget);
 
-    // 空段是行内小提示，不是 EmptyState（不撑高）。
+    // 空段是行内 MochiNotice 小提示，不是 EmptyState/AppCard（不撑高）。
     expect(find.text('没有待洗的衣服'), findsOneWidget);
     expect(find.text('没有正在晾的衣服'), findsNothing);
     expect(find.byType(EmptyState), findsNothing);
-    expect(find.byType(AppCard), findsOneWidget);
+    expect(find.byType(AppCard), findsNothing);
+    expect(find.byType(MochiNotice), findsOneWidget);
+    expect(find.byType(MochiListSection), findsOneWidget);
+    expect(find.byType(MochiGroupCard), findsNWidgets(2), reason: '摘要卡 + 晾晒中行组');
 
     final washAll = tester.widget<FilledButton>(
       find.byKey(const Key('laundry-wash-all')),
@@ -230,7 +242,7 @@ void main() {
     );
   });
 
-  testWidgets('空脏衣篓：EmptyState 居中 + 「回首页搭配」；laundry-wash-all 仍存在且禁用', (
+  testWidgets('空脏衣篓：EmptyState 居中 + 衣橱「更多」新入口文案 + 「回试衣间」；laundry-wash-all 仍存在且禁用', (
     tester,
   ) async {
     await pumpPage(tester);
@@ -239,9 +251,24 @@ void main() {
     expect(find.byType(EmptyState), findsOneWidget);
     expect(find.byKey(const Key('laundry-empty')), findsOneWidget);
     expect(find.text('脏衣篓是空的'), findsOneWidget);
-    expect(find.text('在首页长按今天穿的衣服拖进篮子，或在衣柜的「更多」里点「放进脏衣篓」。'), findsOneWidget);
-    expect(find.text('回首页搭配'), findsOneWidget);
+    expect(
+      find.text(
+        '在衣橱里点衣服或鞋右侧的「更多」→「放进脏衣篓」；'
+        '或在试衣间概览点「脏衣篓」查看洗护。',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text('在衣橱的「更多」里点「放进脏衣篓」，衣服标「待洗」；锁定后也能放，解锁后才会重新搭配。'),
+      findsOneWidget,
+    );
+    expect(find.text('回试衣间'), findsOneWidget);
+    expect(find.text('回首页搭配'), findsNothing);
+    expect(find.textContaining('在首页长按今天穿的衣服'), findsNothing);
     expect(find.byType(AppCard), findsNothing);
+    expect(find.byType(MochiListSection), findsNothing);
+    expect(find.byType(MochiGroupCard), findsOneWidget, reason: '仅摘要卡');
+    expect(find.byType(SectionHeader), findsNothing);
     expect(find.byKey(const Key('laundry-section-cleaning')), findsNothing);
     expect(find.byKey(const Key('laundry-section-drying')), findsNothing);
 
@@ -254,13 +281,13 @@ void main() {
       findsOneWidget,
     );
 
-    // 「回首页搭配」保持 OutlinedButton 且可点（EmptyState 单动作内建 Outlined.action）。
-    final goHome = find.ancestor(
-      of: find.text('回首页搭配'),
+    // 「回试衣间」保持 OutlinedButton 且可点（EmptyState 单动作内建 Outlined.action）。
+    final goFitting = find.ancestor(
+      of: find.text('回试衣间'),
       matching: find.byWidgetPredicate((w) => w is OutlinedButton),
     );
-    expect(goHome, findsOneWidget);
-    expect(tester.widget<OutlinedButton>(goHome).onPressed, isNotNull);
+    expect(goFitting, findsOneWidget);
+    expect(tester.widget<OutlinedButton>(goFitting).onPressed, isNotNull);
 
     // 空态顶部摘要行保留：洗衣服存在、可读 .onPressed 为 null（FilledButton）。
     expect(find.text('清洗中 0 件 · 晾晒中 0 件'), findsOneWidget);

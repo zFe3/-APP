@@ -11,9 +11,12 @@ import 'package:student_overview/domain/models.dart';
 import 'package:student_overview/features/wardrobe/item_form.dart';
 import 'package:student_overview/features/wardrobe/wardrobe_page.dart';
 
-/// R20 W3：衣柜卡片分层（SectionHeader 分组 + AppCard 行卡 + 菜单 Key 仍在 PopupMenuButton）。
+/// R20 W3 → R28 2B B-16/E-19：衣橱 Mochi 重排后的列表与空态。
 ///
-/// 契约：不改既有 Key/类型/文案；点菜单只开菜单，点行进编辑；空态文案与主/次按钮保留。
+/// 分组仍为 `SectionHeader`（+ 件数徽标）；行卡由 `AppCard` → `MochiListRow`
+/// （挂 `wardrobe-row-*` Key，行组 `MochiListSection`）；菜单 Key 仍在
+/// `PopupMenuButton`。页名/空态按新入口统一为「衣橱」；点菜单只开菜单、点行进
+/// 编辑、三个添加入口与 FAB 保留。
 void main() {
   late AppDatabase db;
   late DateTime now;
@@ -57,7 +60,7 @@ void main() {
   );
 
   testWidgets(
-    '衣物/鞋为 AppCard 行卡、分组为 SectionHeader；菜单 Key 仍在 PopupMenuButton 且只开菜单',
+    '衣物/鞋为 MochiListRow 行卡、分组为 SectionHeader；菜单 Key 仍在 PopupMenuButton 且只开菜单',
     (tester) async {
       final coatId = await repo.addClothing(
         const ClothingItem(
@@ -102,15 +105,43 @@ void main() {
       expect(find.text('保暖秋衣'), findsOneWidget);
       expect(find.text('运动鞋'), findsOneWidget);
 
-      // 每件一张 AppCard，卡内是名称 + 属性行（不重复衣物名）。
-      expect(find.byType(AppCard), findsNWidgets(3));
+      // 每件一行 MochiListRow（行组 MochiListSection），行内是名称 + 属性行；
+      // 旧 AppCard 行卡退役。
+      expect(find.byType(AppCard), findsNothing);
+      expect(find.byType(MochiListSection), findsNWidgets(3));
+      expect(find.byType(MochiListRow), findsNWidgets(3));
+      final coatRow = find.byKey(Key('wardrobe-row-clothing-$coatId'));
+      final teeRow = find.byKey(Key('wardrobe-row-clothing-$teeId'));
+      final shoeRow = find.byKey(Key('wardrobe-row-shoe-$shoeId'));
+      for (final row in [coatRow, teeRow, shoeRow]) {
+        expect(row, findsOneWidget);
+        expect(tester.widget<MochiListRow>(row), isA<MochiListRow>());
+      }
       expect(
-        find.descendant(of: find.byType(AppCard), matching: find.text('冲锋衣')),
+        find.descendant(of: coatRow, matching: find.text('冲锋衣')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: coatRow, matching: find.text('保暖 6 · 防风 · 防水')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: teeRow, matching: find.text('保暖秋衣')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: shoeRow, matching: find.text('运动鞋')),
         findsOneWidget,
       );
       expect(find.text('保暖 6 · 防风 · 防水'), findsOneWidget);
       expect(find.text('保暖 5'), findsOneWidget);
       expect(find.text('保暖 4 · 透气 4 · 防水'), findsOneWidget);
+      // 页名统一为「衣橱」。
+      expect(
+        find.descendant(of: find.byType(AppBar), matching: find.text('衣橱')),
+        findsOneWidget,
+      );
+      expect(find.text('衣柜'), findsNothing);
 
       // 菜单 Key 仍在 PopupMenuButton 上。
       final coatMenu = find.byKey(Key('wardrobe-menu-clothing-$coatId'));
@@ -176,7 +207,7 @@ void main() {
     },
   );
 
-  testWidgets('空态：EmptyState 文案/两按钮（主 Filled、次 Outlined）与 FAB/AppBar 保留', (
+  testWidgets('空态：EmptyState 文案/两按钮（主 Filled、次 Outlined）与 FAB/AppBar 保留；页名/空态为「衣橱」', (
     tester,
   ) async {
     await pumpPage(tester);
@@ -184,10 +215,17 @@ void main() {
 
     expect(find.byType(EmptyState), findsOneWidget);
     expect(find.byKey(const Key('wardrobe-empty')), findsOneWidget);
-    expect(find.text('衣柜是空的'), findsOneWidget);
+    expect(find.text('衣橱是空的'), findsOneWidget);
+    expect(find.text('衣柜是空的'), findsNothing);
     expect(find.text('至少需要一件上身、一件外层、一件下装，才能算出搭配。'), findsOneWidget);
+    expect(
+      find.text('添加几件常穿的衣服；以后从「试衣间」顶栏点「衣橱」就能回来管理。'),
+      findsOneWidget,
+    );
     expect(find.byType(AppCard), findsNothing);
     expect(find.byType(SectionHeader), findsNothing);
+    expect(find.byType(MochiListSection), findsNothing);
+    expect(find.byType(MochiListRow), findsNothing);
 
     // 外层 Center。
     expect(
@@ -206,8 +244,13 @@ void main() {
     expect(preset, findsOneWidget);
     expect(tester.widget<OutlinedButton>(preset).onPressed, isNotNull);
 
-    // AppBar 标题与 FAB 入口保留。
-    expect(find.text('衣柜'), findsOneWidget);
+    // AppBar 标题统一为「衣橱」；FAB 入口保留。
+    expect(
+      find.descendant(of: find.byType(AppBar), matching: find.text('衣橱')),
+      findsOneWidget,
+    );
+    expect(find.text('衣橱'), findsOneWidget);
+    expect(find.text('衣柜'), findsNothing);
     expect(find.byType(FloatingActionButton), findsOneWidget);
     expect(find.widgetWithText(FloatingActionButton, '添加'), findsOneWidget);
 

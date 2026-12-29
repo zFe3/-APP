@@ -591,9 +591,9 @@ class _EmptyBasket extends StatelessWidget {
           key: const Key('laundry-empty'),
           icon: UnipageIcons.laundryBasket,
           title: '脏衣篓是空的',
-          message: '在试衣间已穿清单/衣柜门进三栏，把不穿的衣服拖进脏衣篓；'
-              '或在衣橱的「更多」里点「放进脏衣篓」。',
-          nextHint: '在试衣间点「换装」进三栏，把不穿的衣服拖进脏衣篓；锁定后拖进去只标「待洗」。',
+          message: '在衣橱里点衣服或鞋右侧的「更多」→「放进脏衣篓」；'
+              '或在试衣间概览点「脏衣篓」查看洗护。',
+          nextHint: '在衣橱的「更多」里点「放进脏衣篓」，衣服标「待洗」；锁定后也能放，解锁后才会重新搭配。',
           actionLabel: '回试衣间',
           actionIcon: UnipageIcons.hanger,
           onAction: () => Navigator.of(context).maybePop(),

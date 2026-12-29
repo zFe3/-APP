@@ -53,8 +53,8 @@ void main() {
     }
     expect(find.text('高等代数A1'), findsOneWidget);
     expect(find.text('体育一基础1'), findsOneWidget);
-    // 左边一列节次
-    expect(find.text('10:05'), findsOneWidget);
+    // 左边一列节次 + 课程块内各显示一次上课时间（2A：块内新增时间文本）。
+    expect(find.text('10:05'), findsNWidgets(2));
   });
 
   testWidgets('改课选「第 10 节」不能变成第 9 节', (tester) async {
@@ -123,7 +123,8 @@ void main() {
     await pumpPage(tester);
 
     expect(find.text('08:30'), findsOneWidget);
-    expect(find.text('10:15'), findsOneWidget);
+    // 节次栏按导入作息显示第 3 节 10:15；课程块内也显示上课时间 10:15（两处）。
+    expect(find.text('10:15'), findsNWidgets(2));
     expect(find.text('10:05'), findsNothing);
   });
 

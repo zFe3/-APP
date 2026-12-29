@@ -73,16 +73,43 @@ void main() {
     );
     expect(find.text('或者手动加一门课').hitTestable(), findsOneWidget);
 
-    // AppBar 仍只有「导入课表」+「清空课表」两个 IconButton，无 overflow 菜单。
+    // D4 顶栏：2 pill（学期设置 / 导入课表）+ ⋯；不再有 IconButton / 顶栏清空。
     final appBar = find.byType(AppBar);
     expect(
       find.descendant(of: appBar, matching: find.byType(IconButton)),
-      findsNWidgets(2),
+      findsNothing,
+    );
+    for (final key in const [
+      'semester-settings',
+      'import-action',
+      'timetable-more',
+    ]) {
+      expect(
+        find.descendant(of: appBar, matching: find.byKey(ValueKey(key))),
+        findsOneWidget,
+        reason: key,
+      );
+    }
+    expect(find.byTooltip('清空课表'), findsNothing, reason: '清空已收进 ⋯');
+
+    // ⋯ 只放「清空课表」：点开菜单项 → 二次确认；取消不清库、空态仍在。
+    await tester.tap(find.byKey(const ValueKey('timetable-more')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byWidgetPredicate((w) => w is PopupMenuItem),
+      findsOneWidget,
+      reason: '⋯ 菜单只放一项',
     );
     expect(
-      find.descendant(of: appBar, matching: find.byTooltip('导入课表')),
+      find.byKey(const ValueKey('timetable-clear-menu-item')),
       findsOneWidget,
     );
+    await tester.tap(find.byKey(const ValueKey('timetable-clear-menu-item')));
+    await tester.pumpAndSettle();
+    expect(find.text('清空课表？'), findsOneWidget, reason: '二次确认弹窗');
+    await tester.tap(find.byKey(const ValueKey('timetable-clear-cancel')));
+    await tester.pumpAndSettle();
+    expect(find.text('还没有课表'), findsOneWidget);
 
     // 导入菜单：统一 AppBottomSheet 壳，恰好两个 ListTile（无标题/第三项）。
     await tester.tap(find.byKey(const ValueKey('import-action')));

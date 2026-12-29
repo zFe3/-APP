@@ -1229,7 +1229,10 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
       icon: Icon(icon, size: 15),
       color: color,
       padding: EdgeInsets.zero,
-      visualDensity: VisualDensity.compact,
+      // material_ui 1.13 的 IconButton 在 M2 分支会把 VisualDensity.compact 的
+      // -8px 叠加到 constraints 上，tightFor(24,24) 实际会变成 16×16；这里显式用
+      // standard，保证 §5-2 的 24dp 紧凑按钮是真实热区（不再缩小现网命中）。
+      visualDensity: VisualDensity.standard,
       // 展开动画首帧右列只有 60dp 宽：按钮压到 24dp，保证类别/子衣柜头在
       // 任意中间宽度都不 overflow（窄屏 320 展开后也够用）。
       constraints: const BoxConstraints.tightFor(width: 24, height: 24),

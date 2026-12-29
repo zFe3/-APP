@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:student_overview/app/app_theme.dart';
 import 'package:student_overview/app/design_tokens.dart';
 import 'package:student_overview/app/widgets/app_widgets.dart';
-import 'package:student_overview/app/icons/phosphor_icons.dart';
+import 'package:student_overview/app/icons/unipage_icons.dart';
 
 /// R20 W2：通用组件（AppCard / SectionHeader / EmptyState / AppBadge /
 /// AppSnackBar / showAppBottomSheet）的渲染、交互、主题与减弱动效验收。
@@ -73,15 +73,17 @@ void main() {
     );
   }
 
-  /// EmptyState 的圆形图标底盒（太阳底圆）。
-  Finder iconCircleBoxIn(Key emptyKey) {
+  /// EmptyState 的软色圆角图标块（Mochi：默认 56/圆角 16、compact 44/圆角 12；
+  /// 不再是旧的圆形太阳底）。
+  Finder iconBlockIn(Key emptyKey) {
     return find.descendant(
       of: find.byKey(emptyKey),
       matching: find.byWidgetPredicate((widget) {
         if (widget is! Container) return false;
         final decoration = widget.decoration;
         return decoration is BoxDecoration &&
-            decoration.shape == BoxShape.circle;
+            decoration.color != null &&
+            decoration.borderRadius != null;
       }),
     );
   }
@@ -183,7 +185,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('raised：亮色纸面白 + 1px 描边 + 轻阴影', (tester) async {
+    testWidgets('raised：亮色卡底 + 26dp 圆角 + 无描边 + 无阴影', (tester) async {
       await pumpApp(
         tester,
         page(const AppCard(key: Key('raised-card'), child: Text('纸面'))),
@@ -193,24 +195,15 @@ void main() {
       expect(material.color, AppColors.lightCard);
       expect(material.color, const Color(0xFFFFFFFF));
       final shape = material.shape! as RoundedRectangleBorder;
-      expect(shape.borderRadius, AppRadius.lgAll);
-      expect(
-        shape.side,
-        const BorderSide(color: AppColors.lightOutlineVariant, width: 1),
-      );
-      expect(shape.side.width, AppSizes.border);
-
-      final shadowBox = tester.widget<DecoratedBox>(
-        shadowBoxIn(const Key('raised-card')),
-      );
-      expect(
-        (shadowBox.decoration as BoxDecoration).boxShadow,
-        AppShadows.lightCard,
-      );
+      expect(shape.borderRadius, AppRadius.cardAll);
+      expect(shape.borderRadius, const BorderRadius.all(Radius.circular(26)));
+      // Mochi：正文卡片无描边、无阴影（阴影只给底栏/浮层/FAB/菜单/Toast/开关）。
+      expect(shape.side, BorderSide.none);
+      expect(shadowBoxIn(const Key('raised-card')), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('inset：太阳底、无描边、无阴影', (tester) async {
+    testWidgets('inset：card2 底、16dp 圆角、无描边、无阴影', (tester) async {
       await pumpApp(
         tester,
         page(
@@ -223,14 +216,16 @@ void main() {
       );
 
       final material = cardMaterial(tester, const Key('inset-card'));
-      expect(material.color, AppColors.lightSunken);
+      expect(material.color, AppColors.lightCard2);
+      expect(material.color, const Color(0xFFF7F8FB));
       final shape = material.shape! as RoundedRectangleBorder;
+      expect(shape.borderRadius, const BorderRadius.all(Radius.circular(16)));
       expect(shape.side, BorderSide.none);
       expect(shadowBoxIn(const Key('inset-card')), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('暗色主题：raised 用暗卡、inset 用暗太阳底，无阴影不抛错', (tester) async {
+    testWidgets('暗色主题：raised 用暗卡、inset 用暗 card2，无描边无阴影不抛错', (tester) async {
       await pumpApp(
         tester,
         page(
@@ -252,14 +247,16 @@ void main() {
       final raised = cardMaterial(tester, const Key('dark-raised'));
       expect(raised.color, AppColors.darkCard);
       final shape = raised.shape! as RoundedRectangleBorder;
-      expect(
-        shape.side,
-        const BorderSide(color: AppColors.darkOutlineVariant, width: 1),
-      );
+      expect(shape.borderRadius, AppRadius.cardAll);
+      expect(shape.side, BorderSide.none);
       expect(shadowBoxIn(const Key('dark-raised')), findsNothing);
 
       final inset = cardMaterial(tester, const Key('dark-inset'));
-      expect(inset.color, AppColors.darkSunken);
+      expect(inset.color, AppColors.darkCard2);
+      expect(inset.color, const Color(0xFF2C2C2E));
+      final insetShape = inset.shape! as RoundedRectangleBorder;
+      expect(insetShape.borderRadius, const BorderRadius.all(Radius.circular(16)));
+      expect(insetShape.side, BorderSide.none);
       expect(shadowBoxIn(const Key('dark-inset')), findsNothing);
       expect(tester.takeException(), isNull);
     });
@@ -337,11 +334,14 @@ void main() {
       expect(find.byKey(const Key('section-trailing')), findsOneWidget);
 
       final title = tester.widget<Text>(find.text('今日推荐'));
-      expect(title.style?.fontWeight, FontWeight.w700);
-      expect(title.style?.fontSize, 18);
+      // Mochi 分区标题：13.5/600，正文色。
+      expect(title.style?.fontWeight, FontWeight.w600);
+      expect(title.style?.fontSize, 13.5);
       expect(title.style?.color, AppColors.lightOn);
       final subtitle = tester.widget<Text>(find.text('按天气与课表挑一套'));
-      expect(subtitle.style?.fontSize, 13);
+      // Mochi 副文：11/400，次文色。
+      expect(subtitle.style?.fontSize, 11);
+      expect(subtitle.style?.fontWeight, FontWeight.w400);
       expect(subtitle.style?.color, AppColors.lightOnVariant);
 
       await tester.tap(find.byKey(const Key('section-trailing')));
@@ -400,6 +400,13 @@ void main() {
         expect(find.byIcon(Icons.inbox_outlined), findsOneWidget);
         expect(find.text('还没有待办'), findsOneWidget);
         expect(find.text('点右下角加一个，或从课表生成'), findsOneWidget);
+        // Mochi：空态说明正文 11/400、次文色。
+        final message = tester.widget<Text>(
+          find.text('点右下角加一个，或从课表生成'),
+        );
+        expect(message.style?.fontSize, 11);
+        expect(message.style?.fontWeight, FontWeight.w400);
+        expect(message.style?.color, AppColors.lightOnVariant);
         expect(find.byType(OutlinedButton), findsOneWidget);
         expect(find.widgetWithText(OutlinedButton, '新建待办'), findsOneWidget);
         expect(find.byKey(const Key('empty-action')), findsOneWidget);
@@ -412,7 +419,7 @@ void main() {
       },
     );
 
-    testWidgets('compact + actionIcon：图标盒 44、图标 22，动作带 18px 图标', (
+    testWidgets('compact + actionIcon：软色图标块 44、图标 22，动作带 16px 图标', (
       tester,
     ) async {
       var taps = 0;
@@ -437,14 +444,20 @@ void main() {
       expect(find.byIcon(Icons.upload_file), findsOneWidget);
       expect(find.widgetWithText(OutlinedButton, '导入课表'), findsOneWidget);
 
-      final iconBox = iconCircleBoxIn(const Key('empty-compact'));
+      // Mochi compact：44dp 软色圆角块（card2、圆角 12）+ 22px 图标。
+      final iconBox = iconBlockIn(const Key('empty-compact'));
       expect(iconBox, findsOneWidget);
       expect(tester.getSize(iconBox), const Size(44, 44));
+      final boxDecoration =
+          tester.widget<Container>(iconBox).decoration! as BoxDecoration;
+      expect(boxDecoration.color, AppColors.lightCard2);
+      expect(boxDecoration.borderRadius, BorderRadius.circular(12));
       expect(
         tester.widget<Icon>(find.byIcon(Icons.menu_book_outlined)).size,
         22,
       );
-      expect(tester.widget<Icon>(find.byIcon(Icons.upload_file)).size, 18);
+      // Mochi 动作图标 16（旧版 18）。
+      expect(tester.widget<Icon>(find.byIcon(Icons.upload_file)).size, 16);
 
       await tester.tap(find.byKey(const Key('empty-action-icon')));
       await tester.pumpAndSettle();
@@ -452,7 +465,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('无 message / action 时不报错；默认图标盒 56；缺 onAction 不渲染按钮', (
+    testWidgets('无 message / action 时不报错；默认图标块 56；缺 onAction 不渲染按钮', (
       tester,
     ) async {
       await pumpApp(
@@ -476,9 +489,14 @@ void main() {
         ),
         findsOneWidget,
       );
-      final iconBox = iconCircleBoxIn(const Key('empty-plain'));
+      // Mochi 默认：56dp 软色圆角块（primaryContainer、圆角 16）+ 26px 图标。
+      final iconBox = iconBlockIn(const Key('empty-plain'));
       expect(iconBox, findsOneWidget);
       expect(tester.getSize(iconBox), const Size(56, 56));
+      final boxDecoration =
+          tester.widget<Container>(iconBox).decoration! as BoxDecoration;
+      expect(boxDecoration.color, AppColors.lightPrimaryContainer);
+      expect(boxDecoration.borderRadius, BorderRadius.circular(16));
       expect(
         tester.widget<Icon>(find.byIcon(Icons.event_busy_outlined)).size,
         26,
@@ -684,7 +702,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('语义色：brand 实心/柔和、outline 描边与 danger 柔和底跟随亮色主题', (tester) async {
+    testWidgets('语义色：brand 实心/柔和、outline 软底与 danger 柔和底跟随亮色主题', (tester) async {
       await pumpApp(
         tester,
         page(
@@ -719,23 +737,22 @@ void main() {
       );
 
       final brandSoft = badgeDecoration(tester, const Key('badge-brand-soft'));
-      expect(
-        brandSoft.color,
-        AppColors.colorScheme(Brightness.light).secondaryContainer,
-      );
+      // Mochi brand 柔和：紫软底（purpleSoft）+ purpleInk 字，无描边。
+      expect(brandSoft.color, AppSemanticColors.light.purpleSoft);
+      expect(brandSoft.color, const Color(0xFFF1ECFE));
+      expect(brandSoft.border, isNull);
       expect(
         badgeText(tester, const Key('badge-brand-soft')).style?.color,
-        AppColors.colorScheme(Brightness.light).onSecondaryContainer,
+        AppSemanticColors.light.purpleInk,
       );
 
       final brandFilled = badgeDecoration(
         tester,
         const Key('badge-brand-filled'),
       );
-      expect(
-        brandFilled.color,
-        AppColors.colorScheme(Brightness.light).secondary,
-      );
+      // Mochi brand 实心：purpleInk 底 + 白字。
+      expect(brandFilled.color, AppSemanticColors.light.purpleInk);
+      expect(brandFilled.color, const Color(0xFF6E45D9));
       expect(brandFilled.border, isNull);
       expect(
         badgeText(tester, const Key('badge-brand-filled')).style?.color,
@@ -743,11 +760,18 @@ void main() {
       );
 
       final outline = badgeDecoration(tester, const Key('badge-outline'));
-      expect(outline.color, Colors.transparent);
-      expect(outline.border, Border.all(color: AppColors.lightOutlineVariant));
+      // Mochi outline：软底（track）+ ink2 字，无描边。
+      expect(outline.color, MochiColors.light.track);
+      expect(outline.color, const Color(0xFFEEF1F6));
+      expect(outline.border, isNull, reason: 'Mochi 徽标无描边');
+      expect(
+        badgeText(tester, const Key('badge-outline')).style?.color,
+        AppColors.lightOnVariant,
+      );
 
       final danger = badgeDecoration(tester, const Key('badge-danger'));
       expect(danger.color, AppSemanticColors.light.dangerContainer);
+      expect(danger.border, isNull);
       expect(
         badgeText(tester, const Key('badge-danger')).style?.color,
         AppSemanticColors.light.onDangerContainer,
@@ -815,12 +839,21 @@ void main() {
         return row.children.whereType<Icon>().single.icon;
       }
 
-      expect(iconOf(AppSnackTone.neutral), PhosphorFill.info);
-      expect(iconOf(AppSnackTone.success), PhosphorFill.checkCircle);
-      expect(iconOf(AppSnackTone.warning), PhosphorFill.warning);
-      expect(iconOf(AppSnackTone.danger), PhosphorFill.xCircle);
-      expect(iconOf(AppSnackTone.info), PhosphorFill.info);
+      expect(iconOf(AppSnackTone.neutral), UnipageIcons.info);
+      expect(iconOf(AppSnackTone.success), UnipageIcons.checkCircle);
+      expect(iconOf(AppSnackTone.warning), UnipageIcons.warning);
+      expect(iconOf(AppSnackTone.danger), UnipageIcons.closeCircle);
+      expect(iconOf(AppSnackTone.info), UnipageIcons.info);
 
+      // Mochi Toast 底：亮色也用深卡（#1C1C1E），与 snackBarTheme 的 toastBg 一致。
+      expect(
+        built(AppSnackTone.neutral).backgroundColor,
+        MochiColors.light.toastBg,
+      );
+      expect(
+        built(AppSnackTone.success).backgroundColor,
+        const Color(0xFF1C1C1E),
+      );
       expect(built(AppSnackTone.success).duration, AppSnackBar.defaultDuration);
       expect(built(AppSnackTone.info).duration, AppSnackBar.defaultDuration);
       expect(built(AppSnackTone.danger).duration, AppSnackBar.errorDuration);
@@ -841,7 +874,7 @@ void main() {
 
       expect(find.byType(SnackBar), findsOneWidget);
       expect(find.text('已保存'), findsOneWidget);
-      expect(find.byIcon(PhosphorFill.checkCircle), findsOneWidget);
+      expect(find.byIcon(UnipageIcons.checkCircle), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await disposeSnackBars(tester);
@@ -921,7 +954,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300)); // 第二条入场 250ms
       expect(find.text('第一条提示'), findsNothing);
       expect(find.text('第二条提示'), findsOneWidget);
-      expect(find.byIcon(PhosphorFill.info), findsOneWidget);
+      expect(find.byIcon(UnipageIcons.info), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await disposeSnackBars(tester);
@@ -940,7 +973,7 @@ void main() {
 
       expect(find.byType(SnackBar), findsOneWidget);
       expect(find.text('保存失败，请再试一次'), findsOneWidget);
-      expect(find.byIcon(PhosphorFill.xCircle), findsOneWidget);
+      expect(find.byIcon(UnipageIcons.closeCircle), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await disposeSnackBars(tester);
@@ -959,7 +992,7 @@ void main() {
 
       expect(find.byType(SnackBar), findsOneWidget);
       expect(find.text('减弱动效提示'), findsOneWidget);
-      expect(find.byIcon(PhosphorFill.checkCircle), findsOneWidget);
+      expect(find.byIcon(UnipageIcons.checkCircle), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await disposeSnackBars(tester);

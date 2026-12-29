@@ -31,7 +31,7 @@ void main() {
   const faqQuestions = <String>[
     '为什么推荐变了？',
     '课表为什么少了几节？',
-    '锁定后拖进脏衣篓为什么只标「待洗」？',
+    '锁定后还能放进脏衣篓吗？',
     '为什么提醒会晚几分钟？',
     '不填和风 Key 也能用吗？',
   ];
@@ -260,11 +260,12 @@ void main() {
 
       final laundry = pageText(HelpPage.laundry);
       for (final keyword in const [
-        '试衣间概览',
-        '衣柜门',
-        '拖进脏衣篓',
-        '衣橱的「更多」',
+        '两段状态',
+        '洗衣服',
+        '晾晒天数',
+        '衣橱',
         '放进脏衣篓',
+        '锁定后也能放',
       ]) {
         expect(laundry, contains(keyword), reason: '脏衣篓帮助应覆盖「$keyword」');
       }
@@ -281,7 +282,8 @@ void main() {
         '锁定这套',
         '课表 Tab',
         '学期设置',
-        '试衣间三栏',
+        '衣橱「更多」',
+        '锁定后还能放进脏衣篓',
         '提醒权限',
         '和风天气 Key',
       ]) {

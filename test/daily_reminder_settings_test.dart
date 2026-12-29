@@ -66,6 +66,22 @@ void main() {
           .value,
       isFalse,
     );
+    expect(find.text('07:00'), findsOneWidget);
+    // 权限明细收进「提醒权限」弹层：先点组头入口打开弹层再断言。
+    expect(
+      find.byKey(const ValueKey('settings-reminder-permissions')),
+      findsNothing,
+      reason: '权限明细默认收在弹层内',
+    );
+    expect(find.textContaining('06:40'), findsNothing, reason: '预取时间说明在弹层内');
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('reminder-permissions-open')),
+    );
+    expect(
+      find.byKey(const ValueKey('settings-reminder-permissions')),
+      findsOneWidget,
+    );
     expect(find.textContaining('06:40'), findsWidgets);
     expect(
       find.descendant(
@@ -73,6 +89,14 @@ void main() {
         matching: find.text('已授权'),
       ),
       findsOneWidget,
+    );
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('settings-reminder-permissions-close')),
+    );
+    expect(
+      find.byKey(const ValueKey('settings-reminder-permissions')),
+      findsNothing,
     );
 
     await tapVisible(
@@ -157,6 +181,16 @@ void main() {
     );
     await pumpSettings(tester);
 
+    // 权限明细在「提醒权限」弹层：先点组头入口；旧 key 不在页面上。
+    expect(find.text('无需额外授权（Android 10 及以下）'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('reminder-battery-optimization')),
+      findsNothing,
+    );
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('reminder-permissions-open')),
+    );
     expect(find.text('无需额外授权（Android 10 及以下）'), findsOneWidget);
     expect(find.byKey(const ValueKey('reminder-exact-alarm-settings')),
         findsNothing);
@@ -182,6 +216,21 @@ void main() {
     );
     await pumpSettings(tester);
 
+    // 页面只显示真实状态的组头/行副文提示；权限行在弹层内。
+    expect(find.text('未授权，去开启'), findsNothing, reason: '权限行在弹层内');
+    expect(
+      find.text('通知权限未授权，点「提醒权限」去开启 · 精确闹钟未授权，可能晚几分钟'),
+      findsOneWidget,
+      reason: '组头提示应来自真实权限状态',
+    );
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('reminder-permissions-open')),
+    );
+    expect(
+      find.byKey(const ValueKey('settings-reminder-permissions')),
+      findsOneWidget,
+    );
     expect(find.text('未授权，去开启'), findsOneWidget);
     expect(find.text('未授权精确闹钟，可能晚几分钟'), findsOneWidget);
     expect(find.textContaining('提醒已开启，但通知权限未授权'), findsOneWidget);
@@ -225,9 +274,18 @@ void main() {
       isTrue,
     );
     expect((await ReminderSettingsRepository(db).read()).enabled, isTrue);
-    expect(find.text('未授权，去开启'), findsOneWidget);
+    // SnackBar 提示与排程先断言；权限明细在弹层内，再开弹层确认未授权状态。
     expect(find.text('已开启，但通知权限未授权：请点「去开启」'), findsOneWidget);
-    expect(find.textContaining('提醒已开启，但通知权限未授权'), findsOneWidget);
     expect(platform.calls, contains('scheduleDaily'));
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('reminder-permissions-open')),
+    );
+    expect(
+      find.byKey(const ValueKey('settings-reminder-permissions')),
+      findsOneWidget,
+    );
+    expect(find.text('未授权，去开启'), findsOneWidget);
+    expect(find.textContaining('提醒已开启，但通知权限未授权'), findsOneWidget);
   });
 }

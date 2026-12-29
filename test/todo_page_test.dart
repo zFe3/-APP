@@ -48,7 +48,11 @@ void main() {
 
     await tester.tap(find.byKey(const Key('todo-add-fab')));
     await tester.pumpAndSettle();
-    expect(find.text('添加待办'), findsNWidgets(2), reason: 'FAB 与弹层标题');
+    expect(
+      find.text('添加待办'),
+      findsOneWidget,
+      reason: '顶栏 + 为纯图标（tooltip 不算文本），只剩弹层标题',
+    );
     expect(
       tester
           .widget<ChoiceChip>(find.byKey(const Key('todo-priority-medium')))

@@ -11,7 +11,9 @@ import 'package:student_overview/domain/timetable/timetable_entry.dart';
 import 'package:student_overview/domain/timetable/week_mask.dart';
 import 'package:student_overview/features/timetable/timetable_page.dart';
 
-/// R8 W3：学期设置入口——改开学日/最大周、重新导入 PDF 的说明、取消不落库。
+/// R8 W3 / R28 2B：学期设置入口——改开学日/最大周、重新导入 PDF 的说明、
+/// 取消不落库。入口在课表顶栏 pill（`semester-settings`），与弹窗标题同名，
+/// 因此 `find.text('学期设置')` 命中 2 处（顶栏 pill + 弹窗标题）。
 void main() {
   late AppDatabase db;
 
@@ -61,9 +63,26 @@ void main() {
   }
 
   Future<void> openSettings(WidgetTester tester) async {
+    expect(
+      find.byKey(const ValueKey('semester-settings-entry')),
+      findsOneWidget,
+      reason: '学期设置入口在课表顶栏',
+    );
     await tester.tap(find.byKey(const ValueKey('semester-settings')));
     await tester.pumpAndSettle();
-    expect(find.text('学期设置'), findsOneWidget);
+    expect(
+      find.text('学期设置'),
+      findsNWidgets(2),
+      reason: '「学期设置」命中 2 处：顶栏 pill + 弹窗标题',
+    );
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('学期设置'),
+      ),
+      findsOneWidget,
+      reason: '弹窗标题「学期设置」',
+    );
   }
 
   testWidgets('改开学日：第 16 周变第 15 周，库里的 semesterStart 跟着变',
@@ -210,7 +229,19 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('semester-settings-save')));
     await tester.pumpAndSettle();
 
-    expect(find.text('学期设置'), findsOneWidget, reason: '弹窗不该关掉');
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('学期设置'),
+      ),
+      findsOneWidget,
+      reason: '弹窗不该关掉',
+    );
+    expect(
+      find.text('学期设置'),
+      findsNWidgets(2),
+      reason: '弹窗未关闭：顶栏 pill + 弹窗标题仍在',
+    );
     expect(find.text('日期格式不对，请写成 2026-08-31 这样。'), findsOneWidget);
     expect(find.text('最大周要填 1–53 之间的整数。'), findsOneWidget);
     final sem = await ScheduleRepository(db).semesterInfo();

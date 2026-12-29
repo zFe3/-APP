@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:student_overview/app/widgets/app_widgets.dart';
 import 'package:student_overview/data/datasources/geo/reverse_geocoder.dart';
 import 'package:student_overview/data/db/app_database.dart';
 import 'package:student_overview/data/location/location_service.dart';
@@ -55,6 +56,30 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
   }
 
+  String currentCity(WidgetTester tester) => tester
+      .widget<Text>(find.byKey(const ValueKey('city-current-label')))
+      .data!;
+
+  /// 行式城市（R28 2B）：当前城市值在行尾 `city-current-label`，不再有
+  /// 「当前城市：X」前缀。
+  void expectCurrentCity(WidgetTester tester, String name) {
+    expect(
+      find.byKey(const ValueKey('city-current-label')),
+      findsOneWidget,
+      reason: '当前城市值应在「当前城市」行尾',
+    );
+    expect(currentCity(tester), name);
+    expect(
+      find.textContaining('当前城市：'),
+      findsNothing,
+      reason: '行式城市不再有「当前城市：」前缀',
+    );
+  }
+
+  MochiListRow useCurrentLocationRow(WidgetTester tester) => tester.widget<MochiListRow>(
+        find.byKey(const ValueKey('city-use-current-location')),
+      );
+
   testWidgets('使用当前位置成功：写最近城市名+默认、刷新天气/穿搭、重排每日通知', (tester) async {
     await seedProfile(db, notifyEnabled: true);
     location.next = const LocationOutcome.success(
@@ -69,7 +94,7 @@ void main() {
     final calls = await pump(tester);
     expect(calls.weather, 1);
     expect(calls.outfit, 1);
-    expect(find.text('当前城市：未选择'), findsOneWidget);
+    expectCurrentCity(tester, '未选择');
 
     await tapUseCurrentLocation(tester);
 
@@ -85,7 +110,7 @@ void main() {
     final profile = await db.select(db.userProfiles).getSingle();
     expect(profile.defaultCityId, city.id);
 
-    expect(find.text('当前城市：大连市'), findsOneWidget);
+    expectCurrentCity(tester, '大连市');
     expect(find.text('已定位：大连市'), findsOneWidget);
     expect(calls.weather, 2, reason: '选城市后天气应重算');
     expect(calls.outfit, 2, reason: '穿搭随天气重算');
@@ -116,7 +141,7 @@ void main() {
     final profile = await db.select(db.userProfiles).getSingle();
     expect(profile.defaultCityId, city.id);
 
-    expect(find.text('当前城市：当前位置'), findsOneWidget);
+    expectCurrentCity(tester, '当前位置');
     expect(find.text('已定位到当前位置（未能识别城市名）'), findsOneWidget);
     expect(calls.weather, 2);
     expect(calls.outfit, 2);
@@ -146,7 +171,7 @@ void main() {
       (await db.select(db.userProfiles).getSingle()).defaultCityId,
       city.id,
     );
-    expect(find.text('当前城市：当前位置'), findsOneWidget);
+    expectCurrentCity(tester, '当前位置');
     expect(find.text('已定位到当前位置（未能识别城市名）'), findsOneWidget);
     expect(calls.weather, 2);
     expect(calls.outfit, 2);
@@ -178,7 +203,7 @@ void main() {
       (await db.select(db.userProfiles).getSingle()).defaultCityId,
       isNull,
     );
-    expect(find.text('当前城市：未选择'), findsOneWidget);
+    expectCurrentCity(tester, '未选择');
     expect(calls.weather, 1, reason: '失败不触发天气重算');
 
     await tester.tap(find.byKey(const ValueKey('city-open-app-settings')));
@@ -268,7 +293,7 @@ void main() {
       isNull,
     );
     expect(calls.weather, 1);
-    expect(find.text('当前城市：未选择'), findsOneWidget);
+    expectCurrentCity(tester, '未选择');
     expect(tester.takeException(), isNull);
   });
 
@@ -291,7 +316,7 @@ void main() {
       country: '中国',
     );
     final calls = await pump(tester);
-    expect(find.text('当前城市：大连·市区'), findsOneWidget);
+    expectCurrentCity(tester, '大连·市区');
 
     await tapUseCurrentLocation(tester);
 
@@ -307,7 +332,7 @@ void main() {
       (await db.select(db.userProfiles).getSingle()).defaultCityId,
       preset.id,
     );
-    expect(find.text('当前城市：大连'), findsOneWidget);
+    expectCurrentCity(tester, '大连');
     expect(find.text('已定位：大连'), findsOneWidget);
     expect(calls.weather, 2);
     expect(calls.outfit, 2);
@@ -329,15 +354,24 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('city-use-current-location')));
     await tester.pump();
 
+    // 行式「使用当前位置」：定位中整行禁用（不可再触发）、进度在行尾 trailing。
     expect(
       find.byKey(const ValueKey('city-location-progress')),
       findsOneWidget,
     );
-    final button = tester.widget<FilledButton>(
-      find.byKey(const ValueKey('city-use-current-location')),
-    );
-    expect(button.onPressed, isNull, reason: '定位中按钮应禁用');
+    final locatingRow = useCurrentLocationRow(tester);
+    expect(locatingRow.enabled, isFalse, reason: '定位中整行应禁用');
+    expect(locatingRow.onTap, isNull, reason: '定位中不再触发定位');
+    expect(locatingRow.showChevron, isFalse, reason: '定位中不显示箭头');
     expect(find.text('定位中…'), findsOneWidget);
+
+    // 定位中再点也不应重复触发。
+    await tester.tap(
+      find.byKey(const ValueKey('city-use-current-location')),
+      warnIfMissed: false,
+    );
+    await tester.pump();
+    expect(location.locateCalls, 1, reason: '定位中不可重复触发');
 
     completer.complete(
       const LocationOutcome.success(latitude: 38.914, longitude: 121.614),
@@ -345,7 +379,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('city-location-progress')), findsNothing);
-    expect(find.text('当前城市：大连市'), findsOneWidget);
+    expect(find.text('定位中…'), findsNothing);
+    final restoredRow = useCurrentLocationRow(tester);
+    expect(restoredRow.enabled, isTrue, reason: '定位完成后行恢复可点');
+    expect(restoredRow.onTap, isNotNull);
+    expectCurrentCity(tester, '大连市');
     final profile = await db.select(db.userProfiles).getSingle();
     expect(profile.defaultCityId, isNotNull);
     expect(tester.takeException(), isNull);

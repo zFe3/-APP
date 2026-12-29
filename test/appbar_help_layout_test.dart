@@ -4,8 +4,9 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:student_overview/app/icons/phosphor_icons.dart';
+import 'package:student_overview/app/icons/unipage_icons.dart';
 import 'package:student_overview/app/providers.dart';
+import 'package:student_overview/app/widgets/app_widgets.dart';
 import 'package:student_overview/data/db/app_database.dart';
 import 'package:student_overview/features/focus/focus_controller.dart';
 import 'package:student_overview/features/focus/focus_page.dart';
@@ -22,22 +23,26 @@ import 'package:student_overview/features/wardrobe/wardrobe_page.dart';
 import 'support/focus_fakes.dart';
 import 'support/reminder_fakes.dart';
 
-/// R26 W3：AppBar 统一（`?` 左上 / 操作右上）+ 帮助/引导文案同步。
+/// R26 W3：AppBar 统一（`?` 左上 / 操作右上）+ 帮助/引导文案同步；
+/// R28 2B：顶栏按「今天只留 ? + 刷新 / 课表 2 pill + ⋯ / 二级页返回 + ?」收敛，
+/// 帮助新增 fitting 页、衣橱命名、8 类主题映射与引导 5 步文案/锚点同步。
 ///
 /// 口径：
-/// - 7 页（home/todo/wardrobe/laundry/settings/timetable/focus）的 `?` 都在 AppBar
-///   左侧（`app-help-button` 在 AppBar 内且 center.dx < 屏宽/2）；
+/// - 8 页（home/fitting/todo/wardrobe/laundry/settings/timetable/focus）的 `?` 都在
+///   AppBar 左侧（`app-help-button` 在 AppBar 内且 center.dx < 屏宽/2）；
 /// - 二级页（push 后 canPop=true）：返回键在最左、`?` 紧随其右（`app-page-back` 在
 ///   AppBar 内且 center.dx < help.center.dx，help.left ≥ back.right - 0.5），两键
 ///   各 48×48 热区、都在 AppBar 高度内；返回键仍可用 `tester.pageBack()`（英文
 ///   tooltip=Back）；正式中文 App tooltip=「返回」；
-/// - 根路由（首页 / 直接 pump 的课表）：不画返回键；首页仍 4 个、课表仍 2 个
-///   `IconButton`（既有 R20 计数契约），`?` 不是 `IconButton`；
-/// - 首页 4 个动作顺序 衣柜→刷新天气→待办→设置，锚点仍在 actions 上（右半屏，
-///   设置最右）；课表 import-action + 清空在右侧且顺序不变；
-/// - 7 页点 `?` 仍打开 `page-help-sheet`（标题 `X怎么用`），可关闭；新文案断言：
-///   首页入口、课表 R29 口径、每页正文 ≤80 字、引导第 5 步（左上角问号可重看 +
-///   右上角衣柜/设置），引导 5 步 title/id/anchors 等不变。
+/// - 根路由（今天 / 直接 pump 的课表）：不画返回键；今天顶栏 = `?` + 刷新天气
+///   （`home-refresh-weather`；0 个 `IconButton`，无衣柜/待办/设置入口）；
+///   课表顶栏 = `?` + `semester-settings`、`import-action` 2 pill + `timetable-more`
+///   （0 个 `IconButton`，清空移入 ⋯ 菜单）；`?` 不是 `IconButton`；
+/// - 今天页引导锚点改 `homeWeather/homeOutfit/homeTodo`（卡片 GlobalKey）；旧
+///   `homeAppBarWardrobe/homeAppBarSettings` 锚点不再挂载；
+/// - 8 页点 `?` 仍打开 `page-help-sheet`（标题 `X怎么用`），可关闭；新文案断言：
+///   首页入口（左上角问号与底部 Tab）、课表段 R29 口径、8 页帮助（含 fitting）、
+///   每页正文 ≤80 字、帮助中心主题映射、引导 5 步（`tabs`/`shellBottomNav`）。
 ///
 /// 本文件为 R26 W3 唯一新增测试；既有测试 0 改动。
 void main() {
@@ -204,9 +209,9 @@ void main() {
       reason: '$name：不得用 BackButton',
     );
     expect(
-      find.byIcon(PhosphorRegular.arrowLeft),
+      find.byIcon(UnipageIcons.chevronLeft),
       findsOneWidget,
-      reason: '$name：返回键应为 Phosphor arrowLeft',
+      reason: '$name：返回键应为 UnipageIcons.chevronLeft',
     );
     final backIconButton = tester.widget<IconButton>(backFinder);
     expect(
@@ -262,7 +267,7 @@ void main() {
 
   /// 首页（根路由）：`?` 在左且位于第一个动作（衣柜）左侧；4 个动作顺序不变；
   /// 锚点仍在 actions 上（右半屏、设置最右）；`?` 打开帮助且能看到新首页文案。
-  testWidgets('首页（根路由）：? 在左；4 个 IconButton 顺序 衣柜→刷新天气→待办→设置；锚点在右半屏且设置最右', (
+  testWidgets('今天（根路由）：? 在左；0 个 IconButton，仅刷新天气在右；无衣柜/待办/设置入口；锚点改 homeWeather/homeOutfit/homeTodo', (
     tester,
   ) async {
     await pumpAsRoot(tester, const HomePage());
@@ -283,81 +288,75 @@ void main() {
       reason: '? 应在最左',
     );
 
-    // 4 个 IconButton：数量不变、按 center.dx 递增、tooltip 顺序 衣柜→刷新天气→待办→设置。
-    final actions = find.descendant(of: bar, matching: find.byType(IconButton));
-    expect(actions, findsNWidgets(4), reason: '首页既有 4 个 IconButton 契约不变');
-    const tooltips = ['衣柜', '刷新天气', '待办', '设置'];
-    final centers = <Offset>[];
-    for (var i = 0; i < tooltips.length; i++) {
-      final button = actions.at(i);
-      expect(
-        find.descendant(of: button, matching: find.byTooltip(tooltips[i])),
-        findsOneWidget,
-        reason: '第 ${i + 1} 个动作应为「${tooltips[i]}」',
-      );
-      centers.add(tester.getCenter(button));
-    }
-    for (var i = 1; i < centers.length; i++) {
-      expect(
-        centers[i].dx,
-        greaterThan(centers[i - 1].dx),
-        reason: '动作顺序应按 center.dx 递增：${tooltips[i - 1]} → ${tooltips[i]}',
-      );
-    }
+    // 2B 顶栏收敛：今天 0 个 IconButton；唯一动作是刷新天气（MochiCircleIconButton）。
+    expect(
+      find.descendant(of: bar, matching: find.byType(IconButton)),
+      findsNothing,
+      reason: '今天顶栏 = ? + 刷新天气，不再有 4 个 IconButton',
+    );
+    final refresh = find.byKey(const ValueKey('home-refresh-weather'));
+    expect(
+      find.descendant(of: bar, matching: refresh),
+      findsOneWidget,
+      reason: '刷新天气仍在顶栏',
+    );
+    expect(tester.widget(refresh), isA<MochiCircleIconButton>());
+    expect(tester.widget<MochiCircleIconButton>(refresh).tooltip, '刷新天气');
+    final refreshRect = tester.getRect(refresh);
+    expect(
+      refreshRect.center.dx,
+      greaterThan(phone.width / 2),
+      reason: '刷新天气在右半屏',
+    );
+    expect(
+      refreshRect.right,
+      greaterThanOrEqualTo(tester.getRect(bar).right - 8.5),
+      reason: '刷新天气贴右边缘（唯一动作；actions 右侧留 8dp 呼吸）',
+    );
     expect(
       helpRect.center.dx,
-      lessThan(centers.first.dx),
-      reason: '? 应在第一个动作（衣柜）左侧',
+      lessThan(refreshRect.center.dx),
+      reason: '? 在刷新天气左侧',
     );
 
-    // 既有 Key 仍在：home-todo-button 就是第 3 个动作（待办）。
-    final todoButton = find.byKey(const Key('home-todo-button'));
-    expect(todoButton, findsOneWidget);
-    expect(tester.getCenter(todoButton), centers[2]);
-
-    // 引导锚点仍在 actions 上：右半屏、设置最右。
-    final wardrobe = GuideAnchors.rectOf(GuideAnchorIds.homeAppBarWardrobe);
-    final settings = GuideAnchors.rectOf(GuideAnchorIds.homeAppBarSettings);
-    expect(wardrobe, isNotNull, reason: 'homeAppBarWardrobe 锚点应可测');
-    expect(settings, isNotNull, reason: 'homeAppBarSettings 锚点应可测');
-    expect(
-      wardrobe!.center.dx,
-      greaterThan(phone.width / 2),
-      reason: '衣柜锚点应在右半屏',
-    );
-    expect(
-      settings!.center.dx,
-      greaterThan(phone.width / 2),
-      reason: '设置锚点应在右半屏',
-    );
-    expect(
-      settings.center.dx,
-      greaterThan(wardrobe.center.dx),
-      reason: '设置在衣柜右侧',
-    );
-    for (var i = 0; i < 3; i++) {
+    // 旧 4 图标入口（衣柜/待办/设置）已随顶栏收敛移除；Key home-todo-button 不再有。
+    for (final old in const ['衣柜', '衣橱', '待办', '设置']) {
       expect(
-        settings.center.dx,
-        greaterThan(centers[i].dx),
-        reason: '设置应是最右动作',
+        find.descendant(of: bar, matching: find.byTooltip(old)),
+        findsNothing,
+        reason: '今天顶栏不应再有「$old」入口',
       );
     }
+    expect(find.byKey(const Key('home-todo-button')), findsNothing);
+
+    // 引导锚点改今天页的三个卡片：homeWeather/homeOutfit/homeTodo（均在屏内且自上而下）；
+    // 旧 home-appbar-* 锚点不再挂载。
+    final weather = GuideAnchors.rectOf(GuideAnchorIds.homeWeather);
+    final outfit = GuideAnchors.rectOf(GuideAnchorIds.homeOutfit);
+    final todo = GuideAnchors.rectOf(GuideAnchorIds.homeTodo);
+    expect(weather, isNotNull, reason: 'homeWeather 锚点应可测');
+    expect(outfit, isNotNull, reason: 'homeOutfit 锚点应可测');
+    expect(todo, isNotNull, reason: 'homeTodo 锚点应可测');
+    expect(weather!.top, lessThan(outfit!.top), reason: '天气卡在穿搭卡之上');
+    expect(outfit.top, lessThan(todo!.top), reason: '穿搭卡在待办卡之上');
+    for (final rect in [weather, outfit, todo]) {
+      expect(rect.left, greaterThanOrEqualTo(0));
+      expect(rect.right, lessThanOrEqualTo(phone.width + 0.5));
+    }
     expect(
-      settings.right,
-      greaterThanOrEqualTo(tester.getRect(bar).right - 0.5),
-      reason: '设置贴右边缘',
+      GuideAnchors.rectOf(GuideAnchorIds.homeAppBarWardrobe),
+      isNull,
+      reason: '旧 homeAppBarWardrobe 锚点已不挂载',
     );
     expect(
-      wardrobe.center.dx,
-      closeTo(tester.getCenter(actions.at(0)).dx, 0.5),
-    );
-    expect(
-      settings.center.dx,
-      closeTo(tester.getCenter(actions.at(3)).dx, 0.5),
+      GuideAnchors.rectOf(GuideAnchorIds.homeAppBarSettings),
+      isNull,
+      reason: '旧 homeAppBarSettings 锚点已不挂载',
     );
 
-    // 帮助弹层：标题「首页怎么用」，第 6 条新文案可见，点「知道了」关闭。
+    // 帮助弹层：标题「今天怎么用」，第 6 条新文案（左上角问号与底部 Tab）可见，点「知道了」关闭。
     final homeEntries = pageHelpEntries[HelpPage.home]!;
+    expect(homeEntries[5].title, '左上角问号与底部 Tab');
     await openHelpAndClose(
       tester,
       HelpPage.home,
@@ -366,7 +365,7 @@ void main() {
         expect(
           find.descendant(of: sheet, matching: find.text(homeEntries[5].body)),
           findsOneWidget,
-          reason: '首页帮助弹层应显示左上角问号新文案',
+          reason: '今天帮助弹层应显示「左上角问号与底部 Tab」新文案',
         );
       },
     );
@@ -408,7 +407,7 @@ void main() {
     );
   }
 
-  testWidgets('课表（直接 pump 为根路由）：不画返回键；? 在左；IconButton 仍 2 个（导入/清空）在右', (
+  testWidgets('课表（直接 pump 为根路由）：不画返回键；? 在左；0 个 IconButton；2 pill + ⋯ 在右', (
     tester,
   ) async {
     await pumpAsRoot(tester, const TimetablePage());
@@ -418,40 +417,68 @@ void main() {
     expect(
       find.byKey(const ValueKey('app-page-back')),
       findsNothing,
-      reason: '根路由不画返回键，保留旧计数契约',
+      reason: '根路由不画返回键',
     );
     expect(find.byType(BackButton), findsNothing);
     expectHelpOnLeft(tester, HelpPage.timetable);
 
-    final actions = find.descendant(of: bar, matching: find.byType(IconButton));
-    expect(actions, findsNWidgets(2), reason: '课表既有 2 个 IconButton 契约不变');
-    final importFinder = find.byKey(const ValueKey('import-action'));
-    final clearFinder = find.byTooltip('清空课表');
+    // 2B 顶栏：? + 学期设置/导入课表 2 pill + ⋯（0 个 IconButton）；不再有顶栏清空。
     expect(
-      find.descendant(of: bar, matching: find.byTooltip('导入课表')),
-      findsOneWidget,
+      find.descendant(of: bar, matching: find.byType(IconButton)),
+      findsNothing,
+      reason: '课表顶栏 2 pill + ⋯ 都是 Mochi 按钮，不再是 IconButton',
     );
+    final semester = find.byKey(const ValueKey('semester-settings'));
+    final importFinder = find.byKey(const ValueKey('import-action'));
+    final moreFinder = find.byKey(const ValueKey('timetable-more'));
+    for (final finder in [semester, importFinder, moreFinder]) {
+      expect(
+        find.descendant(of: bar, matching: finder),
+        findsOneWidget,
+        reason: '课表顶栏动作应在 AppBar 内',
+      );
+    }
+    expect(tester.widget(semester), isA<MochiPillButton>());
+    expect(tester.widget(importFinder), isA<MochiPillButton>());
+    expect(tester.widget(moreFinder), isA<MochiCircleIconButton>());
+    expect(tester.widget<MochiPillButton>(semester).label, '学期设置');
+    expect(tester.widget<MochiPillButton>(importFinder).label, '导入课表');
+    expect(tester.widget<MochiCircleIconButton>(moreFinder).tooltip, '更多');
     expect(
       find.descendant(of: bar, matching: find.byTooltip('清空课表')),
-      findsOneWidget,
+      findsNothing,
+      reason: '顶栏不再单独放清空按钮（已移入 ⋯ 菜单）',
     );
 
+    final semesterCenter = tester.getCenter(semester);
     final importCenter = tester.getCenter(importFinder);
-    final clearCenter = tester.getCenter(clearFinder);
-    // 动作 1 = import-action、动作 2 = 清空（顺序与既有契约一致）。
-    expect(tester.getCenter(actions.at(0)), importCenter);
-    expect(tester.getCenter(actions.at(1)), clearCenter);
-    expect(tester.widget<IconButton>(importFinder).tooltip, '导入课表');
+    final moreCenter = tester.getCenter(moreFinder);
+    expect(semesterCenter.dx, greaterThan(phone.width / 2), reason: '学期设置应在右半屏');
     expect(importCenter.dx, greaterThan(phone.width / 2), reason: '导入应在右半屏');
-    expect(clearCenter.dx, greaterThan(phone.width / 2), reason: '清空应在右半屏');
-    expect(importCenter.dx, lessThan(clearCenter.dx), reason: '导入在清空左侧');
-    expect(tester.getRect(helpButton()).center.dx, lessThan(importCenter.dx));
+    expect(moreCenter.dx, greaterThan(phone.width / 2), reason: '⋯ 应在右半屏');
+    expect(semesterCenter.dx, lessThan(importCenter.dx), reason: '学期设置在导入左侧');
+    expect(importCenter.dx, lessThan(moreCenter.dx), reason: '⋯ 在最右');
+    expect(tester.getRect(helpButton()).center.dx, lessThan(semesterCenter.dx));
 
     // 导入锚点仍挂在 import-action 上、位于右半屏。
     final importAnchor = GuideAnchors.rectOf(GuideAnchorIds.timetableImport);
     expect(importAnchor, isNotNull);
     expect(importAnchor!.center.dx, greaterThan(phone.width / 2));
     expect(importAnchor.center.dx, closeTo(importCenter.dx, 0.5));
+
+    // ⋯ 菜单只放「清空课表」（红字 + 二次确认）；点外部可关菜单、不触发清空。
+    await tester.tap(moreFinder);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('timetable-clear-menu-item')),
+      findsOneWidget,
+      reason: '清空课表移入 ⋯ 菜单',
+    );
+    expect(find.text('清空课表'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 400));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('timetable-clear-menu-item')), findsNothing);
+    expect(find.byKey(const ValueKey('timetable-clear-confirm')), findsNothing);
 
     // 根路由下帮助弹层仍可打开。
     await openHelpAndClose(tester, HelpPage.timetable);
@@ -463,36 +490,63 @@ void main() {
     );
   });
 
-  testWidgets('课表（push 后）：返回键 + ? 在左；import-action/清空在右且顺序不变；tooltip/Key 保留', (
+  testWidgets('课表（push 后）：返回键 + ? 在左；学期设置/导入课表/⋯ 在右且顺序不变；清空移入 ⋯ 菜单', (
     tester,
   ) async {
     await pumpAsPushed(tester, const TimetablePage());
 
     expectBackAndHelpSideBySide(tester, HelpPage.timetable);
     final bar = appBar();
-    final actions = find.descendant(of: bar, matching: find.byType(IconButton));
-    expect(actions, findsNWidgets(3), reason: 'push 后 = 返回键 + 导入 + 清空');
-
-    final importFinder = find.byKey(const ValueKey('import-action'));
-    final clearFinder = find.byTooltip('清空课表');
-    final importCenter = tester.getCenter(importFinder);
-    final clearCenter = tester.getCenter(clearFinder);
-    expect(importCenter.dx, greaterThan(phone.width / 2), reason: '导入应在右半屏');
-    expect(clearCenter.dx, greaterThan(phone.width / 2), reason: '清空应在右半屏');
-    expect(importCenter.dx, lessThan(clearCenter.dx), reason: '导入在清空左侧');
-    expect(
-      find.descendant(of: bar, matching: find.byTooltip('导入课表')),
-      findsOneWidget,
+    // 唯一 IconButton = 返回键；学期设置/导入课表/⋯ 都是 Mochi 按钮。
+    final iconButtons = find.descendant(
+      of: bar,
+      matching: find.byType(IconButton),
     );
+    expect(iconButtons, findsOneWidget, reason: 'push 后 IconButton 只剩返回键');
+    expect(
+      tester.widget<IconButton>(iconButtons.first).key,
+      const ValueKey('app-page-back'),
+    );
+
+    final semester = find.byKey(const ValueKey('semester-settings'));
+    final importFinder = find.byKey(const ValueKey('import-action'));
+    final moreFinder = find.byKey(const ValueKey('timetable-more'));
+    for (final finder in [semester, importFinder, moreFinder]) {
+      expect(find.descendant(of: bar, matching: finder), findsOneWidget);
+    }
+    expect(tester.widget(semester), isA<MochiPillButton>());
+    expect(tester.widget(importFinder), isA<MochiPillButton>());
+    expect(tester.widget(moreFinder), isA<MochiCircleIconButton>());
+    expect(tester.widget<MochiPillButton>(semester).label, '学期设置');
+    expect(tester.widget<MochiPillButton>(importFinder).label, '导入课表');
+    expect(tester.widget<MochiCircleIconButton>(moreFinder).tooltip, '更多');
+
+    final semesterCenter = tester.getCenter(semester);
+    final importCenter = tester.getCenter(importFinder);
+    final moreCenter = tester.getCenter(moreFinder);
+    expect(semesterCenter.dx, greaterThan(phone.width / 2), reason: '学期设置应在右半屏');
+    expect(importCenter.dx, greaterThan(phone.width / 2), reason: '导入应在右半屏');
+    expect(moreCenter.dx, greaterThan(phone.width / 2), reason: '⋯ 应在右半屏');
+    expect(semesterCenter.dx, lessThan(importCenter.dx), reason: '学期设置在导入左侧');
+    expect(importCenter.dx, lessThan(moreCenter.dx), reason: '⋯ 在最右');
     expect(
       find.descendant(of: bar, matching: find.byTooltip('清空课表')),
-      findsOneWidget,
+      findsNothing,
+      reason: '顶栏不再单独放清空按钮',
     );
-    expect(tester.widget<IconButton>(importFinder).tooltip, '导入课表');
 
     final importAnchor = GuideAnchors.rectOf(GuideAnchorIds.timetableImport);
     expect(importAnchor, isNotNull);
     expect(importAnchor!.center.dx, greaterThan(phone.width / 2));
+
+    // 清空在 ⋯ 菜单里（`timetable-clear-menu-item`）；点外部关闭。
+    await tester.tap(moreFinder);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('timetable-clear-menu-item')), findsOneWidget);
+    expect(find.text('清空课表'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 400));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('timetable-clear-menu-item')), findsNothing);
 
     await openHelpAndClose(tester, HelpPage.timetable);
     await tester.pageBack();
@@ -518,52 +572,69 @@ void main() {
   });
 
   group('R26 W3 文案同步', () {
-    test('帮助首页入口：改为左上角问号 + 右上角入口；不再说「最右边的问号」', () {
+    test('帮助首页入口：改为「左上角问号与底部 Tab」；不再说「最右边的问号」', () {
       final home = pageHelpEntries[HelpPage.home]!;
       expect(home, hasLength(6), reason: '首页帮助仍 6 条（不加第 7 条）');
       final entry = home[5];
-      expect(entry.title, '左上角问号与右上角入口');
-      expect(entry.body, '左上角的问号就是这份说明；右上角从左到右是衣柜、刷新天气、待办和设置。');
-      expect(entry.body, contains('左上角的问号'));
-      expect(entry.body, contains('右上角从左到右是衣柜、刷新天气、待办和设置'));
+      expect(entry.title, '左上角问号与底部 Tab');
+      expect(
+        entry.body,
+        '左上角问号就是这份说明；右上角是刷新天气；底部五个 Tab：今天/试衣间/课表/待办/设置。',
+      );
+      expect(entry.body, contains('左上角问号'));
+      expect(entry.body, contains('右上角是刷新天气'));
+      expect(entry.body, contains('底部五个 Tab'));
+      expect(entry.body, contains('今天/试衣间/课表/待办/设置'));
       expect(entry.body, isNot(contains('最右边的问号')));
+      expect(entry.body, isNot(contains('右上角从左到右是衣柜')));
       expect(entry.body.length, lessThanOrEqualTo(80));
-      // 其它首页条目不动：「点右上角的刷新图标」仍成立（刷新仍在右上 actions）。
+      // 其它首页条目按新入口改写：刷新仍在右上；穿搭卡进试衣间；今日安排；待办和专注。
       expect(home[0].body, contains('点右上角的刷新图标'));
       expect(home[1].title, '今天穿什么');
-      expect(home[2].title, '长按换装和拖进脏衣篓');
-      expect(home[3].title, '随手记待办');
-      expect(home[4].title, '开一段专注');
+      expect(home[2].title, '进入试衣间换装');
+      expect(home[3].title, '今日安排');
+      expect(home[4].title, '待办和专注');
     });
 
-    test('帮助课表段：补 R29 口径（截图导入周次二选一 + 周视图只改当前周/全部）', () {
+    test('帮助课表段：底栏课表 Tab 入口 + R29 口径（截图导入周次二选一 + 周视图只改当前周/全部）', () {
       final entries = pageHelpEntries[HelpPage.timetable]!;
       expect(entries, hasLength(6), reason: '课表帮助仍 6 条（不加第 7 条）');
       final all = entries.map((e) => '${e.title}\n${e.body}').join('\n');
       for (final text in const ['暂按每周都上', '只排到某一周', '只改当前周', '全部']) {
         expect(all, contains(text), reason: '课表帮助应含「$text」');
       }
-      expect(entries[1].title, '先校对再保存');
+      // 2B：课表是底栏第三个 Tab；首条说明入口，其后才是导入/校对/学期/体育/空态。
+      expect(entries[0].title, '课表是底栏 Tab');
+      expect(entries[0].body, contains('底栏第三个 Tab'));
+      expect(entries[0].body, contains('导入课表'));
+      expect(entries[0].body, contains('学期设置'));
+      expect(entries[0].body, contains('⋯'));
+      expect(entries[1].title, '导入课表');
+      expect(entries[1].body, contains('从截图导入（OCR）'));
+      expect(entries[1].body, contains('从文件导入'));
+      expect(entries[1].body, contains('PDF / Excel / CSV / ICS'));
+      expect(entries[2].title, '先校对再保存');
       expect(
-        entries[1].body,
+        entries[2].body,
         '识别不会全对：导入后逐条核对课程名、时间、地点和周次，确认没问题再点保存；'
         '截图导入保存前会问「暂按每周都上」还是「只排到某一周」。',
       );
       expect(entries[3].title, '学期和周次');
       expect(
         entries[3].body,
-        '周次栏可左右切周；点「学期设置」填开学日期和总周数，周次和单双周才算得准。'
-        '周视图里改或删旧课默认只改当前周，显式选「全部」才整门改。',
+        '周次栏可左右切周；点右上角「学期设置」填开学日期和总周数，周次和单双周才算得准。'
+        '改或删旧课默认只改当前周，选「全部」才整门改。',
       );
-      // 其它课表条目/标题不动。
-      expect(entries[0].title, '导入课表');
-      expect(entries[0].body, contains('从截图导入（OCR）'));
-      expect(entries[2].title, '体育课自动判断');
-      expect(entries[4].title, '手动加一门课');
+      expect(entries[4].title, '体育课自动判断');
       expect(entries[5].title, '空课表也能开始');
+      // 旧入口描述清零（设置里找课表 / 首页自动判断体育课）。
+      expect(all, isNot(contains('设置里找课表')));
+      expect(all, isNot(contains('在设置')));
+      expect(all, isNot(contains('我的课表')));
     });
 
-    test('7 页帮助：每页 3–6 条、每条正文 ≤80 字；帮助中心类目下标映射不变', () {
+    test('8 页帮助（含 fitting）：每页 3–6 条、每条正文 ≤80 字；帮助中心类目条目映射随 8 页更新', () {
+      expect(HelpPage.values, hasLength(8));
       for (final page in HelpPage.values) {
         final entries = pageHelpEntries[page]!;
         expect(
@@ -579,99 +650,145 @@ void main() {
           );
         }
       }
-      // 帮助中心 8 类主题的标题与下标映射保持：课表主题仍取课表前 4 条、首页主题仍取前 3 条。
+      // 帮助中心 8 类主题标题/顺序固定；「衣橱」命名统一；fitting 条目并入
+      // 「天气与穿搭」（home[0..1]+fitting[0..1]）与「衣橱」（wardrobe[0..2]+fitting[2]）。
       final topics = helpCenterTopics;
       expect(topics, hasLength(8));
-      expect(topics[0].title, '天气与穿搭');
+      expect(topics.map((t) => t.title).toList(), const [
+        '天气与穿搭',
+        '衣橱',
+        '洗衣·脏衣篓',
+        '课表',
+        '待办',
+        '专注',
+        '提醒',
+        '常见问题',
+      ]);
+      final home = pageHelpEntries[HelpPage.home]!;
+      final fitting = pageHelpEntries[HelpPage.fitting]!;
+      final wardrobe = pageHelpEntries[HelpPage.wardrobe]!;
+      expect(topics[0].entries, [home[0], home[1], fitting[0], fitting[1]]);
+      expect(topics[1].entries, [
+        wardrobe[0],
+        wardrobe[1],
+        wardrobe[2],
+        fitting[2],
+      ]);
       expect(
-        topics[0].entries,
-        pageHelpEntries[HelpPage.home]!.take(3).toList(),
+        topics[2].entries,
+        pageHelpEntries[HelpPage.laundry]!.take(4).toList(),
       );
       expect(topics[3].title, '课表');
       expect(
         topics[3].entries,
         pageHelpEntries[HelpPage.timetable]!.take(4).toList(),
       );
+      expect(
+        topics[4].entries,
+        pageHelpEntries[HelpPage.todo]!.take(4).toList(),
+      );
+      expect(
+        topics[5].entries,
+        pageHelpEntries[HelpPage.focus]!.take(4).toList(),
+      );
+      // 「提醒」= 设置每日提醒 + 专注到点提醒 + 补一条提醒没响；FAQ 5 问。
+      final settings = pageHelpEntries[HelpPage.settings]!;
+      final focus = pageHelpEntries[HelpPage.focus]!;
+      expect(topics[6].entries.first, settings[1]);
+      expect(topics[6].entries[1], focus[2]);
+      expect(topics[6].entries.length, 3);
+      expect(topics[7].entries.length, 5);
     });
 
-    test('引导第 5 步：文案含左上角问号可重看 + 右上角衣柜/设置；5 步 title/id/锚点/页/滚动锚点不变', () {
+    test('引导 5 步：标题/正文/锚点/页/滚动锚点按 2B 五 Tab 口径；第 5 步 id=tabs、锚点=shellBottomNav', () {
       expect(kGuideSteps, hasLength(5));
       expect(kGuideSteps.map((s) => s.id).toList(), [
         'home',
         'outfit',
         'timetable',
         'todo',
-        'wardrobe-settings',
+        'tabs',
       ]);
       expect(kGuideSteps.map((s) => s.title).toList(), [
-        '首页：天气和今天穿什么',
-        '穿搭卡：换一套、锁定、换装、拖进脏衣篓',
-        '课表：截图或 PDF 导入，自动判断体育课',
+        '今天：天气和今天穿什么',
+        '今天穿什么：反馈冷热、进入试衣间',
+        '课表：独立 Tab，截图或文件导入',
         '待办和专注：随手记、专注钟',
-        '衣柜、脏衣篓和设置',
+        '底栏：试衣间、课表、待办、设置',
       ]);
       expect(kGuideSteps.map((s) => s.anchors).toList(), [
         [GuideAnchorIds.homeWeather],
         [GuideAnchorIds.homeOutfit],
         [GuideAnchorIds.timetableImport, GuideAnchorIds.timetableBody],
-        [GuideAnchorIds.homeTodo, GuideAnchorIds.homeFocus],
-        [GuideAnchorIds.homeAppBarWardrobe, GuideAnchorIds.homeAppBarSettings],
+        [GuideAnchorIds.todoFocusStrip, GuideAnchorIds.todoProgress],
+        [GuideAnchorIds.shellBottomNav],
       ]);
       expect(kGuideSteps.map((s) => s.page).toList(), [
         GuideStepPage.home,
         GuideStepPage.home,
         GuideStepPage.timetable,
-        GuideStepPage.home,
+        GuideStepPage.todo,
         GuideStepPage.home,
       ]);
       expect(kGuideSteps.map((s) => s.scrollAnchor).toList(), [
         GuideAnchorIds.homeWeather,
         GuideAnchorIds.homeOutfit,
         null,
-        GuideAnchorIds.homeTodo,
+        null,
         GuideAnchorIds.homeWeather,
       ]);
 
-      // 其它 4 步文案逐字不变。
+      // 5 步文案逐字按 2B 新入口改写（课表/待办/底栏/试衣间）。
       expect(
         kGuideSteps[0].body,
-        '最上面是此刻天气，下面「今天穿什么」已经按天气和衣柜替你搭好一套；往下还有待办和专注。',
+        '最上面是此刻天气，下面「今天穿什么」已经按天气和衣柜替你搭好一套；'
+        '往下是今天和明天的课与待办。',
       );
       expect(
         kGuideSteps[1].body,
-        '点「换一套」看别的搭配，点「锁定」把这套定下来；长按身上任一部位可单独换装。'
-        '把不穿的衣服拖进脏衣篓，锁定后拖进去只会标「待洗」。',
+        '觉得有点冷、正好或有点热，点一下反馈，之后会按你的体感校准推荐；'
+        '想换衣服就点「进入试衣间」，在试衣间概览里换装、锁定这套或换个方案。',
       );
       expect(
         kGuideSteps[2].body,
-        '在右上角点导入：截一张课表图，或导入 PDF / Excel / CSV / ICS；导入后先逐条校对，'
-        '首页会自动判断今天有没有体育课、在哪上。',
+        '课表是底栏的第三个 Tab：右上角「导入课表」可以截一张课表图，'
+        '或导入 PDF / Excel / CSV / ICS；导入后先逐条校对再保存。'
+        '右上角「⋯」里可以清空课表。',
       );
       expect(
         kGuideSteps[3].body,
-        '待办卡里直接输入就能快速添加，点「查看全部」可设起止日期和优先级；'
-        '专注卡点「开始专注」启动专注钟，到点提醒你休息。',
+        '待办在底栏第四个 Tab：顶部绿色小条点「开始」就能开一段专注钟，'
+        '到点提醒你休息；下面直接勾选完成或点右上角「＋」新建待办。',
       );
 
-      // 第 5 步：id/title/anchors 不变；body 同步为「右上角衣柜/设置 + 左上角问号可重看」。
+      // 第 5 步：id=tabs、锚点=底栏；body 讲清五个页面（试衣间三栏/设置/重看引导/帮助中心）。
       final step5 = kGuideSteps[4];
-      expect(step5.id, 'wardrobe-settings');
-      expect(step5.title, '衣柜、脏衣篓和设置');
-      expect(step5.anchors, [
-        GuideAnchorIds.homeAppBarWardrobe,
-        GuideAnchorIds.homeAppBarSettings,
-      ]);
-      for (final text in const ['左上角', '问号', '重看', '右上角', '衣柜', '设置']) {
-        expect(step5.body, contains(text), reason: '第 5 步正文应含「$text」');
-      }
+      expect(step5.id, 'tabs');
+      expect(step5.title, '底栏：试衣间、课表、待办、设置');
+      expect(step5.anchors, [GuideAnchorIds.shellBottomNav]);
+      expect(step5.page, GuideStepPage.home);
       expect(
         step5.body,
-        '右上角「衣柜」管理衣物和鞋，脏衣篓收着要洗的衣服；「设置」里可以重新定位城市、'
-        '开启每日提醒。想重看这份引导，点左上角的问号。',
+        '底栏随时切换五个页面：试衣间里点「换装」进三栏编辑，可拖穿脱、换方案与保存；'
+        '设置里能切换当前城市、开启每日提醒、重看这份引导或打开使用帮助中心。',
       );
+      for (final text in const [
+        '底栏',
+        '五个页面',
+        '试衣间',
+        '换装',
+        '三栏',
+        '设置',
+        '重看这份引导',
+        '使用帮助中心',
+      ]) {
+        expect(step5.body, contains(text), reason: '第 5 步正文应含「$text」');
+      }
       expect(step5.body, isNot(contains('也能随时重看这份引导')));
-      // 第 3 步「在右上角点导入」仍成立（导入仍在右上 actions）。
-      expect(kGuideSteps[2].body, contains('在右上角点导入'));
+      // 第 3 步导入入口仍按新顶栏口径描述；旧「右上角衣柜/设置」入口文案清零。
+      expect(kGuideSteps[2].body, contains('右上角「导入课表」'));
+      expect(kGuideSteps[2].body, contains('右上角「⋯」'));
+      expect(step5.body, isNot(contains('右上角「衣柜」')));
     });
   });
 }

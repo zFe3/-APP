@@ -428,7 +428,9 @@ void main() {
     await seedOldWeekly(currentWeek: 3, maxWeek: 5);
     await pumpPage(tester);
 
-    await tester.tap(find.byKey(const ValueKey('cell-2-2')));
+    // B-15：种子课落在「今天」的第 1–2 节；固定点周二第 3 节空格（cell-2-3），
+    // 避免运行日恰为周二时旧课盖住 cell-2-2（日期相关夹具，不改业务网格逻辑）。
+    await tester.tap(find.byKey(const ValueKey('cell-2-3')));
     await tester.pumpAndSettle();
     expect(find.text('加一节课'), findsOneWidget);
     final field = tester.widget<TextField>(
@@ -451,8 +453,8 @@ void main() {
     final added = rows.firstWhere((r) => r.title == '新加的课');
     expect(added.weeksMask, weekBit(3));
     expect(added.weekday, 2);
-    expect(added.startMin, kDefaultPeriodTimes[1].startMin);
-    expect(added.endMin, kDefaultPeriodTimes[1].endMin);
+    expect(added.startMin, kDefaultPeriodTimes[2].startMin);
+    expect(added.endMin, kDefaultPeriodTimes[2].endMin);
     expect(find.text('新加的课'), findsOneWidget);
 
     await goToWeek(tester, 4);
