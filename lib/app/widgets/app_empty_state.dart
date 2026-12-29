@@ -1,11 +1,12 @@
 import 'package:material_ui/material_ui.dart';
-import '../icons/phosphor_icons.dart';
 
 import '../design_tokens.dart';
+import '../icons/unipage_icons.dart';
 
-/// 统一空态：图标（太阳底圆）+ 标题 + 说明 + 可选动作。
+/// 统一空态 / 错误态（Mochi）：软色图标块（56dp，compact 44dp；圆角 16/12）
+/// + 标题 15/600 + 说明 11/400 + 可选「下一步」提示（主色，带 chevron）+ 动作。
 ///
-/// 二级页整页空态用 `compact: false`（图标 56）；卡片内/小区域用 `compact: true`（图标 44）。
+/// 二级页整页空态用 `compact: false`；卡片内/小区域用 `compact: true`。
 /// 文案与 Key 由调用方给，组件本身不写死任何业务文案。
 class EmptyState extends StatelessWidget {
   const EmptyState({
@@ -32,11 +33,10 @@ class EmptyState extends StatelessWidget {
   final IconData? actionIcon;
 
   /// 多动作形态（主 Filled → 次 Outlined → 文本，按顺序传入按钮）；给了它就不再用
-  /// [actionLabel]/[onAction]。按钮本身由调用方构造，Key/类型/文案完全可控。
+  /// [actionLabel]/[onAction]。
   final List<Widget>? actions;
 
-  /// 可选「下一步」提示（R21）：渲染在说明与动作之间，前面带一个小箭头；
-  /// 用主色强调。不传时布局与原来完全一致。
+  /// 可选「下一步」提示：渲染在说明与动作之间，主色 + chevronRight。
   final String? nextHint;
   final bool compact;
   final EdgeInsetsGeometry? padding;
@@ -44,7 +44,8 @@ class EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final tokens = AppThemeTokens.of(context);
+    final mochi = tokens.mochi;
     final box = compact ? 44.0 : AppSizes.emptyIconBox;
     final iconSize = compact ? 22.0 : 26.0;
     final content = Column(
@@ -54,28 +55,40 @@ class EmptyState extends StatelessWidget {
           width: box,
           height: box,
           decoration: BoxDecoration(
-            color: AppColors.sunkenOf(context),
-            shape: BoxShape.circle,
+            color: compact ? mochi.card2 : mochi.primaryContainer,
+            borderRadius: BorderRadius.circular(compact ? 12 : 16),
           ),
           alignment: Alignment.center,
-          child: Icon(icon, size: iconSize, color: scheme.onSurfaceVariant),
+          child: Icon(
+            icon,
+            size: iconSize,
+            color: compact
+                ? mochi.ink2
+                : (theme.brightness == Brightness.dark
+                    ? mochi.primaryText
+                    : mochi.primary2),
+          ),
         ),
         SizedBox(height: compact ? AppSpacing.sm : AppSpacing.md),
         Text(
           title,
           textAlign: TextAlign.center,
-          style: (compact ? theme.textTheme.titleSmall : theme.textTheme.titleMedium)
-              ?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: scheme.onSurface,
-              ),
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontSize: compact ? 13.5 : 15.5,
+            fontWeight: FontWeight.w600,
+            color: mochi.ink,
+          ),
         ),
         if (message != null && message!.trim().isNotEmpty) ...[
           const SizedBox(height: AppSpacing.sm),
           Text(
             message!,
             textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall,
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontSize: 11,
+              color: mochi.ink2,
+              height: 1.5,
+            ),
           ),
         ],
         if (nextHint != null && nextHint!.trim().isNotEmpty) ...[
@@ -87,18 +100,24 @@ class EmptyState extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 1),
                 child: Icon(
-                  PhosphorRegular.arrowRight,
+                  UnipageIcons.chevronRight,
                   size: 14,
-                  color: scheme.primary,
+                  color: theme.brightness == Brightness.dark
+                      ? mochi.primaryText
+                      : mochi.primary2,
                 ),
               ),
-              const SizedBox(width: AppSpacing.xs),
+              const SizedBox(width: 4),
               Flexible(
                 child: Text(
                   nextHint!,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.primary,
+                    fontSize: 11,
+                    color: theme.brightness == Brightness.dark
+                        ? mochi.primaryText
+                        : mochi.primary2,
                     fontWeight: FontWeight.w600,
+                    height: 1.45,
                   ),
                 ),
               ),
@@ -117,7 +136,7 @@ class EmptyState extends StatelessWidget {
             OutlinedButton.icon(
               key: actionKey,
               onPressed: onAction,
-              icon: Icon(actionIcon, size: 18),
+              icon: Icon(actionIcon, size: 16),
               label: Text(actionLabel!),
             )
           else

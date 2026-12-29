@@ -1,12 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/design_tokens.dart';
+import '../../app/icons/unipage_icons.dart';
 import '../../app/providers.dart';
+import '../../app/widgets/app_widgets.dart';
 import '../../core/constants/enums.dart';
 import '../../data/db/app_database.dart';
 import '../../domain/models.dart';
 
-/// 衣物录入/编辑。
+/// 衣物录入/编辑（Mochi 皮肤：返回键/保存胶囊/输入框/类别 chips/厚度滑杆/
+/// 场合卡片全部走 token 与主题；业务、校验、落库与文案不变）。
 ///
 /// 只让用户填「能感知到的属性」：类别、厚度、长短袖、防不防风、防不防水。
 /// 热阻 clo 这类内部量不暴露——`warmth` 是 1–10 的档位，算法自己换算。
@@ -107,13 +111,26 @@ class _ClothingFormPageState extends ConsumerState<ClothingFormPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
     return Scaffold(
       appBar: AppBar(
+        leading: IconButton(
+          key: const ValueKey('clothing-form-back'),
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: () => Navigator.of(context).maybePop(),
+          icon: const Icon(UnipageIcons.chevronLeft, size: 22),
+        ),
         title: Text(widget.existing == null ? '添加衣物' : '编辑衣物'),
         actions: [
-          TextButton(
-            onPressed: _saving ? null : _save,
-            child: const Text('保存'),
+          Padding(
+            padding: const EdgeInsets.only(right: AppSpacing.sm),
+            child: MochiPillButton(
+              key: const ValueKey('clothing-save-button'),
+              label: '保存',
+              icon: UnipageIcons.check,
+              tone: MochiPillTone.primary,
+              onPressed: _saving ? null : _save,
+            ),
           ),
         ],
       ),
@@ -121,6 +138,7 @@ class _ClothingFormPageState extends ConsumerState<ClothingFormPage> {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
         children: [
           TextField(
+            key: const ValueKey('clothing-name-field'),
             controller: _name,
             textInputAction: TextInputAction.done,
             maxLength: 40,
@@ -231,7 +249,7 @@ class _ClothingFormPageState extends ConsumerState<ClothingFormPage> {
             ),
             Text(
               '1 背心 · 2 短袖 · 4 薄长袖 · 6 卫衣 · 8 抓绒/小羽绒 · 10 厚羽绒/加绒裤',
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodySmall?.copyWith(color: mochi.ink2),
             ),
           ],
           if (_isCoat) ...[
@@ -261,10 +279,7 @@ class _ClothingFormPageState extends ConsumerState<ClothingFormPage> {
             ),
           ],
           const SizedBox(height: 8),
-          const _Label('什么场合穿'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
+          _TagCard(
             children: [
               for (final (tag, label) in const [
                 ('daily', '日常'),
@@ -353,11 +368,23 @@ class _ShoeFormPageState extends ConsumerState<ShoeFormPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: IconButton(
+          key: const ValueKey('shoe-form-back'),
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: () => Navigator.of(context).maybePop(),
+          icon: const Icon(UnipageIcons.chevronLeft, size: 22),
+        ),
         title: Text(widget.existing == null ? '添加鞋' : '编辑鞋'),
         actions: [
-          TextButton(
-            onPressed: _saving ? null : _save,
-            child: const Text('保存'),
+          Padding(
+            padding: const EdgeInsets.only(right: AppSpacing.sm),
+            child: MochiPillButton(
+              key: const ValueKey('shoe-save-button'),
+              label: '保存',
+              icon: UnipageIcons.check,
+              tone: MochiPillTone.primary,
+              onPressed: _saving ? null : _save,
+            ),
           ),
         ],
       ),
@@ -365,6 +392,7 @@ class _ShoeFormPageState extends ConsumerState<ShoeFormPage> {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
         children: [
           TextField(
+            key: const ValueKey('shoe-name-field'),
             controller: _name,
             maxLength: 40,
             decoration: InputDecoration(
@@ -424,10 +452,7 @@ class _ShoeFormPageState extends ConsumerState<ShoeFormPage> {
             onChanged: (v) => setState(() => _waterproof = v),
           ),
           const SizedBox(height: 8),
-          const _Label('什么场合穿'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
+          _TagCard(
             children: [
               for (final (tag, label) in const [
                 ('daily', '日常'),
@@ -450,16 +475,53 @@ class _ShoeFormPageState extends ConsumerState<ShoeFormPage> {
   }
 }
 
+/// 表单分区标签：13.5/600 正文色。
 class _Label extends StatelessWidget {
   const _Label(this.text);
 
   final String text;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Text(text, style: Theme.of(context).textTheme.titleSmall),
-      );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(
+        text,
+        style: theme.textTheme.titleSmall?.copyWith(
+          fontWeight: FontWeight.w600,
+          color: mochi.ink,
+        ),
+      ),
+    );
+  }
+}
+
+/// 「什么场合穿」卡片：Mochi 分组卡 + FilterChip（主题 Mochi 软底）。
+class _TagCard extends StatelessWidget {
+  const _TagCard({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return MochiGroupCard(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md + 2,
+        AppSpacing.md,
+        AppSpacing.md + 2,
+        AppSpacing.md,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _Label('什么场合穿'),
+          Wrap(spacing: 8, runSpacing: 4, children: children),
+        ],
+      ),
+    );
+  }
 }
 
 /// 录入时的四大类。用户不需要理解"层"这个概念——大类 + 子类

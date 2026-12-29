@@ -1,11 +1,11 @@
 import 'dart:async';
-import '../../app/icons/phosphor_icons.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/city_providers.dart';
 import '../../app/design_tokens.dart';
+import '../../app/icons/unipage_icons.dart';
 import '../../app/providers.dart';
 import '../../app/widgets/app_widgets.dart';
 import '../../data/datasources/weather/weather_clients.dart';
@@ -18,15 +18,24 @@ import '../../domain/reminder_time.dart';
 import '../guide/guide_controller.dart';
 import '../help/help_center_page.dart';
 import '../help/help_content.dart';
-import '../timetable/semester_settings_dialog.dart';
-import '../timetable/timetable_page.dart';
+import 'about_page.dart';
 import 'city_location_flow.dart';
 import 'city_search_dialog.dart';
 
-/// 设置页：补/改/清和风 Key，切换城市（定位/搜索），新手引导与使用帮助入口。
+/// 设置页：4 组 9 行（城市与定位 / 提醒与天气 / 使用贴士 · 帮助 / 关于）。
 ///
-/// 存在的理由：首启时选了"跳过"的用户必须有回头路，否则等于
-/// 一次性决策——这是用户实测后提的第一个问题。
+/// R28 2B 口径：
+/// - 课表不再在设置（底栏课表 Tab；学期设置/导入/清空在课表顶栏）；
+/// - 城市：当前城市行（`city-current-label` 值、整行 `city-search-open` 打开搜索）
+///   + 使用当前位置行（`city-use-current-location`，定位中禁用并显示进度）；
+/// - 提醒与天气：每日晨报提醒（行内时间 + 开关，点行改时间）、锁定换装提醒
+///   （现网无业务/存储 → 明确禁用占位「暂未开放 · 后续版本接入」）、天气源、
+///   和风天气 Key；凭据编辑在 `settings-credentials-sheet` 弹层，权限在
+///   `settings-reminder-permissions` 弹层（组头「提醒权限」入口）；
+/// - 使用贴士 · 帮助：重看新手引导、使用帮助中心；关于：关于 Unipage；
+/// - 底部保存栏只保存/清空和风凭据；不写/不改城市/档案；不 pop 根 Tab。
+///
+/// 内容仍非懒构建（`SingleChildScrollView + Column`），首屏外文案/行也在树里。
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
 
@@ -38,6 +47,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
     with WidgetsBindingObserver {
   final _hostCtrl = TextEditingController();
   final _keyCtrl = TextEditingController();
+
+  /// 弹层内局部刷新（页面 setState 不会重建弹层 builder）：每次状态变化自增，
+  /// `ValueListenableBuilder` 监听后重建弹层；弹层关闭后监听自动解除，不担心
+  /// 已销毁的 State 被 setState。
+  final _sheetTick = ValueNotifier<int>(0);
+
   City? _currentCity;
   bool _locating = false;
   bool _loading = true;
@@ -60,6 +75,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _sheetTick.dispose();
     _hostCtrl.dispose();
     _keyCtrl.dispose();
     super.dispose();
@@ -96,14 +112,27 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
     });
   }
 
+  /// 通知所有正在监听的设置弹层重建（凭据/提醒权限；同一时刻最多一个）。
+  void _notifySheet() {
+    if (!mounted) return;
+    _sheetTick.value = _sheetTick.value + 1;
+  }
+
+  void _updateMessage({required bool ok, required String message}) {
+    if (!mounted) return;
+    setState(() {
+      _messageOk = ok;
+      _message = message;
+    });
+    _notifySheet();
+  }
+
   Future<void> _test() async {
+    if (_testing) return;
     // 先用已设城市判断：没有城市时连 Host/Key 都不必校验，直接提示去选城市。
     final city = _currentCity;
     if (city == null) {
-      setState(() {
-        _messageOk = false;
-        _message = '请先设置城市（使用当前位置或搜索城市）';
-      });
+      _updateMessage(ok: false, message: '请先设置城市（使用当前位置或搜索城市）');
       return;
     }
     final creds = WeatherCredentials(
@@ -111,16 +140,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       apiKey: _keyCtrl.text.trim(),
     );
     if (!creds.isComplete) {
-      setState(() {
-        _messageOk = false;
-        _message = 'Host 和 Key 都要填才能测试';
-      });
+      _updateMessage(ok: false, message: 'Host 和 Key 都要填才能测试');
       return;
     }
     setState(() {
       _testing = true;
       _message = null;
     });
+    _notifySheet();
     try {
       final hours = await QWeatherClient(credentials: creds).fetchHourly(
         latitude: city.latitude,
@@ -128,20 +155,23 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
         hours: 1,
       );
       if (!mounted) return;
-      setState(() {
-        _messageOk = hours.isNotEmpty;
-        _message = hours.isEmpty
+      _updateMessage(
+        ok: hours.isNotEmpty,
+        message: hours.isEmpty
             ? '连接成功，但没有返回数据'
-            : '连接成功：${city.name} ${hours.first.tempC.toStringAsFixed(1)}℃';
-      });
+            : '连接成功：${city.name} ${hours.first.tempC.toStringAsFixed(1)}℃',
+      );
     } on WeatherException catch (e) {
       if (!mounted) return;
-      setState(() {
-        _messageOk = false;
-        _message = e.userMessage;
-      });
+      _updateMessage(ok: false, message: e.userMessage);
+    } catch (_) {
+      if (!mounted) return;
+      _updateMessage(ok: false, message: '连接失败，请检查网络后重试');
     } finally {
-      if (mounted) setState(() => _testing = false);
+      if (mounted) {
+        setState(() => _testing = false);
+        _notifySheet();
+      }
     }
   }
 
@@ -154,25 +184,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       _messageOk = true;
       _message = '已清除，之后使用单源（精度可能降低）';
     });
+    _notifySheet();
     await _refreshWeather();
-  }
-
-  /// 学期设置：改开学日/最大周；保存后周次与首页体育课判断都按新设置走。
-  Future<void> _openSemesterSettings() async {
-    final sem = await ref.read(scheduleSemesterProvider.future);
-    if (!mounted) return;
-    final result = await showSemesterSettingsDialog(
-      context,
-      initialStart: sem.start,
-      initialMaxWeek: sem.maxWeek,
-    );
-    if (result == null || !mounted) return;
-    await ref
-        .read(scheduleRepositoryProvider)
-        .saveSemester(start: result.start, maxWeek: result.maxWeek);
-    ref.invalidate(scheduleSemesterProvider);
-    if (!mounted) return;
-    _snack('学期设置已保存');
   }
 
   void _snack(String message) {
@@ -192,6 +205,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
     if (!mounted) return;
     final old = _reminderPermissions;
     setState(() => _reminderPermissions = next);
+    _notifySheet();
     if (!_reminder.enabled) return;
     if (old.exactAlarmsAllowed == next.exactAlarmsAllowed) return;
     try {
@@ -223,6 +237,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
         final permissions = await service.permissionState();
         if (!mounted) return;
         setState(() => _reminderPermissions = permissions);
+        _notifySheet();
         if (!notificationGranted) {
           _snack('已开启，但通知权限未授权：请点「去开启」');
         } else if (permissions.requiresExactAlarmPermission &&
@@ -236,12 +251,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
         final permissions = await service.permissionState();
         if (!mounted) return;
         setState(() => _reminderPermissions = permissions);
+        _notifySheet();
         _snack('每日提醒已关闭');
       }
     } catch (e) {
       if (mounted) _snack('保存失败：$e');
     } finally {
-      if (mounted) setState(() => _reminderBusy = false);
+      if (mounted) {
+        setState(() => _reminderBusy = false);
+        _notifySheet();
+      }
     }
   }
 
@@ -414,14 +433,25 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
     }
   }
 
-  Future<void> _save() async {
+  /// 保存/清空和风凭据。
+  ///
+  /// - 只写/清加密存储：城市由「当前城市」/「使用当前位置」即时选定并落库，
+  ///   这里不写/不覆盖/不新建任何城市行，也不写 user_profiles；
+  /// - 改 Key 后作废当前城市今日缓存并 invalidate 凭据/档案/城市/天气；
+  /// - `closeSheet: true`（凭据弹层「保存凭据」）成功关闭弹层；底部保存栏
+  ///   `closeSheet: false` 只提示「已保存」，不 pop 根 Tab。
+  Future<void> _save({bool closeSheet = false}) async {
+    if (_saving) return;
     final host = _hostCtrl.text.trim();
     final key = _keyCtrl.text.trim();
     if (host.isEmpty != key.isEmpty) {
+      const message = 'Host 和 Key 要么都填，要么都清空';
       setState(() {
         _messageOk = false;
-        _message = 'Host 和 Key 要么都填，要么都清空';
+        _message = message;
       });
+      _notifySheet();
+      if (!closeSheet) _snack(message);
       return;
     }
 
@@ -429,115 +459,290 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       _saving = true;
       _message = null;
     });
+    _notifySheet();
 
-    final store = ref.read(credentialStoreProvider);
-    if (host.isEmpty) {
-      await store.clear();
-    } else {
-      await store.save(WeatherCredentials(host: host, apiKey: key));
-    }
-
-    // 保存只写/清加密存储：城市由「使用当前位置」/「搜索城市」即时选定并落库，
-    // 这里不写/不覆盖/不新建任何城市行，也不写 user_profiles。
-    final city = _currentCity;
-    if (city != null) {
-      // 关键：改了 Key 必须让当前城市的今日缓存失效，否则 TTL 内还是旧数据；
-      // 没有城市时没有缓存可作废，也不应造出一个城市来。
-      try {
-        await ref
-            .read(weatherRepositoryProvider)
-            .invalidateCache(city.id, DateTime.now());
-      } catch (_) {
-        // 缓存作废失败不阻塞保存；weatherProvider 仍会按新凭据重新取数。
+    try {
+      final store = ref.read(credentialStoreProvider);
+      if (host.isEmpty) {
+        await store.clear();
+      } else {
+        await store.save(WeatherCredentials(host: host, apiKey: key));
       }
+
+      final city = _currentCity;
+      if (city != null) {
+        // 关键：改了 Key 必须让当前城市的今日缓存失效，否则 TTL 内还是旧数据；
+        // 没有城市时没有缓存可作废，也不应造出一个城市来。
+        try {
+          await ref
+              .read(weatherRepositoryProvider)
+              .invalidateCache(city.id, DateTime.now());
+        } catch (_) {
+          // 缓存作废失败不阻塞保存；weatherProvider 仍会按新凭据重新取数。
+        }
+      }
+      ref.invalidate(credentialsProvider);
+      ref.invalidate(profileProvider);
+      ref.invalidate(defaultCityProvider);
+      ref.invalidate(weatherProvider);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _messageOk = false;
+        _message = '保存失败：$e';
+      });
+      _notifySheet();
+      if (!closeSheet) _snack('保存失败：$e');
+      return;
     }
-    ref.invalidate(credentialsProvider);
-    ref.invalidate(profileProvider);
-    ref.invalidate(defaultCityProvider);
-    ref.invalidate(weatherProvider);
 
     if (!mounted) return;
-    Navigator.of(context).maybePop();
+    setState(() {
+      _saving = false;
+      _message = null;
+      _messageOk = true;
+    });
+    _notifySheet();
+    if (closeSheet) {
+      Navigator.of(context).maybePop();
+    }
+    _snack('已保存');
   }
 
-  String _semesterSubtitle(AsyncValue<({String? start, int? maxWeek})> sem) {
-    final value = sem.value;
-    if (value == null) return '开学日、最大周与重新导入说明';
-    if (value.start == null) return '还没设开学日 · 最大第 ${value.maxWeek ?? 18} 周';
-    return '开学日 ${value.start} · 最大第 ${value.maxWeek ?? 18} 周';
+  /// 打开天气源凭据弹层（Host/Key/测试连接/清除/保存凭据）。
+  Future<void> _openCredentialsSheet() async {
+    if (!mounted) return;
+    if (_message != null) {
+      setState(() {
+        _message = null;
+        _messageOk = false;
+      });
+    }
+    await showMochiSheet<void>(
+      context,
+      isScrollControlled: true,
+      builder: (_) => ValueListenableBuilder<int>(
+        valueListenable: _sheetTick,
+        builder: (context, _, _) => _buildCredentialsSheet(context),
+      ),
+    );
   }
 
-  Widget _buildReminderCard(ThemeData theme) {
+  /// 打开提醒权限弹层（通知权限/精确闹钟/电池优化/自启动）。
+  Future<void> _openReminderPermissions() async {
+    if (_reminderBusy) return;
+    await showMochiSheet<void>(
+      context,
+      isScrollControlled: true,
+      builder: (_) => ValueListenableBuilder<int>(
+        valueListenable: _sheetTick,
+        builder: (context, _, _) => _buildReminderPermissionsSheet(context),
+      ),
+    );
+  }
+
+  void _onCredentialChanged() {
+    if (!mounted) return;
+    // 页面状态（天气源/Key 行的真实状态）与弹层内徽标/提示一起刷新。
+    setState(() {});
+    _notifySheet();
+  }
+
+  /// 每日晨报提醒行副文：真实开关/时间 + 缺失权限的短提示（详细提示在组头）。
+  String _reminderSubtitle() {
+    final enabled = _reminder.enabled;
+    final base = enabled
+        ? '每天 ${_reminder.timeLabel} 一条今日总览'
+        : '已关闭 · 打开后每天 ${_reminder.timeLabel} 一条今日总览';
+    if (!enabled) return base;
+    final perms = _reminderPermissions;
+    final missing = <String>[];
+    if (!perms.notificationsEnabled) missing.add('通知权限未授权');
+    if (perms.requiresExactAlarmPermission && !perms.exactAlarmsAllowed) {
+      missing.add('精确闹钟未授权');
+    }
+    if (missing.isEmpty) return base;
+    return '$base · ${missing.join(' · ')}';
+  }
+
+  /// 「提醒与天气」组头副文：已开启且权限缺失时给出可操作提示（真实状态，不写死）。
+  String? _reminderHeaderHint() {
+    if (!_reminder.enabled) return null;
+    final perms = _reminderPermissions;
+    final hints = <String>[];
+    if (!perms.notificationsEnabled) {
+      hints.add('通知权限未授权，点「提醒权限」去开启');
+    }
+    if (perms.requiresExactAlarmPermission && !perms.exactAlarmsAllowed) {
+      hints.add('精确闹钟未授权，可能晚几分钟');
+    }
+    return hints.isEmpty ? null : hints.join(' · ');
+  }
+
+  String _exactAlarmStatus(ReminderPermissionState perms) {
+    if (!perms.requiresExactAlarmPermission) {
+      return perms.androidSdkInt == 0
+          ? '状态未知'
+          : '无需额外授权（Android 10 及以下）';
+    }
+    if (perms.exactAlarmsAllowed) return '已授权';
+    return '未授权精确闹钟，可能晚几分钟';
+  }
+
+  /// 凭据弹层：和风天气（可选）+ Host/Key + 测试连接/清除/保存凭据。
+  Widget _buildCredentialsSheet(BuildContext context) {
+    final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
+    final hasKey =
+        _hostCtrl.text.trim().isNotEmpty && _keyCtrl.text.trim().isNotEmpty;
+    return MochiSheet(
+      key: const ValueKey('settings-credentials-sheet'),
+      title: '天气源',
+      subtitle: '和风天气 Key（可选）· 不填也能用 Open-Meteo',
+      scrollable: true,
+      trailing: MochiCircleIconButton(
+        key: const ValueKey('settings-credentials-close'),
+        icon: UnipageIcons.close,
+        tooltip: '关闭',
+        onPressed: () => Navigator.of(context).pop(),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '和风天气（可选）',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: mochi.ink,
+                  ),
+                ),
+              ),
+              AppBadge(
+                label: hasKey ? '已配置 · 双源' : '未配置 · 单源',
+                tone: hasKey ? AppBadgeTone.success : AppBadgeTone.neutral,
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            '不填也能用 Open-Meteo，但气温精度可能降低。',
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontSize: 11,
+              color: mochi.ink2,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            key: const ValueKey('weather-host-field'),
+            controller: _hostCtrl,
+            onChanged: (_) => _onCredentialChanged(),
+            decoration: const InputDecoration(
+              labelText: 'API Host',
+              hintText: 'xxxxxx.qweatherapi.com',
+              helperText: '控制台「设置」页可查，不带 https://',
+            ),
+            autocorrect: false,
+            keyboardType: TextInputType.url,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            key: const ValueKey('weather-key-field'),
+            controller: _keyCtrl,
+            onChanged: (_) => _onCredentialChanged(),
+            obscureText: true,
+            decoration: const InputDecoration(
+              labelText: 'API Key',
+              helperText: '存在系统加密存储里，不会上传',
+            ),
+            autocorrect: false,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              OutlinedButton.icon(
+                key: const ValueKey('weather-test-button'),
+                onPressed: _testing ? null : _test,
+                icon: _testing
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(UnipageIcons.sealCheck, size: 16),
+                label: Text(_testing ? '测试中…' : '测试连接'),
+              ),
+              TextButton.icon(
+                key: const ValueKey('weather-clear-button'),
+                onPressed: _saving ? null : _clearCredentials,
+                icon: const Icon(UnipageIcons.trash, size: 16),
+                label: const Text('清除凭据'),
+              ),
+            ],
+          ),
+          if (_message != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              _message!,
+              key: const ValueKey('settings-credentials-message'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontSize: 11,
+                color: _messageOk
+                    ? theme.colorScheme.primary
+                    : theme.colorScheme.error,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.lg),
+          MochiPrimaryButton(
+            key: const ValueKey('weather-save-button'),
+            label: '保存凭据',
+            expand: true,
+            onPressed: _saving ? null : () => _save(closeSheet: true),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 提醒权限弹层：既有权限行/按钮的 Mochi 版，全部保留原 Key 与状态推导。
+  Widget _buildReminderPermissionsSheet(BuildContext context) {
+    final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
     final perms = _reminderPermissions;
     final enabled = _reminder.enabled;
     final notificationGranted = perms.notificationsEnabled;
     final exactWarning =
         perms.requiresExactAlarmPermission && !perms.exactAlarmsAllowed;
-    final String exactStatus;
-    if (!perms.requiresExactAlarmPermission) {
-      exactStatus = perms.androidSdkInt == 0
-          ? '状态未知'
-          : '无需额外授权（Android 10 及以下）';
-    } else if (perms.exactAlarmsAllowed) {
-      exactStatus = '已授权';
-    } else {
-      exactStatus = '未授权精确闹钟，可能晚几分钟';
-    }
-
-    return AppCard(
-      key: const ValueKey('daily-reminder-card'),
-      padding: const EdgeInsets.all(AppSpacing.lg),
+    final exactStatus = _exactAlarmStatus(perms);
+    return MochiSheet(
+      key: const ValueKey('settings-reminder-permissions'),
+      title: '提醒权限',
+      subtitle: '到点提醒依赖通知权限；精确闹钟未授权可能晚几分钟',
+      scrollable: true,
+      trailing: MochiCircleIconButton(
+        key: const ValueKey('settings-reminder-permissions-close'),
+        icon: UnipageIcons.close,
+        tooltip: '关闭',
+        onPressed: () => Navigator.of(context).pop(),
+      ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              const Icon(
-                PhosphorRegular.bellRinging,
-                size: AppSizes.iconMd,
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(child: Text('每日提醒', style: theme.textTheme.titleSmall)),
-              Switch(
-                key: const ValueKey('daily-reminder-switch'),
-                value: enabled,
-                onChanged: _reminderBusy ? null : _toggleReminder,
-              ),
-            ],
-          ),
-          Text(
-            enabled
-                ? '每天 ${_reminder.timeLabel} 一条今日总览，低打扰渠道'
-                : '已关闭 · 打开后每天 ${_reminder.timeLabel} 一条今日总览',
-            style: theme.textTheme.bodySmall,
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          ListTile(
-            key: const ValueKey('daily-reminder-time'),
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            enabled: !_reminderBusy,
-            leading: const Icon(PhosphorRegular.clock),
-            title: const Text('通知时间'),
-            subtitle: Text(
-              '每天 ${_reminder.timeLabel} 通知 · '
-              '${_reminder.prefetchLabel} 自动预取（提前 $kPrefetchLeadMinutes 分钟）',
-            ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(_reminder.timeLabel, style: theme.textTheme.titleMedium),
-                const SizedBox(width: 2),
-                const Icon(PhosphorRegular.caretRight),
-              ],
-            ),
-            onTap: _reminderBusy ? null : _pickReminderTime,
-          ),
-          const Divider(height: 1),
-          const SizedBox(height: AppSpacing.sm),
           _PermissionRow(
             key: const ValueKey('reminder-permission-notification'),
-            icon: PhosphorRegular.bell,
+            icon: UnipageIcons.bell,
             label: '通知权限',
             ok: notificationGranted,
             status: notificationGranted ? '已授权' : '未授权，去开启',
@@ -549,9 +754,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                     child: const Text('去开启'),
                   ),
           ),
+          const SizedBox(height: AppSpacing.md),
           _PermissionRow(
             key: const ValueKey('reminder-permission-exact'),
-            icon: PhosphorRegular.alarm,
+            icon: UnipageIcons.alarm,
             label: '精确闹钟',
             ok: perms.exactReady,
             status: exactStatus,
@@ -564,46 +770,60 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                 : null,
           ),
           if (enabled && !notificationGranted) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              '提醒已开启，但通知权限未授权，系统不会弹出通知；请点上方「去开启」。',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
+            const SizedBox(height: AppSpacing.md),
+            const MochiNotice(
+              icon: UnipageIcons.warning,
+              tone: MochiNoticeTone.danger,
+              text: '提醒已开启，但通知权限未授权，系统不会弹出通知；请点上方「去开启」。',
             ),
           ],
           if (enabled && exactWarning) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              '提醒已开启，但精确闹钟未授权，将降级为不精确（可能晚几分钟）。',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
+            const SizedBox(height: AppSpacing.md),
+            const MochiNotice(
+              icon: UnipageIcons.warning,
+              tone: MochiNoticeTone.danger,
+              text: '提醒已开启，但精确闹钟未授权，将降级为不精确（可能晚几分钟）。',
             ),
           ],
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            '每天 ${_reminder.timeLabel} 通知 · ${_reminder.prefetchLabel} 自动预取'
+            '（提前 $kPrefetchLeadMinutes 分钟）',
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontSize: 11,
+              color: mochi.ink2,
+              height: 1.45,
+            ),
+          ),
           const SizedBox(height: AppSpacing.sm),
           Text(
             '华为/荣耀手机请把本应用加入电池优化白名单并允许自启动，'
-            '否则 06:40 的预取可能被系统跳过；通知本身已提前排好，'
+            '否则 ${_reminder.prefetchLabel} 的预取可能被系统跳过；通知本身已提前排好，'
             '仍会按上次结果准点发出，只是内容可能旧一点。',
-            style: theme.textTheme.bodySmall,
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontSize: 11,
+              color: mochi.ink2,
+              height: 1.45,
+            ),
           ),
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: AppSpacing.md),
           Wrap(
             spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.xs,
+            runSpacing: AppSpacing.sm,
             children: [
-              OutlinedButton.icon(
+              MochiSecondaryButton(
                 key: const ValueKey('reminder-battery-optimization'),
+                label: '电池优化白名单',
+                icon: UnipageIcons.battery,
                 onPressed: _reminderBusy ? null : _openBatteryOptimization,
-                icon: const Icon(PhosphorRegular.batteryCharging, size: 18),
-                label: const Text('电池优化白名单'),
+                height: 44,
               ),
-              OutlinedButton.icon(
+              MochiSecondaryButton(
                 key: const ValueKey('reminder-autostart'),
+                label: '自启动',
+                icon: UnipageIcons.power,
                 onPressed: _reminderBusy ? null : _openAutoStart,
-                icon: const Icon(PhosphorRegular.power, size: 18),
-                label: const Text('自启动'),
+                height: 44,
               ),
             ],
           ),
@@ -612,272 +832,212 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
     );
   }
 
-  /// 「所在城市」卡片：当前城市 + 使用当前位置 + 搜索城市入口。
-  ///
-  /// R21 起不再有内置预设：「使用当前位置」与「搜索城市」选定后立即写库并
-  /// 设默认；底部「保存」只保存和风凭据，不再写/覆盖城市。
-  Widget _buildCityCard(ThemeData theme) {
+  /// 城市与定位（2 行）：当前城市（整行打开搜索城市）+ 使用当前位置。
+  Widget _buildCitySection() {
     final currentName = _currentCity?.name;
-    return AppCard(
+    return MochiListSection(
       key: const ValueKey('city-card'),
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(child: Text('所在城市', style: theme.textTheme.titleSmall)),
-              Icon(
-                PhosphorRegular.mapPin,
-                size: AppSizes.iconMd,
-                color: theme.colorScheme.primary,
-              ),
-            ],
+      children: [
+        MochiListRow(
+          key: const ValueKey('city-search-open'),
+          leading: const MochiIconBlock(
+            icon: UnipageIcons.mapPin,
+            tone: MochiIconTone.blue,
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            currentName == null ? '当前城市：未选择' : '当前城市：$currentName',
+          title: '当前城市',
+          trailing: Text(
+            currentName ?? '未选择',
             key: const ValueKey('city-current-label'),
-            style: theme.textTheme.bodyMedium,
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Text('切城市会重新取数，缓存同时作废。', style: theme.textTheme.bodySmall),
-          const SizedBox(height: AppSpacing.md),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
+          showChevron: true,
+          onTap: _locating ? null : _openCitySearch,
+          enabled: !_locating,
+        ),
+        MochiListRow(
+          key: const ValueKey('city-use-current-location'),
+          leading: const MochiIconBlock(
+            icon: UnipageIcons.locate,
+            tone: MochiIconTone.blue,
+          ),
+          title: '使用当前位置',
+          subtitle: _locating ? '定位中…' : '按定位更新当前城市',
+          trailing: _locating
+              ? const SizedBox(
+                  key: ValueKey('city-location-progress'),
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : null,
+          showChevron: !_locating,
+          onTap: _locating ? null : _useCurrentLocation,
+          enabled: !_locating,
+          semanticLabel: '使用当前位置',
+        ),
+      ],
+    );
+  }
+
+  /// 提醒与天气（4 行）：每日晨报提醒 / 锁定换装提醒（禁用占位）/ 天气源 / 和风天气 Key。
+  Widget _buildReminderWeatherSection(
+    BuildContext context, {
+    required bool hasKey,
+  }) {
+    final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
+    return MochiListSection(
+      children: [
+        MochiListRow(
+          key: const ValueKey('daily-reminder-card'),
+          leading: const MochiIconBlock(
+            icon: UnipageIcons.bell,
+            tone: MochiIconTone.orange,
+          ),
+          title: '每日晨报提醒',
+          subtitle: _reminderSubtitle(),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              FilledButton.tonalIcon(
-                key: const ValueKey('city-use-current-location'),
-                onPressed: _locating ? null : _useCurrentLocation,
-                icon: _locating
-                    ? const SizedBox(
-                        key: ValueKey('city-location-progress'),
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(PhosphorRegular.crosshair, size: 18),
-                label: Text(_locating ? '定位中…' : '使用当前位置'),
+              Text(
+                _reminder.timeLabel,
+                key: const ValueKey('daily-reminder-time'),
               ),
-              OutlinedButton.icon(
-                key: const ValueKey('city-search-open'),
-                onPressed: _locating ? null : _openCitySearch,
-                icon: const Icon(PhosphorRegular.magnifyingGlass, size: 18),
-                label: const Text('搜索城市'),
+              const SizedBox(width: 4),
+              Switch(
+                key: const ValueKey('daily-reminder-switch'),
+                value: _reminder.enabled,
+                onChanged: _reminderBusy ? null : _toggleReminder,
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            '定位或搜索选城市会立即生效；搜索只输入城市名（中文或拼音）。',
-            style: theme.textTheme.bodySmall,
+          onTap: _reminderBusy ? null : _pickReminderTime,
+        ),
+        MochiListRow(
+          key: const ValueKey('locked-outfit-reminder-card'),
+          leading: const MochiIconBlock(
+            icon: UnipageIcons.lock,
+            tone: MochiIconTone.purple,
           ),
-        ],
-      ),
-    );
-  }
-
-  /// 「课表」分组：合并「我的课表」与「学期设置」两个入口。
-  Widget _buildTimetableCard(
-    AsyncValue<({String? start, int? maxWeek})> semester,
-  ) {
-    return AppCard(
-      padding: EdgeInsets.zero,
-      child: Column(
-        children: [
-          ListTile(
-            leading: const Icon(PhosphorRegular.calendarDots),
-            title: const Text('我的课表'),
-            subtitle: const Text('导入课表截图，自动判断今天有没有体育课'),
-            trailing: const Icon(PhosphorRegular.caretRight),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const TimetablePage()),
+          title: '锁定换装提醒',
+          subtitle: '暂未开放 · 后续版本接入',
+          trailing: const Switch(
+            key: ValueKey('locked-outfit-reminder-switch'),
+            value: false,
+            onChanged: null,
+          ),
+          enabled: false,
+          semanticLabel: '锁定换装提醒，暂未开放',
+        ),
+        MochiListRow(
+          key: const ValueKey('weather-source-row'),
+          leading: const MochiIconBlock(
+            icon: UnipageIcons.cloudy,
+            tone: MochiIconTone.blue,
+          ),
+          title: '天气源',
+          trailing: Text(hasKey ? '和风天气' : 'Open-Meteo'),
+          showChevron: true,
+          onTap: _openCredentialsSheet,
+        ),
+        MochiListRow(
+          key: const ValueKey('weather-key-row'),
+          leading: const MochiIconBlock(
+            icon: UnipageIcons.key,
+            tone: MochiIconTone.orange,
+          ),
+          title: '和风天气 Key',
+          trailing: Text(
+            hasKey ? '已配置' : '未填写',
+            key: const ValueKey('weather-key-status'),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w500,
+              color: hasKey ? mochi.greenInk : mochi.orangeInk,
             ),
           ),
-          const Divider(height: 1),
-          ListTile(
-            key: const ValueKey('semester-settings-entry'),
-            leading: const Icon(PhosphorRegular.calendarPlus),
-            title: const Text('学期设置'),
-            subtitle: Text(_semesterSubtitle(semester)),
-            trailing: const Icon(PhosphorRegular.caretRight),
-            onTap: _openSemesterSettings,
-          ),
-        ],
-      ),
+          showChevron: true,
+          onTap: _openCredentialsSheet,
+        ),
+      ],
     );
   }
 
-  /// 「天气源」分组：和风 Key 配置（可选）；落库仍由底部保存栏统一处理。
-  Widget _buildWeatherCard(ThemeData theme, {required bool hasKey}) {
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text('和风天气（可选）', style: theme.textTheme.titleSmall),
-              ),
-              AppBadge(
-                label: hasKey ? '已配置 · 双源' : '未配置 · 单源',
-                tone: hasKey ? AppBadgeTone.success : AppBadgeTone.neutral,
-              ),
-            ],
+  /// 使用贴士 · 帮助（2 行）：重看新手引导 + 使用帮助中心。
+  Widget _buildHelpSection() {
+    return MochiListSection(
+      children: [
+        MochiListRow(
+          key: const ValueKey('settings-guide-replay'),
+          leading: const MochiIconBlock(
+            icon: UnipageIcons.handTap,
+            tone: MochiIconTone.purple,
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Text('不填也能用 Open-Meteo，但气温精度可能降低。', style: theme.textTheme.bodySmall),
-          const SizedBox(height: AppSpacing.md),
-          TextField(
-            controller: _hostCtrl,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              labelText: 'API Host',
-              hintText: 'xxxxxx.qweatherapi.com',
-              helperText: '控制台「设置」页可查，不带 https://',
-            ),
-            autocorrect: false,
-            keyboardType: TextInputType.url,
+          title: '重看新手引导',
+          subtitle: '重新看一遍快速上手引导',
+          showChevron: true,
+          onTap: () => ref.read(guideControllerProvider.notifier).startReplay(),
+        ),
+        MochiListRow(
+          key: const ValueKey('settings-help-center'),
+          leading: const MochiIconBlock(
+            icon: UnipageIcons.help,
+            tone: MochiIconTone.blue,
           ),
-          const SizedBox(height: AppSpacing.md),
-          TextField(
-            controller: _keyCtrl,
-            onChanged: (_) => setState(() {}),
-            obscureText: true,
-            decoration: const InputDecoration(
-              labelText: 'API Key',
-              helperText: '存在系统加密存储里，不会上传',
-            ),
-            autocorrect: false,
+          title: '使用帮助中心',
+          subtitle: '功能目录与常见问题',
+          showChevron: true,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const HelpCenterPage()),
           ),
-          const SizedBox(height: AppSpacing.md),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
-            children: [
-              OutlinedButton.icon(
-                onPressed: _testing ? null : _test,
-                icon: _testing
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(PhosphorRegular.plugsConnected, size: 18),
-                label: Text(_testing ? '测试中…' : '测试连接'),
-              ),
-              TextButton.icon(
-                onPressed: _clearCredentials,
-                icon: const Icon(PhosphorRegular.trash, size: 18),
-                label: const Text('清除凭据'),
-              ),
-            ],
-          ),
-          if (_message != null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              _message!,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: _messageOk
-                    ? theme.colorScheme.primary
-                    : theme.colorScheme.error,
-              ),
-            ),
-          ],
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  /// 「使用贴士」分组：3 条纯静态说明（无 Key、无点击、不改业务状态）。
-  Widget _buildTipsCard() {
-    return const AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _TipRow(
-            icon: PhosphorRegular.uploadSimple,
-            title: '课表导入',
-            body: '在「我的课表」右上角导入：截图 OCR，或 PDF / Excel / CSV / ICS；导入后先逐条校对再写入。',
+  /// 关于（1 行）：关于 Unipage → 关于页（版本、隐私、自绘图标与开源说明）。
+  Widget _buildAboutSection() {
+    final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
+    return MochiListSection(
+      children: [
+        MochiListRow(
+          key: const ValueKey('settings-about-row'),
+          leading: const MochiIconBlock(
+            icon: UnipageIcons.info,
+            tone: MochiIconTone.slate,
           ),
-          SizedBox(height: AppSpacing.md),
-          _TipRow(
-            icon: PhosphorRegular.mapPin,
-            title: '城市与天气',
-            body: '不填和风 Key 也能用 Open-Meteo；填了会双源校验并更早取数。切城市后缓存与推荐会重算。',
-          ),
-          SizedBox(height: AppSpacing.md),
-          _TipRow(
-            icon: PhosphorRegular.bell,
-            title: '提醒与后台',
-            body: '提醒到点依赖通知权限；精确闹钟未授权可能晚几分钟。华为/荣耀手机建议加入电池优化白名单并允许自启动。',
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 「帮助」分组：新手引导（重看，不写库）+ 使用帮助（帮助中心）。
-  ///
-  /// 放在「使用贴士」之后、「关于」之前；引导宿主由 app 层负责，这里只负责
-  /// 触发 `startReplay()`，不自己 pop/跳路由。
-  Widget _buildHelpCard() {
-    return AppCard(
-      padding: EdgeInsets.zero,
-      child: Column(
-        children: [
-          ListTile(
-            key: const ValueKey('settings-guide-replay'),
-            leading: const Icon(PhosphorRegular.sparkle),
-            title: const Text('新手引导'),
-            subtitle: const Text('重新看一遍快速上手引导'),
-            trailing: const Icon(PhosphorRegular.caretRight),
-            onTap: () =>
-                ref.read(guideControllerProvider.notifier).startReplay(),
-          ),
-          const Divider(height: 1),
-          ListTile(
-            key: const ValueKey('settings-help-center'),
-            leading: const Icon(PhosphorRegular.question),
-            title: const Text('使用帮助'),
-            subtitle: const Text('功能目录与常见问题'),
-            trailing: const Icon(PhosphorRegular.caretRight),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const HelpCenterPage()),
+          title: '关于 Unipage',
+          trailing: Text(
+            'v$kAppVersionName',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w500,
+              color: mochi.ink2,
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  /// 「关于」分组：纯静态信息；不显示版本号、不引依赖。
-  Widget _buildAboutCard(ThemeData theme) {
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('学生每日总览', style: theme.textTheme.titleSmall),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            '数据只保存在本机；天气来自 Open-Meteo 与和风天气；无需登录、不上传。',
-            style: theme.textTheme.bodySmall,
+          showChevron: true,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const AboutPage()),
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Text('姓名、学号只在本机解析，不进数据库、不进日志、不上传。', style: theme.textTheme.bodySmall),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  /// 设置分组：组标题 20 上 / 8 下 + 组内卡片；7 组顺序固定（见 DESIGN.md）。
-  Widget _buildGroup(String title, Widget card) {
+  /// 设置分组：组标题（13.5/600 Mochi SectionHeader）上 20 / 下 8 + 分组卡。
+  Widget _buildGroup({
+    required String title,
+    required Widget card,
+    String? subtitle,
+    Widget? trailing,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
           title: title,
+          subtitle: subtitle,
+          trailing: trailing,
           padding: const EdgeInsets.only(
             top: AppSpacing.xl,
             bottom: AppSpacing.sm,
@@ -890,42 +1050,59 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final semester = ref.watch(scheduleSemesterProvider);
     final hasKey =
         _hostCtrl.text.trim().isNotEmpty && _keyCtrl.text.trim().isNotEmpty;
-
     return Scaffold(
       appBar: AppPageAppBar(
-        title: const Text('设置'),
+        title: const Text('Unipage'),
         helpPage: HelpPage.settings,
       ),
-      // 7 组内容全部非懒构建：首屏外的文案/输入框也必须在树里（测试直接
-      // find/enterText），因此用 SingleChildScrollView + Column 而不是懒 ListView。
+      // 4 组内容全部非懒构建：首屏外的行/文案也必须在树里（测试直接 find），
+      // 因此用 SingleChildScrollView + Column 而不是懒 ListView。
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.page,
-                AppSpacing.md,
-                AppSpacing.page,
-                AppSpacing.xxl,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildGroup('城市与定位', _buildCityCard(theme)),
-                  _buildGroup('提醒', _buildReminderCard(theme)),
-                  _buildGroup('课表', _buildTimetableCard(semester)),
-                  _buildGroup('天气源', _buildWeatherCard(theme, hasKey: hasKey)),
-                  _buildGroup('使用贴士', _buildTipsCard()),
-                  _buildGroup('帮助', _buildHelpCard()),
-                  _buildGroup('关于', _buildAboutCard(theme)),
-                ],
+          : MochiLargeTitlePage(
+              title: '设置',
+              subtitle: '把一页调成你的 · v$kAppVersionName',
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.page,
+                  0,
+                  AppSpacing.page,
+                  AppSpacing.xxl,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildGroup(
+                      title: '城市与定位',
+                      card: _buildCitySection(),
+                    ),
+                    _buildGroup(
+                      title: '提醒与天气',
+                      subtitle: _reminderHeaderHint(),
+                      card: _buildReminderWeatherSection(
+                        context,
+                        hasKey: hasKey,
+                      ),
+                      trailing: TextButton(
+                        key: const ValueKey('reminder-permissions-open'),
+                        onPressed:
+                            _reminderBusy ? null : _openReminderPermissions,
+                        child: const Text('提醒权限'),
+                      ),
+                    ),
+                    _buildGroup(
+                      title: '使用贴士 · 帮助',
+                      card: _buildHelpSection(),
+                    ),
+                    _buildGroup(title: '关于', card: _buildAboutSection()),
+                  ],
+                ),
               ),
             ),
-      // 底部保存栏固定在 bottomNavigationBar：只保存天气源凭据；提醒/学期/
-      // 定位/搜索各自即时生效；不挪进滚动区、不在天气卡里重复放保存。
+      // 底部保存栏固定在 bottomNavigationBar：只保存天气源凭据；提醒/定位/
+      // 搜索各自即时生效；不挪进滚动区、不在弹层里重复放保存。
       bottomNavigationBar: _loading
           ? null
           : SafeArea(
@@ -937,7 +1114,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
               ),
               child: PressScale(
                 child: FilledButton(
-                  onPressed: _saving ? null : _save,
+                  key: const ValueKey('settings-save-button'),
+                  onPressed: _saving ? null : () => _save(),
                   style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(48),
                   ),
@@ -949,37 +1127,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
   }
 }
 
-/// 「使用贴士」的一条：左图标 + 小标题 + 说明；纯静态、不可点、无 Key。
-class _TipRow extends StatelessWidget {
-  const _TipRow({required this.icon, required this.title, required this.body});
-
-  final IconData icon;
-  final String title;
-  final String body;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 18, color: theme.colorScheme.onSurfaceVariant),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: theme.textTheme.titleSmall),
-              const SizedBox(height: AppSpacing.xs),
-              Text(body, style: theme.textTheme.bodySmall),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
+/// 权限行：图标块 + 权限名/状态 + 动作（去开启/去授权）；Key 由调用方给。
 class _PermissionRow extends StatelessWidget {
   const _PermissionRow({
     super.key,
@@ -999,34 +1147,42 @@ class _PermissionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
+    final sem = AppSemanticColors.of(context);
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Icon(
-          icon,
-          size: 18,
-          color: ok
-              ? theme.colorScheme.primary
-              : theme.colorScheme.onSurfaceVariant,
+        MochiIconBlock(
+          icon: icon,
+          tone: ok ? MochiIconTone.greenSoft : MochiIconTone.orangeSoft,
         ),
-        const SizedBox(width: AppSpacing.sm),
+        const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: theme.textTheme.bodySmall),
+              Text(
+                label,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: mochi.ink,
+                ),
+              ),
+              const SizedBox(height: 1),
               Text(
                 status,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: ok
-                      ? theme.colorScheme.onSurfaceVariant
-                      : theme.colorScheme.error,
-                  fontWeight: ok ? FontWeight.normal : FontWeight.w600,
+                  fontSize: 11,
+                  color: ok ? mochi.ink2 : sem.danger,
+                  fontWeight: ok ? FontWeight.w400 : FontWeight.w600,
+                  height: 1.4,
                 ),
               ),
             ],
           ),
         ),
-        ?action,
+        if (action != null) ...[const SizedBox(width: 8), action!],
       ],
     );
   }

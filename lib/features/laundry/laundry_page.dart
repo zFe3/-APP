@@ -1,10 +1,10 @@
 import 'dart:async';
-import '../../app/icons/phosphor_icons.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/design_tokens.dart';
+import '../../app/icons/unipage_icons.dart';
 import '../../app/providers.dart';
 import '../../app/widgets/app_widgets.dart';
 import '../../core/constants/enums.dart';
@@ -12,6 +12,10 @@ import '../../domain/laundry.dart';
 import '../help/help_content.dart';
 
 /// 脏衣篓：两段「清洗中（待洗）」/「晾晒中」；一键洗衣服 + 每件单独操作。
+///
+/// R28 2B（Mochi）：顶部摘要卡 + 两段 `SectionHeader`（28dp 图标块）+ 分组卡
+/// `MochiListSection` 行（图标块 + 名称/明细 + 徽标 + 胶囊动作）；空态/错误态
+/// 走 Mochi；状态机/落库/文案口径/全部 Key 不变。
 class LaundryPage extends ConsumerStatefulWidget {
   const LaundryPage({super.key});
 
@@ -48,7 +52,16 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('读取失败：${e.runtimeType}')),
+        error: (e, _) => Center(
+          child: SingleChildScrollView(
+            child: MochiErrorState(
+              key: const Key('laundry-error'),
+              title: '脏衣篓读取失败',
+              message: '读取失败：${e.runtimeType}',
+              onRetry: () => ref.invalidate(laundryProvider),
+            ),
+          ),
+        ),
         data: (items) => items.isEmpty
             ? const _EmptyBasketPage()
             : _BasketList(items: items, now: now, actions: _actions),
@@ -159,6 +172,7 @@ class _BasketList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
     final cleaning = items.where((i) => i.isCleaning).toList()
       ..sort((a, b) {
         final k = a.kind.index.compareTo(b.kind.index);
@@ -174,29 +188,35 @@ class _BasketList extends StatelessWidget {
         return k != 0 ? k : a.id.compareTo(b.id);
       });
     final dryingTitle = _dryingTitle(drying, now);
+    final hintStyle = theme.textTheme.bodySmall?.copyWith(
+      color: mochi.ink2,
+      height: 1.45,
+    );
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.page,
+        AppSpacing.md,
+        AppSpacing.page,
+        32,
+      ),
       children: [
         _BasketSummary(
           cleaningCount: cleaning.length,
           dryingCount: drying.length,
           onWashAll: cleaning.isEmpty ? null : actions.washAll,
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: AppSpacing.sm),
         Text(
           '「洗衣服」会把清洗中的全部标为已洗完，按默认 2 天晾晒；每件也可单独改天数或状态。',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
+          style: hintStyle,
         ),
         const SizedBox(height: AppSpacing.lg),
         SectionHeader(
           key: const Key('laundry-section-cleaning'),
-          leading: Icon(
-            PhosphorRegular.washingMachine,
-            size: 18,
-            color: theme.colorScheme.primary,
+          leading: const MochiIconBlock(
+            icon: UnipageIcons.washingMachine,
+            tone: MochiIconTone.redSoft,
           ),
           title: '清洗中（待洗）',
           trailing: AppBadge(
@@ -206,22 +226,26 @@ class _BasketList extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: AppSpacing.sm),
         ),
         if (cleaning.isEmpty)
-          _EmptySection(text: '没有待洗的衣服')
+          const _EmptySection(text: '没有待洗的衣服')
         else
-          for (final item in cleaning)
-            _LaundryTile(
-              item: item,
-              now: now,
-              cleaning: true,
-              actions: actions,
-            ),
+          MochiListSection(
+            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+            children: [
+              for (final item in cleaning)
+                _LaundryTile(
+                  item: item,
+                  now: now,
+                  cleaning: true,
+                  actions: actions,
+                ),
+            ],
+          ),
         const SizedBox(height: AppSpacing.md),
         SectionHeader(
           key: const Key('laundry-section-drying'),
-          leading: Icon(
-            PhosphorRegular.wind,
-            size: 18,
-            color: theme.colorScheme.primary,
+          leading: const MochiIconBlock(
+            icon: UnipageIcons.wind,
+            tone: MochiIconTone.blueSoft,
           ),
           title: dryingTitle,
           trailing: AppBadge(
@@ -234,21 +258,23 @@ class _BasketList extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: AppSpacing.sm),
           child: Text(
             '每件显示「还剩 N 天 / 今天可穿」，到期自动回到可穿。',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+            style: hintStyle,
           ),
         ),
         if (drying.isEmpty)
-          _EmptySection(text: '没有正在晾的衣服')
+          const _EmptySection(text: '没有正在晾的衣服')
         else
-          for (final item in drying)
-            _LaundryTile(
-              item: item,
-              now: now,
-              cleaning: false,
-              actions: actions,
-            ),
+          MochiListSection(
+            children: [
+              for (final item in drying)
+                _LaundryTile(
+                  item: item,
+                  now: now,
+                  cleaning: false,
+                  actions: actions,
+                ),
+            ],
+          ),
       ],
     );
   }
@@ -263,7 +289,7 @@ class _BasketList extends StatelessWidget {
   }
 }
 
-/// 顶部摘要行：清洗中/晾晒中件数 + 一键「洗衣服」（无待洗件时禁用）。
+/// 顶部摘要卡：清洗中/晾晒中件数 + 一键「洗衣服」（无待洗件时禁用）。
 ///
 /// 列表态与空态共用同一行，保证 `laundry-wash-all` 始终存在且类型/位置稳定。
 class _BasketSummary extends StatelessWidget {
@@ -280,28 +306,41 @@ class _BasketSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            '清洗中 $cleaningCount 件 · 晾晒中 $dryingCount 件',
-            style: theme.textTheme.titleSmall,
+    final mochi = AppThemeTokens.of(context).mochi;
+    return MochiGroupCard(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md + 2,
+        AppSpacing.sm,
+        AppSpacing.sm + 2,
+        AppSpacing.sm,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '清洗中 $cleaningCount 件 · 晾晒中 $dryingCount 件',
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: mochi.ink,
+              ),
+            ),
           ),
-        ),
-        PressScale(
-          child: FilledButton.icon(
-            key: const Key('laundry-wash-all'),
-            onPressed: onWashAll,
-            icon: const Icon(PhosphorRegular.washingMachine, size: 18),
-            label: const Text('洗衣服'),
+          const SizedBox(width: AppSpacing.sm),
+          PressScale(
+            child: FilledButton.icon(
+              key: const Key('laundry-wash-all'),
+              onPressed: onWashAll,
+              icon: const Icon(UnipageIcons.washingMachine, size: 16),
+              label: const Text('洗衣服'),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
 
-/// 空脏衣篓：顶部摘要行保留（「洗衣服」禁用），下方整页空态居中。
+/// 空脏衣篓：顶部摘要卡保留（「洗衣服」禁用），下方整页空态居中。
 class _EmptyBasketPage extends StatelessWidget {
   const _EmptyBasketPage();
 
@@ -334,13 +373,9 @@ class _EmptySection extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
-    child: Text(
-      text,
-      style: Theme.of(context).textTheme.bodySmall
-          ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-    ),
+  Widget build(BuildContext context) => MochiNotice(
+    text: text,
+    tone: MochiNoticeTone.neutral,
   );
 }
 
@@ -362,25 +397,20 @@ class _LaundryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final sem = AppSemanticColors.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
     final type = _typeLabel(item);
     final countdown = cleaning ? '待洗' : item.countdownLabel(now);
     final due = item.dueDate;
     final detail = cleaning
         ? '$type · 待洗'
         : '$type · $countdown${due != null && item.remainingDays(now) > 0 ? "（预计 ${_monthDay(due)} 可穿）" : ""}';
-    final (iconBg, iconFg) = cleaning
-        ? (sem.dangerContainer, sem.onDangerContainer)
-        : (scheme.primaryContainer, scheme.onPrimaryContainer);
 
-    return AppCard(
+    return Padding(
       key: Key('laundry-item-$_id'),
-      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
       padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.sm,
-        AppSpacing.md,
+        AppSpacing.md + 2,
+        AppSpacing.sm + 2,
+        AppSpacing.md + 2,
         AppSpacing.sm,
       ),
       child: Column(
@@ -388,30 +418,25 @@ class _LaundryTile extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: iconBg,
-                  borderRadius: AppThemeTokens.of(context).radii.mdAll,
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  item.kind == LaundryKind.shoe
-                      ? PhosphorRegular.sneaker
-                      : PhosphorRegular.coatHanger,
-                  size: 20,
-                  color: iconFg,
-                ),
+              MochiIconBlock(
+                icon: cleaning
+                    ? UnipageIcons.washingMachine
+                    : UnipageIcons.wind,
+                tone: cleaning
+                    ? MochiIconTone.redSoft
+                    : MochiIconTone.blueSoft,
               ),
-              const SizedBox(width: AppSpacing.md),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       item.name,
-                      style: theme.textTheme.titleSmall,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: mochi.ink,
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -419,7 +444,9 @@ class _LaundryTile extends StatelessWidget {
                     Text(
                       detail,
                       key: Key('laundry-detail-$_id'),
-                      style: theme.textTheme.bodySmall,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: mochi.ink2,
+                      ),
                     ),
                   ],
                 ),
@@ -439,28 +466,25 @@ class _LaundryTile extends StatelessWidget {
                 ),
             ],
           ),
-          const SizedBox(height: AppSpacing.xs),
+          const SizedBox(height: 2),
           Wrap(
             spacing: AppSpacing.xs,
-            runSpacing: AppSpacing.xs,
+            runSpacing: 0,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: cleaning
                 ? [
-                    FilledButton.tonalIcon(
+                    MochiPillButton(
                       key: Key('laundry-wash-one-$_id'),
+                      label: '已洗完',
+                      icon: UnipageIcons.washingMachine,
+                      tone: MochiPillTone.soft,
                       onPressed: () => actions.markDrying(item),
-                      icon: const Icon(
-                        PhosphorRegular.washingMachine,
-                        size: 16,
-                      ),
-                      label: const Text('已洗完'),
-                      style: _compactFilledStyle,
                     ),
-                    TextButton(
+                    MochiPillButton(
                       key: Key('laundry-mark-available-$_id'),
+                      label: '已可穿',
+                      tone: MochiPillTone.plain,
                       onPressed: () => actions.markAvailable(item),
-                      style: _compactButtonStyle,
-                      child: const Text('已可穿'),
                     ),
                   ]
                 : [
@@ -480,22 +504,27 @@ class _LaundryTile extends StatelessWidget {
                             ),
                           ),
                       ],
-                      child: _ActionPill(
-                        icon: PhosphorRegular.timer,
-                        label: '晾 ${effectiveDryDays(item.dryDays)} 天',
+                      child: SizedBox(
+                        height: AppSizes.touchTarget,
+                        child: Center(
+                          child: _ActionPill(
+                            icon: UnipageIcons.timer,
+                            label: '晾 ${effectiveDryDays(item.dryDays)} 天',
+                          ),
+                        ),
                       ),
                     ),
-                    TextButton(
+                    MochiPillButton(
                       key: Key('laundry-to-washing-$_id'),
+                      label: '改回清洗中',
+                      tone: MochiPillTone.plain,
                       onPressed: () => actions.markWashing(item),
-                      style: _compactButtonStyle,
-                      child: const Text('改回清洗中'),
                     ),
-                    TextButton(
+                    MochiPillButton(
                       key: Key('laundry-mark-available-$_id'),
+                      label: '已可穿',
+                      tone: MochiPillTone.plain,
                       onPressed: () => actions.markAvailable(item),
-                      style: _compactButtonStyle,
-                      child: const Text('已可穿'),
                     ),
                   ],
           ),
@@ -505,20 +534,10 @@ class _LaundryTile extends StatelessWidget {
   }
 }
 
-final ButtonStyle _compactButtonStyle = TextButton.styleFrom(
-  visualDensity: VisualDensity.compact,
-  padding: const EdgeInsets.symmetric(horizontal: 8),
-  minimumSize: const Size(0, 34),
-  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-);
-
-final ButtonStyle _compactFilledStyle = FilledButton.styleFrom(
-  visualDensity: VisualDensity.compact,
-  padding: const EdgeInsets.symmetric(horizontal: 10),
-  minimumSize: const Size(0, 34),
-  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-);
-
+/// 晾干天数胶囊（`PopupMenuButton` 的触发视觉）：主容器底 + 主色字 + 时钟/下拉。
+///
+/// 视觉 32dp，外层 `SizedBox(height: 48)` 提供触控热区；菜单本身仍是
+/// `PopupMenuButton`，`laundry-days-*` / `laundry-days-option-*` 原样保留。
 class _ActionPill extends StatelessWidget {
   const _ActionPill({required this.icon, required this.label});
 
@@ -528,28 +547,32 @@ class _ActionPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
+    final fg = theme.brightness == Brightness.dark
+        ? mochi.primaryText
+        : mochi.primary2;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      height: 32,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-        borderRadius: AppThemeTokens.of(context).radii.smAll,
+        color: mochi.primaryContainer,
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 16, color: theme.colorScheme.primary),
-          const SizedBox(width: 4),
+          Icon(icon, size: 14, color: fg),
+          const SizedBox(width: 5),
           Text(
             label,
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: theme.colorScheme.primary,
+            style: theme.textTheme.labelMedium?.copyWith(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: fg,
             ),
           ),
-          Icon(
-            PhosphorRegular.caretDown,
-            size: 18,
-            color: theme.colorScheme.primary,
-          ),
+          const SizedBox(width: 2),
+          Icon(UnipageIcons.chevronDown, size: 14, color: fg),
         ],
       ),
     );
@@ -562,15 +585,19 @@ class _EmptyBasket extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: EmptyState(
-        key: const Key('laundry-empty'),
-        icon: PhosphorRegular.basket,
-        title: '脏衣篓是空的',
-        message: '在首页长按今天穿的衣服拖进篮子，或在衣柜的「更多」里点「放进脏衣篓」。',
-        nextHint: '在首页长按今天穿的衣服，拖进脏衣篓；锁定后拖进去只标「待洗」。',
-        actionLabel: '回首页搭配',
-        actionIcon: PhosphorRegular.tShirt,
-        onAction: () => Navigator.of(context).maybePop(),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+        child: EmptyState(
+          key: const Key('laundry-empty'),
+          icon: UnipageIcons.laundryBasket,
+          title: '脏衣篓是空的',
+          message: '在试衣间已穿清单/衣柜门进三栏，把不穿的衣服拖进脏衣篓；'
+              '或在衣橱的「更多」里点「放进脏衣篓」。',
+          nextHint: '在试衣间点「换装」进三栏，把不穿的衣服拖进脏衣篓；锁定后拖进去只标「待洗」。',
+          actionLabel: '回试衣间',
+          actionIcon: UnipageIcons.hanger,
+          onAction: () => Navigator.of(context).maybePop(),
+        ),
       ),
     );
   }

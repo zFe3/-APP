@@ -1,10 +1,10 @@
 import 'dart:async';
-import '../../app/icons/phosphor_icons.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/design_tokens.dart';
+import '../../app/icons/unipage_icons.dart';
 import '../../app/providers.dart';
 import '../../app/widgets/app_widgets.dart';
 import '../../data/focus/focus_alert.dart';
@@ -13,7 +13,7 @@ import '../../domain/focus_timer.dart';
 import '../help/help_content.dart';
 import 'focus_controller.dart';
 
-/// 打开专注页（首页专注卡入口）。退出即结束当前专注，不弹确认框。
+/// 打开专注页（待办页专注小条入口）。退出即结束当前专注，不弹确认框。
 Future<void> openFocusPage(BuildContext context) {
   return Navigator.of(context)
       .push(MaterialPageRoute<void>(builder: (_) => const FocusPage()));
@@ -23,6 +23,10 @@ Future<void> openFocusPage(BuildContext context) {
 ///
 /// 计时真相是控制器里的结束时间戳 `endAt`，本页只负责渲染 `state.remaining`；
 /// 不显示底部导航，AppBar 自动带返回箭头。
+///
+/// R28 2B：只换 Mochi 皮肤（26dp 分组卡 / 28dp 彩色图标块 / 胶囊与主次按钮 /
+/// 软色告警条 / `UnipageIcons`）；计时、通知、告警、自定义时长的行为、状态机与
+/// 文案口径全部不动（Key 全保留）。
 class FocusPage extends ConsumerStatefulWidget {
   const FocusPage({super.key});
 
@@ -53,7 +57,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // 切后台回来：按结束时间戳重算剩余（不靠每秒累加），并刷新通知诊断
-    // （用户可能在系统设置里刚改过通知权限/渠道静音）。
+    // （用户可能刚在系统设置中改过通知权限/渠道静音）。
     if (state == AppLifecycleState.resumed) {
       unawaited(_controller.onAppResumed());
     }
@@ -115,11 +119,13 @@ class _FocusPageState extends ConsumerState<FocusPage>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
     final state = ref.watch(focusControllerProvider);
     final summaryAsync = ref.watch(focusTodaySummaryProvider);
     final alertAsync = ref.watch(focusAlertDiagnosticsProvider);
 
     return Scaffold(
+      key: const Key('focus-page'),
       appBar: AppPageAppBar(
         title: const Text('专注'),
         helpPage: HelpPage.focus,
@@ -128,13 +134,18 @@ class _FocusPageState extends ConsumerState<FocusPage>
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.lg,
-            AppSpacing.md,
+            AppSpacing.sm,
             AppSpacing.lg,
             AppSpacing.xxl,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              const MochiLargeTitle(
+                title: '专注钟',
+                subtitle: '一段不被打扰的时间 · 到点提醒你休息',
+                padding: EdgeInsets.fromLTRB(4, 0, 0, 12),
+              ),
               _TimerCard(state: state),
               const SizedBox(height: AppSpacing.md),
               _buildActions(state),
@@ -153,7 +164,9 @@ class _FocusPageState extends ConsumerState<FocusPage>
                 '退出本页会结束当前专注并记为未完成。',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                  fontSize: 11,
+                  color: mochi.ink2,
+                  height: 1.5,
                 ),
               ),
             ],
@@ -164,73 +177,71 @@ class _FocusPageState extends ConsumerState<FocusPage>
   }
 
   /// 按状态出现的操作按钮：ready/done 只有开始；running/paused 可重置，
-  /// 休息阶段还可跳过休息。
+  /// 休息阶段还可跳过休息。Mochi 主/次按钮；Key 保留在按钮外层。
   Widget _buildActions(FocusTimerState state) {
     final actions = <Widget>[];
     switch (state.status) {
       case FocusStatus.ready:
       case FocusStatus.done:
         actions.add(
-          PressScale(
-            child: FilledButton.icon(
-              key: const Key('focus-start-button'),
-              onPressed: () => unawaited(_run(_controller.start)),
-              icon: const Icon(PhosphorFill.play),
-              label: const Text('开始专注'),
-            ),
+          MochiPrimaryButton(
+            key: const Key('focus-start-button'),
+            icon: UnipageIcons.play,
+            label: '开始专注',
+            onPressed: () => unawaited(_run(_controller.start)),
           ),
         );
       case FocusStatus.running:
         actions.add(
-          FilledButton.icon(
+          MochiPrimaryButton(
             key: const Key('focus-pause-button'),
+            icon: UnipageIcons.pause,
+            label: '暂停',
             onPressed: () => unawaited(_run(_controller.pause)),
-            icon: const Icon(PhosphorFill.pause),
-            label: const Text('暂停'),
           ),
         );
         actions.add(
-          OutlinedButton.icon(
+          MochiSecondaryButton(
             key: const Key('focus-reset-button'),
+            icon: UnipageIcons.reset,
+            label: '重置',
             onPressed: () => unawaited(_run(_controller.reset)),
-            icon: const Icon(PhosphorRegular.arrowCounterClockwise),
-            label: const Text('重置'),
           ),
         );
         if (state.phase == FocusPhase.rest) {
           actions.add(
-            OutlinedButton.icon(
+            MochiSecondaryButton(
               key: const Key('focus-skip-rest-button'),
+              icon: UnipageIcons.skip,
+              label: '跳过休息',
               onPressed: () => unawaited(_run(_controller.skipRest)),
-              icon: const Icon(PhosphorRegular.skipForward),
-              label: const Text('跳过休息'),
             ),
           );
         }
       case FocusStatus.paused:
         actions.add(
-          FilledButton.icon(
+          MochiPrimaryButton(
             key: const Key('focus-resume-button'),
+            icon: UnipageIcons.play,
+            label: '继续',
             onPressed: () => unawaited(_run(_controller.resume)),
-            icon: const Icon(PhosphorFill.play),
-            label: const Text('继续'),
           ),
         );
         actions.add(
-          OutlinedButton.icon(
+          MochiSecondaryButton(
             key: const Key('focus-reset-button'),
+            icon: UnipageIcons.reset,
+            label: '重置',
             onPressed: () => unawaited(_run(_controller.reset)),
-            icon: const Icon(PhosphorRegular.arrowCounterClockwise),
-            label: const Text('重置'),
           ),
         );
         if (state.phase == FocusPhase.rest) {
           actions.add(
-            OutlinedButton.icon(
+            MochiSecondaryButton(
               key: const Key('focus-skip-rest-button'),
+              icon: UnipageIcons.skip,
+              label: '跳过休息',
               onPressed: () => unawaited(_run(_controller.skipRest)),
-              icon: const Icon(PhosphorRegular.skipForward),
-              label: const Text('跳过休息'),
             ),
           );
         }
@@ -243,6 +254,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
     );
   }
 
+  /// 今日统计（`focus-today-stats` Key 挂在文案 Text 上，旧测试按 Text 读）。
   Widget _buildTodayStats(
     AsyncValue<FocusTodaySummary> summaryAsync,
     ThemeData theme,
@@ -256,21 +268,23 @@ class _FocusPageState extends ConsumerState<FocusPage>
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,
-        vertical: AppSpacing.sm,
+        vertical: 10,
       ),
       decoration: BoxDecoration(
         color: sem.infoContainer,
-        borderRadius: AppThemeTokens.of(context).radii.mdAll,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
       child: Row(
         children: [
-          Icon(PhosphorRegular.fire, size: 18, color: sem.info),
+          Icon(UnipageIcons.flame, size: 16, color: sem.info),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
               label,
               key: const Key('focus-today-stats'),
-              style: theme.textTheme.bodyMedium?.copyWith(
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
                 color: sem.onInfoContainer,
               ),
             ),
@@ -280,38 +294,45 @@ class _FocusPageState extends ConsumerState<FocusPage>
     );
   }
 
+  /// 时长设置卡：Mochi 26dp 卡 + 28dp 图标块；预设仍为 ChoiceChip（Key 不变），
+  /// 自定义仍是 OutlinedButton（Key `focus-custom-button`，测试按类型断言）。
   Widget _buildDurationCard(FocusTimerState state, ThemeData theme) {
     final canEdit = state.canEditDurations;
-    return AppCard(
-      margin: EdgeInsets.zero,
+    final mochi = AppThemeTokens.of(context).mochi;
+    return MochiGroupCard(
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Icon(
-                PhosphorRegular.slidersHorizontal,
-                size: AppSizes.iconMd,
-                color: theme.colorScheme.primary,
+              const MochiIconBlock(
+                icon: UnipageIcons.sliders,
+                tone: MochiIconTone.blue,
               ),
-              const SizedBox(width: AppSpacing.sm),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   '时长设置',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: mochi.ink,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: 10),
           Text(
             '专注 ${state.focusMinutes} 分钟 · 休息 ${state.restMinutes} 分钟',
             key: const Key('focus-duration-summary'),
-            style: theme.textTheme.bodyMedium,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: mochi.ink,
+              fontWeight: FontWeight.w500,
+            ),
           ),
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: 10),
           Wrap(
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.sm,
@@ -346,7 +367,8 @@ class _FocusPageState extends ConsumerState<FocusPage>
               child: Text(
                 '专注/休息进行中不可改时长，重置或完成后再调。',
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                  fontSize: 11,
+                  color: mochi.ink2,
                 ),
               ),
             ),
@@ -356,7 +378,8 @@ class _FocusPageState extends ConsumerState<FocusPage>
   }
 }
 
-/// 大号倒计时卡片：状态文案 + mm:ss + 当前阶段说明 + 进度条 + 页内提示横幅。
+/// 大号倒计时卡片：状态文案 + mm:ss + 当前阶段说明 + 进度条 + 页内提示条。
+/// Mochi：26dp 卡、28dp 状态图标块、72/700 等宽数字、主色/track 进度、软色提示。
 class _TimerCard extends StatelessWidget {
   const _TimerCard({required this.state});
 
@@ -365,7 +388,9 @@ class _TimerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final tokens = AppThemeTokens.of(context);
+    final mochi = tokens.mochi;
+    final sem = tokens.semantic;
     final isRest = state.phase == FocusPhase.rest;
     final totalMs = state.totalPhaseMs;
     final elapsedRatio = totalMs <= 0
@@ -373,23 +398,29 @@ class _TimerCard extends StatelessWidget {
         : 1 - state.remaining.inMilliseconds / totalMs;
     final progress = elapsedRatio.clamp(0.0, 1.0).toDouble();
     final phaseMinutes = isRest ? state.restMinutes : state.focusMinutes;
-    final accent = isRest ? scheme.tertiary : scheme.primary;
+    final accent = isRest
+        ? sem.purpleInk
+        : (theme.brightness == Brightness.dark
+              ? mochi.primaryText
+              : mochi.primary2);
+    final barColor = isRest ? mochi.purple : mochi.primary;
     final statusIcon = switch (state.status) {
-      FocusStatus.ready => PhosphorRegular.timer,
+      FocusStatus.ready => UnipageIcons.timer,
       FocusStatus.running =>
-        isRest ? PhosphorRegular.coffee : PhosphorRegular.target,
-      FocusStatus.paused => PhosphorFill.pauseCircle,
-      FocusStatus.done => PhosphorFill.checkCircle,
+        isRest ? UnipageIcons.coffee : UnipageIcons.target,
+      FocusStatus.paused => UnipageIcons.pause,
+      FocusStatus.done => UnipageIcons.checkCircle,
     };
+    final statusTone = state.status == FocusStatus.done
+        ? MochiIconTone.green
+        : (isRest ? MochiIconTone.purple : MochiIconTone.blue);
     final timerColor = switch (state.status) {
-      FocusStatus.paused => scheme.onSurfaceVariant,
+      FocusStatus.paused => mochi.ink2,
       FocusStatus.done => accent,
-      _ => scheme.onSurface,
+      _ => mochi.ink,
     };
 
-    return AppCard(
-      margin: EdgeInsets.zero,
-      radius: AppThemeTokens.of(context).radii.xl,
+    return MochiGroupCard(
       padding: const EdgeInsets.all(AppSpacing.xl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -397,12 +428,13 @@ class _TimerCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(statusIcon, size: 20, color: accent),
-              const SizedBox(width: AppSpacing.sm),
+              MochiIconBlock(icon: statusIcon, tone: statusTone),
+              const SizedBox(width: 10),
               Text(
                 state.statusLabel,
                 key: const Key('focus-status'),
                 style: theme.textTheme.titleMedium?.copyWith(
+                  fontSize: 15,
                   fontWeight: FontWeight.w700,
                   color: accent,
                 ),
@@ -430,50 +462,27 @@ class _TimerCard extends StatelessWidget {
             '${state.phaseLabel} · $phaseMinutes 分钟',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
+              fontSize: 11,
+              color: mochi.ink2,
             ),
           ),
           const SizedBox(height: AppSpacing.md),
           ClipRRect(
-            borderRadius: AppThemeTokens.of(context).radii.pillAll,
+            borderRadius: tokens.radii.pillAll,
             child: LinearProgressIndicator(
               value: progress,
               minHeight: 6,
-              backgroundColor: scheme.surfaceContainerHighest,
-              color: accent,
+              backgroundColor: mochi.track,
+              color: barColor,
             ),
           ),
           if (state.notice != null) ...[
             const SizedBox(height: AppSpacing.md),
-            Container(
+            MochiNotice(
               key: const Key('focus-notice'),
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: AppSpacing.sm,
-              ),
-              decoration: BoxDecoration(
-                color: scheme.primaryContainer,
-                borderRadius: AppThemeTokens.of(context).radii.mdAll,
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    PhosphorRegular.bellRinging,
-                    size: 18,
-                    color: scheme.onPrimaryContainer,
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      state.notice!,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.onPrimaryContainer,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+              text: state.notice!,
+              icon: UnipageIcons.bell,
+              tone: MochiNoticeTone.info,
             ),
           ],
         ],
@@ -506,13 +515,14 @@ class _AlertSection extends StatelessWidget {
             _AlertBanner(
               key: const Key('focus-alert-warning'),
               tone: _AlertTone.warning,
-              icon: PhosphorRegular.bellSlash,
+              icon: UnipageIcons.bellOff,
               text: '通知权限未开：到点只有页内提示与震动',
               actions: [
-                FilledButton.tonal(
+                MochiPillButton(
                   key: const Key('focus-enable-notifications'),
+                  label: '去开启',
+                  tone: MochiPillTone.primary,
                   onPressed: onEnableNotifications,
-                  child: const Text('去开启'),
                 ),
               ],
             ),
@@ -523,13 +533,14 @@ class _AlertSection extends StatelessWidget {
             _AlertBanner(
               key: const Key('focus-channel-warning'),
               tone: _AlertTone.danger,
-              icon: PhosphorRegular.speakerSlash,
+              icon: UnipageIcons.mute,
               text: '「专注计时」通知渠道被静音/关闭：到点可能没有声音与通知',
               actions: [
-                TextButton(
+                MochiPillButton(
                   key: const Key('focus-open-notification-settings'),
+                  label: '去设置',
+                  tone: MochiPillTone.plain,
                   onPressed: onOpenSettings,
-                  child: const Text('去设置'),
                 ),
               ],
             ),
@@ -581,12 +592,12 @@ class _AlertBanner extends StatelessWidget {
       _AlertTone.warning => (
         sem.warningContainer,
         sem.onWarningContainer,
-        sem.warning,
+        sem.orangeInk,
       ),
       _AlertTone.danger => (
         sem.dangerContainer,
         sem.onDangerContainer,
-        sem.danger,
+        sem.redInk,
       ),
     };
     return Container(
@@ -596,26 +607,36 @@ class _AlertBanner extends StatelessWidget {
         AppSpacing.sm,
         AppSpacing.xs,
       ),
-      decoration: BoxDecoration(color: bg, borderRadius: AppThemeTokens.of(context).radii.mdAll),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, size: 18, color: iconColor),
+              Padding(
+                padding: const EdgeInsets.only(top: 1),
+                child: Icon(icon, size: 16, color: iconColor),
+              ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
                   text,
-                  style: theme.textTheme.bodySmall?.copyWith(color: fg),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 11.5,
+                    height: 1.45,
+                    color: fg,
+                  ),
                 ),
               ),
             ],
           ),
           if (actions.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.xs),
+              padding: const EdgeInsets.only(top: 2),
               child: Wrap(
                 alignment: WrapAlignment.end,
                 spacing: AppSpacing.xs,
@@ -643,16 +664,18 @@ class _ExactAlarmHint extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: sem.warningContainer,
-        borderRadius: AppThemeTokens.of(context).radii.mdAll,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
       child: Row(
         children: [
-          Icon(PhosphorRegular.warning, size: 18, color: sem.warning),
+          Icon(UnipageIcons.warning, size: 16, color: sem.orangeInk),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
               '未授予精确闹钟：后台到点可能延迟（前台仍准）',
               style: theme.textTheme.bodySmall?.copyWith(
+                fontSize: 11.5,
+                height: 1.45,
                 color: sem.onWarningContainer,
               ),
             ),
@@ -719,6 +742,7 @@ class _CustomDurationDialogState extends State<_CustomDurationDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
     return AlertDialog(
       title: const Text('自定义时长'),
       content: SingleChildScrollView(
@@ -732,13 +756,14 @@ class _CustomDurationDialogState extends State<_CustomDurationDialog> {
                 vertical: AppSpacing.sm,
               ),
               decoration: BoxDecoration(
-                color: AppColors.sunkenOf(context),
-                borderRadius: AppThemeTokens.of(context).radii.mdAll,
+                color: mochi.card2,
+                borderRadius: BorderRadius.circular(AppRadius.md),
               ),
               child: Text(
                 '当前：专注 ${widget.focusMinutes} 分钟 · 休息 ${widget.restMinutes} 分钟',
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                  fontSize: 11,
+                  color: mochi.ink2,
                 ),
               ),
             ),

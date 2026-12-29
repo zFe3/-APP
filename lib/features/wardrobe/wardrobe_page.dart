@@ -1,10 +1,10 @@
 import 'dart:async';
-import '../../app/icons/phosphor_icons.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/design_tokens.dart';
+import '../../app/icons/unipage_icons.dart';
 import '../../app/providers.dart';
 import '../../app/widgets/app_widgets.dart';
 import '../../core/constants/enums.dart';
@@ -15,7 +15,11 @@ import '../../domain/models.dart';
 import '../help/help_content.dart';
 import 'item_form.dart';
 
-/// 衣柜页：自己录入 / 从常用清单批量添加 / 编辑 / 归档。
+/// 衣橱管理页：自己录入 / 从常用清单批量添加 / 编辑 / 移除 / 放进脏衣篓。
+///
+/// R28 2B（Mochi）：分组标题 `SectionHeader`（28dp 图标块 + 件数）+ 分类卡
+/// `MochiListSection` / `MochiListRow`（上装蓝 / 下装紫 / 鞋绿 / 头部橙 / 其它配件灰）；
+/// 空态、错误态、添加弹层、常用清单弹层统一 Mochi 皮肤；业务/Key/交互不变。
 class WardrobePage extends ConsumerStatefulWidget {
   const WardrobePage({super.key});
 
@@ -32,7 +36,7 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
     });
   }
 
-  /// 打开衣柜时先结算到期晾晒；到期的回到可穿，同时刷新推荐/脏衣篓入口。
+  /// 打开衣橱时先结算到期晾晒；到期的回到可穿，同时刷新推荐/脏衣篓入口。
   Future<void> _settleOnOpen() async {
     try {
       await ref.read(laundryProvider.notifier).reload();
@@ -48,17 +52,30 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
 
     return Scaffold(
       appBar: AppPageAppBar(
-        title: const Text('衣柜'),
+        title: const Text('衣橱'),
         helpPage: HelpPage.wardrobe,
       ),
       floatingActionButton: FloatingActionButton.extended(
+        key: const Key('wardrobe-add-fab'),
         onPressed: () => _openAdd(context, ref),
-        icon: const Icon(PhosphorFill.plus),
+        icon: const Icon(UnipageIcons.plus),
         label: const Text('添加'),
       ),
       body: rows.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('读取失败：${e.runtimeType}')),
+        error: (e, _) => Center(
+          child: SingleChildScrollView(
+            child: MochiErrorState(
+              key: const Key('wardrobe-error'),
+              title: '衣橱读取失败',
+              message: '读取失败：${e.runtimeType}',
+              onRetry: () {
+                ref.invalidate(wardrobeRowsProvider);
+                ref.invalidate(shoeRowsProvider);
+              },
+            ),
+          ),
+        ),
         data: (items) {
           final shoeList = shoes.value ?? const <Shoe>[];
           if (items.isEmpty && shoeList.isEmpty) {
@@ -79,8 +96,17 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
             children: [
               ..._clothingSections(context, ref, items),
               if (shoeList.isNotEmpty) ...[
-                _groupHeader(context, title: '鞋柜', count: shoeList.length),
-                for (final s in shoeList) _shoeCard(context, s),
+                _groupHeader(
+                  context,
+                  title: '鞋柜',
+                  count: shoeList.length,
+                  icon: UnipageIcons.sneaker,
+                  tone: MochiIconTone.green,
+                ),
+                MochiListSection(
+                  margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  children: [for (final s in shoeList) _shoeRow(context, s)],
+                ),
               ],
             ],
           );
@@ -111,40 +137,51 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
     for (final role in order) {
       final list = byRole[role];
       if (list == null || list.isEmpty) continue;
+      final (icon, tone) = _roleVisual(role);
       widgets.add(
-        _groupHeader(context, title: _roleLabel(role), count: list.length),
+        _groupHeader(
+          context,
+          title: _roleLabel(role),
+          count: list.length,
+          icon: icon,
+          tone: tone,
+        ),
       );
-      for (final c in list) {
-        widgets.add(_clothingCard(context, c));
-      }
+      widgets.add(
+        MochiListSection(
+          margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+          children: [for (final c in list) _clothingRow(context, c)],
+        ),
+      );
     }
     return widgets;
   }
 
-  /// 分组标题：`SectionHeader` + 件数徽标（角色标签/鞋柜文案保持原样）。
+  /// 分组标题：`SectionHeader`（28dp 分类图标块 + 角色标签 + 件数徽标）。
   Widget _groupHeader(
     BuildContext context, {
     required String title,
     required int count,
+    required IconData icon,
+    required MochiIconTone tone,
   }) {
     return SectionHeader(
       title: title,
+      leading: MochiIconBlock(icon: icon, tone: tone),
       trailing: AppBadge(label: '$count 件', tone: AppBadgeTone.outline),
-      padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.sm),
+      padding: const EdgeInsets.only(top: AppSpacing.md, bottom: AppSpacing.sm),
     );
   }
 
-  Widget _clothingCard(BuildContext context, Clothing c) {
-    final scheme = Theme.of(context).colorScheme;
-    return _itemCard(
-      context,
-      icon: _roleIcon(c.layerRole),
-      iconBackground: scheme.primaryContainer,
-      iconForeground: scheme.onPrimaryContainer,
-      name: c.name,
-      meta: _clothingMeta(c),
+  Widget _clothingRow(BuildContext context, Clothing c) {
+    final (icon, tone) = _clothingVisual(c);
+    return MochiListRow(
+      key: Key('wardrobe-row-clothing-${c.id}'),
+      leading: MochiIconBlock(icon: icon, tone: tone),
+      title: c.name,
+      subtitle: _clothingMeta(c),
       onTap: () => _openEdit(context, c),
-      menu: _rowMenu(
+      trailing: _rowMenu(
         context,
         key: Key('wardrobe-menu-clothing-${c.id}'),
         onLaundry: () => _moveToLaundry(
@@ -156,17 +193,17 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
     );
   }
 
-  Widget _shoeCard(BuildContext context, Shoe s) {
-    final scheme = Theme.of(context).colorScheme;
-    return _itemCard(
-      context,
-      icon: PhosphorRegular.sneaker,
-      iconBackground: scheme.surfaceContainer,
-      iconForeground: scheme.onSurfaceVariant,
-      name: s.name,
-      meta: _shoeMeta(s),
+  Widget _shoeRow(BuildContext context, Shoe s) {
+    return MochiListRow(
+      key: Key('wardrobe-row-shoe-${s.id}'),
+      leading: const MochiIconBlock(
+        icon: UnipageIcons.sneaker,
+        tone: MochiIconTone.green,
+      ),
+      title: s.name,
+      subtitle: _shoeMeta(s),
       onTap: () => _openEditShoe(context, s),
-      menu: _rowMenu(
+      trailing: _rowMenu(
         context,
         key: Key('wardrobe-menu-shoe-${s.id}'),
         onLaundry: () => _moveToLaundry(
@@ -178,72 +215,19 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
     );
   }
 
-  /// 行卡模板：`[软底图标块 36] + [名称 + 属性行] + [更多菜单]`；整卡可点编辑。
-  ///
-  /// 菜单 `PopupMenuButton` 自带点击热区，点它只开菜单、不会触发整卡 `onTap`。
-  Widget _itemCard(
-    BuildContext context, {
-    required IconData icon,
-    required Color iconBackground,
-    required Color iconForeground,
-    required String name,
-    required String meta,
-    required VoidCallback onTap,
-    required Widget menu,
-  }) {
-    final theme = Theme.of(context);
-    return AppCard(
-      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.sm,
-        AppSpacing.xs,
-        AppSpacing.sm,
-      ),
-      onTap: onTap,
-      child: Row(
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: iconBackground,
-              borderRadius: AppThemeTokens.of(context).radii.mdAll,
-            ),
-            alignment: Alignment.center,
-            child: Icon(icon, size: 20, color: iconForeground),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  style: theme.textTheme.titleSmall,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 2),
-                Text(meta, style: theme.textTheme.bodySmall),
-              ],
-            ),
-          ),
-          menu,
-        ],
-      ),
-    );
-  }
-
+  /// 行尾「更多」菜单：放进脏衣篓 / 移除（PopupMenuButton 自带 48dp 热区，
+  /// 点它只开菜单、不触发整行 `onTap`）。
   Widget _rowMenu(
     BuildContext context, {
     required Key key,
     required VoidCallback onLaundry,
     required VoidCallback onArchive,
   }) {
+    final mochi = AppThemeTokens.of(context).mochi;
     return PopupMenuButton<String>(
       key: key,
       tooltip: '更多',
+      icon: Icon(UnipageIcons.more, size: 18, color: mochi.ink2),
       onSelected: (action) {
         if (action == 'laundry') {
           onLaundry();
@@ -251,14 +235,14 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
           onArchive();
         }
       },
-      itemBuilder: (_) => const [
+      itemBuilder: (_) => [
         PopupMenuItem<String>(
           value: 'laundry',
           child: Row(
             children: [
-              Icon(PhosphorRegular.basket, size: 20),
-              SizedBox(width: 8),
-              Text('放进脏衣篓'),
+              Icon(UnipageIcons.laundryBasket, size: 18, color: mochi.ink2),
+              const SizedBox(width: 8),
+              const Text('放进脏衣篓'),
             ],
           ),
         ),
@@ -266,9 +250,9 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
           value: 'archive',
           child: Row(
             children: [
-              Icon(PhosphorRegular.minusCircle, size: 20),
-              SizedBox(width: 8),
-              Text('移除'),
+              Icon(UnipageIcons.minusCircle, size: 18, color: mochi.ink2),
+              const SizedBox(width: 8),
+              const Text('移除'),
             ],
           ),
         ),
@@ -306,32 +290,48 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
   }
 
   Future<void> _openAdd(BuildContext context, WidgetRef ref) async {
-    final choice = await showAppBottomSheet<String>(
+    final choice = await showMochiSheet<String>(
       context,
+      isScrollControlled: true,
       showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+      builder: (ctx) => MochiSheet(
+        title: '添加衣物或鞋',
+        subtitle: '自己录入，或从常用清单勾选',
+        child: MochiListSection(
           children: [
-            ListTile(
-              leading: const Icon(PhosphorRegular.coatHanger),
-              title: const Text('自己录入一件衣物'),
-              subtitle: const Text('填名称、类别、厚度，之后可随时修改'),
+            MochiListRow(
+              key: const Key('wardrobe-add-clothing'),
+              leading: const MochiIconBlock(
+                icon: UnipageIcons.hanger,
+                tone: MochiIconTone.blue,
+              ),
+              title: '自己录入一件衣物',
+              subtitle: '填名称、类别、厚度，之后可随时修改',
               onTap: () => Navigator.of(ctx).pop('clothing'),
+              showChevron: true,
             ),
-            ListTile(
-              leading: const Icon(PhosphorRegular.sneaker),
-              title: const Text('自己录入一双鞋'),
-              subtitle: const Text('鞋型、保暖、透气、防滑'),
+            MochiListRow(
+              key: const Key('wardrobe-add-shoe'),
+              leading: const MochiIconBlock(
+                icon: UnipageIcons.sneaker,
+                tone: MochiIconTone.green,
+              ),
+              title: '自己录入一双鞋',
+              subtitle: '鞋型、保暖、透气、防滑',
               onTap: () => Navigator.of(ctx).pop('shoe'),
+              showChevron: true,
             ),
-            ListTile(
-              leading: const Icon(PhosphorRegular.listPlus),
-              title: const Text('从常用清单添加'),
-              subtitle: const Text('从示例里勾选你已经有的'),
+            MochiListRow(
+              key: const Key('wardrobe-add-preset'),
+              leading: const MochiIconBlock(
+                icon: UnipageIcons.tasks,
+                tone: MochiIconTone.purple,
+              ),
+              title: '从常用清单添加',
+              subtitle: '从示例里勾选你已经有的',
               onTap: () => Navigator.of(ctx).pop('preset'),
+              showChevron: true,
             ),
-            const SizedBox(height: 8),
           ],
         ),
       ),
@@ -384,6 +384,34 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
   }
 }
 
+/// 分组标题的角色 → 图标/色块（上装蓝 / 下装紫 / 配件橙）。
+(IconData, MochiIconTone) _roleVisual(LayerRole role) => switch (role) {
+  LayerRole.base => (UnipageIcons.tshirt, MochiIconTone.blue),
+  LayerRole.insulation => (UnipageIcons.snow, MochiIconTone.blue),
+  LayerRole.shell => (UnipageIcons.wind, MochiIconTone.blue),
+  LayerRole.outerLight => (UnipageIcons.hoodie, MochiIconTone.blue),
+  LayerRole.bottom => (UnipageIcons.pants, MochiIconTone.purple),
+  LayerRole.bottomInner => (UnipageIcons.thermometer, MochiIconTone.purple),
+  LayerRole.accessory => (UnipageIcons.accessories, MochiIconTone.orange),
+};
+
+/// 行内图标块：按真实类别取（头部橙 / 包袋橙 / 其它配件灰；上装蓝 / 下装紫）。
+(IconData, MochiIconTone) _clothingVisual(Clothing c) {
+  if (c.layerRole == LayerRole.accessory) {
+    return switch (c.category) {
+      'hat' => (UnipageIcons.hat, MochiIconTone.orange),
+      'bag' => (UnipageIcons.bag, MochiIconTone.orange),
+      _ => (UnipageIcons.accessories, MochiIconTone.slate),
+    };
+  }
+  // 内搭里的衬衫（旧数据/后续导入可能带 category=shirt）单列衬衫图标；
+  // 其余上装仍走 T 恤。
+  if (c.layerRole == LayerRole.base && c.category == 'shirt') {
+    return (UnipageIcons.shirt, MochiIconTone.blue);
+  }
+  return _roleVisual(c.layerRole);
+}
+
 String _roleLabel(LayerRole role) => switch (role) {
   LayerRole.base => '内搭 / 连体衣',
   LayerRole.insulation => '羽绒 / 棉服',
@@ -394,17 +422,7 @@ String _roleLabel(LayerRole role) => switch (role) {
   LayerRole.accessory => '配件',
 };
 
-IconData _roleIcon(LayerRole role) => switch (role) {
-  LayerRole.base => PhosphorRegular.tShirt,
-  LayerRole.insulation => PhosphorRegular.snowflake,
-  LayerRole.shell => PhosphorRegular.wind,
-  LayerRole.outerLight => PhosphorRegular.hoodie,
-  LayerRole.bottom => PhosphorRegular.pants,
-  LayerRole.bottomInner => PhosphorRegular.thermometerCold,
-  LayerRole.accessory => PhosphorRegular.watch,
-};
-
-/// 衣柜卡片的属性行（与旧 ListTile subtitle 逐字一致，不重复衣物名）。
+/// 衣橱卡片的属性行（与旧 ListTile subtitle 逐字一致，不重复衣物名）。
 String _clothingMeta(Clothing c) => [
   '保暖 ${c.warmth}',
   if (c.category == 'skirt') '裙子',
@@ -427,26 +445,29 @@ class _EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: EmptyState(
-        key: const Key('wardrobe-empty'),
-        icon: PhosphorRegular.coatHanger,
-        title: '衣柜是空的',
-        message: '至少需要一件上身、一件外层、一件下装，才能算出搭配。',
-        nextHint: '添加几件常穿的衣服，回到首页就能看到「今天穿什么」。',
-        actions: [
-          PressScale(
-            child: FilledButton.icon(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.only(bottom: 96),
+        child: EmptyState(
+          key: const Key('wardrobe-empty'),
+          icon: UnipageIcons.wardrobe,
+          title: '衣橱是空的',
+          message: '至少需要一件上身、一件外层、一件下装，才能算出搭配。',
+          nextHint: '添加几件常穿的衣服；以后从「试衣间」顶栏点「衣橱」就能回来管理。',
+          actions: [
+            MochiPrimaryButton(
+              key: const Key('wardrobe-empty-custom'),
+              label: '录入我自己的衣服',
+              icon: UnipageIcons.edit,
               onPressed: onCustom,
-              icon: const Icon(PhosphorRegular.pencilSimple),
-              label: const Text('录入我自己的衣服'),
             ),
-          ),
-          OutlinedButton.icon(
-            onPressed: onPreset,
-            icon: const Icon(PhosphorRegular.listPlus),
-            label: const Text('从常用清单挑几件'),
-          ),
-        ],
+            MochiSecondaryButton(
+              key: const Key('wardrobe-empty-preset'),
+              label: '从常用清单挑几件',
+              icon: UnipageIcons.tasks,
+              onPressed: onPreset,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -474,78 +495,152 @@ class _PresetSheetState extends State<_PresetSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
+    final total = _pickedC.length + _pickedS.length;
     return Padding(
       padding: EdgeInsets.only(
-        left: 16,
-        right: 16,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+        left: AppSpacing.xl,
+        right: AppSpacing.xl,
+        bottom: MediaQuery.of(context).viewInsets.bottom + AppSpacing.lg,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('从常用清单添加', style: theme.textTheme.titleMedium),
-          const SizedBox(height: 4),
-          Text('勾选你实际有的。之后可以再单独改保暖档。', style: theme.textTheme.bodySmall),
-          const SizedBox(height: 8),
+          Row(
+            children: [
+              const MochiIconBlock(
+                icon: UnipageIcons.tasks,
+                tone: MochiIconTone.purple,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '从常用清单添加',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: mochi.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '勾选你实际有的。之后可以再单独改保暖档。',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 11,
+                        color: mochi.ink2,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
           Flexible(
             child: ListView(
               shrinkWrap: true,
               children: [
-                for (final c in demoWardrobe)
-                  CheckboxListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    value: _pickedC.contains(c.id),
-                    title: Text('${c.name}（${_roleLabel(c.role)}）'),
-                    subtitle: Text(
-                      '保暖 ${c.warmth}'
-                      '${c.windBlock >= 0.6 ? " · 防风" : ""}'
-                      '${c.waterproof ? " · 防水" : ""}',
-                    ),
-                    onChanged: (v) => setState(() {
-                      v == true ? _pickedC.add(c.id) : _pickedC.remove(c.id);
-                    }),
-                  ),
-                const Divider(),
-                for (final s in demoShoes)
-                  CheckboxListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    value: _pickedS.contains(s.id),
-                    title: Text(s.name),
-                    subtitle: Text(
-                      '保暖 ${s.warmth} · 透气 ${s.breathability}'
-                      '${s.waterproof ? " · 防水" : ""}',
-                    ),
-                    onChanged: (v) => setState(() {
-                      v == true ? _pickedS.add(s.id) : _pickedS.remove(s.id);
-                    }),
-                  ),
+                _presetGroup(
+                  context,
+                  title: '衣物',
+                  children: [
+                    for (final c in demoWardrobe)
+                      CheckboxListTile(
+                        key: Key('preset-clothing-${c.id}'),
+                        dense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                        ),
+                        value: _pickedC.contains(c.id),
+                        title: Text('${c.name}（${_roleLabel(c.role)}）'),
+                        subtitle: Text(
+                          '保暖 ${c.warmth}'
+                          '${c.windBlock >= 0.6 ? " · 防风" : ""}'
+                          '${c.waterproof ? " · 防水" : ""}',
+                        ),
+                        onChanged: (v) => setState(() {
+                          v == true
+                              ? _pickedC.add(c.id)
+                              : _pickedC.remove(c.id);
+                        }),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+                _presetGroup(
+                  context,
+                  title: '鞋',
+                  children: [
+                    for (final s in demoShoes)
+                      CheckboxListTile(
+                        key: Key('preset-shoe-${s.id}'),
+                        dense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                        ),
+                        value: _pickedS.contains(s.id),
+                        title: Text(s.name),
+                        subtitle: Text(
+                          '保暖 ${s.warmth} · 透气 ${s.breathability}'
+                          '${s.waterproof ? " · 防水" : ""}',
+                        ),
+                        onChanged: (v) => setState(() {
+                          v == true
+                              ? _pickedS.add(s.id)
+                              : _pickedS.remove(s.id);
+                        }),
+                      ),
+                  ],
+                ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: _pickedC.isEmpty && _pickedS.isEmpty
+          const SizedBox(height: AppSpacing.md),
+          MochiPrimaryButton(
+            key: const Key('preset-add-button'),
+            label: '添加 $total 件',
+            icon: UnipageIcons.plus,
+            expand: true,
+            onPressed: total == 0
                 ? null
                 : () => Navigator.of(context).pop(
-                    _Picked(
-                      clothing: demoWardrobe
-                          .where((c) => _pickedC.contains(c.id))
-                          .toList(),
-                      shoes: demoShoes
-                          .where((s) => _pickedS.contains(s.id))
-                          .toList(),
+                      _Picked(
+                        clothing: demoWardrobe
+                            .where((c) => _pickedC.contains(c.id))
+                            .toList(),
+                        shoes: demoShoes
+                            .where((s) => _pickedS.contains(s.id))
+                            .toList(),
+                      ),
                     ),
-                  ),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-            ),
-            child: Text('添加 ${_pickedC.length + _pickedS.length} 件'),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _presetGroup(
+    BuildContext context, {
+    required String title,
+    required List<Widget> children,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(
+          title: title,
+          padding: const EdgeInsets.only(left: AppSpacing.xs, bottom: 2),
+        ),
+        MochiGroupCard(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+          child: Column(mainAxisSize: MainAxisSize.min, children: children),
+        ),
+      ],
     );
   }
 }

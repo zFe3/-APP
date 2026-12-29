@@ -2,15 +2,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../design_tokens.dart';
 
-/// 状态徽标语义色：与主题包语义色对齐；对比度都 ≥ 4.5:1（见 token 单测）。
-///
-/// `brand` 在 B 晨光青绿里是「暖签名」：亮/暗都取 `secondary`（陶土红/暖橘），
-/// 不是主色青绿；主色语义请用 `outline` 或自定义。
+/// 状态徽标语义色：Mochi 软色胶囊（无描边）：neutral/brand/success/warning/
+/// danger/info/outline；软底上的文字 ink 均 ≥ 4.5:1（见对比度单测）。
 enum AppBadgeTone { neutral, brand, success, warning, danger, info, outline }
 
 /// 小号状态徽标：待洗/手洗/已锁定/优先级/缓存/刚刚好等。
 ///
-/// 统一「底色 + 深色文字」的胶囊：亮/暗都从语义色取，不写死红黄绿。
+/// Mochi 视觉：软色底 + 可读 ink（11px 小字），无描边、无阴影；`filled: true`
+/// 为实心强调（极少数需要抢眼的状态，如「待洗」）。
 class AppBadge extends StatelessWidget {
   const AppBadge({
     super.key,
@@ -25,82 +24,64 @@ class AppBadge extends StatelessWidget {
   final AppBadgeTone tone;
   final IconData? icon;
 
-  /// true = 实心强调（极少数需要抢眼的状态，如「待洗」）；默认柔和底。
+  /// true = 实心强调；默认柔和底。
   final bool filled;
 
-  /// 挂在文案 `Text` 上的 Key（测试会读 `tester.widget<Text>(...).data` 时用，
-  /// 如 laundry 的 `laundry-countdown-*`）。
+  /// 挂在文案 `Text` 上的 Key（测试会读 `tester.widget<Text>(...).data` 时用）。
   final Key? labelKey;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tokens = AppThemeTokens.of(context);
-    final scheme = theme.colorScheme;
+    final mochi = tokens.mochi;
     final sem = tokens.semantic;
-    final (bg, fg, border) = switch (tone) {
-      AppBadgeTone.neutral => (
-          filled ? scheme.onSurfaceVariant : AppColors.sunkenOf(context),
-          filled ? scheme.surface : scheme.onSurfaceVariant,
-          filled ? null : scheme.outlineVariant,
-        ),
-      AppBadgeTone.brand => (
-          filled ? scheme.secondary : scheme.secondaryContainer,
-          filled ? scheme.onSecondary : scheme.onSecondaryContainer,
-          filled ? null : scheme.secondaryContainer,
-        ),
-      AppBadgeTone.success => (
-          filled ? sem.success : sem.successContainer,
-          filled ? scheme.surface : sem.onSuccessContainer,
-          filled ? null : sem.successContainer,
-        ),
-      AppBadgeTone.warning => (
-          filled ? sem.warning : sem.warningContainer,
-          filled ? scheme.surface : sem.onWarningContainer,
-          filled ? null : sem.warningContainer,
-        ),
-      AppBadgeTone.danger => (
-          filled ? sem.danger : sem.dangerContainer,
-          filled ? scheme.surface : sem.onDangerContainer,
-          filled ? null : sem.dangerContainer,
-        ),
-      AppBadgeTone.info => (
-          filled ? sem.info : sem.infoContainer,
-          filled ? scheme.surface : sem.onInfoContainer,
-          filled ? null : sem.infoContainer,
-        ),
-      AppBadgeTone.outline => (
-          Colors.transparent,
-          scheme.onSurfaceVariant,
-          scheme.outlineVariant,
-        ),
+    final isDark = theme.brightness == Brightness.dark;
+    // 实心强调：亮色用可读深色底 + 白字；暗色用提亮/饱和底 + onPrimary 深字
+    // （与主按钮同口径；不写死色值）。柔和底用语义软色 + 可读 ink。
+    final (bg, fg) = switch (tone) {
+      AppBadgeTone.neutral => filled
+          ? (mochi.ink, mochi.card)
+          : (mochi.slateSoft, mochi.ink2),
+      AppBadgeTone.brand => filled
+          ? (isDark ? sem.purple : sem.purpleInk, isDark ? mochi.onPrimary : mochi.onIconBlock)
+          : (sem.purpleSoft, sem.purpleInk),
+      AppBadgeTone.success => filled
+          ? (isDark ? sem.green : sem.success, isDark ? mochi.onPrimary : mochi.onIconBlock)
+          : (sem.successContainer, sem.onSuccessContainer),
+      AppBadgeTone.warning => filled
+          ? (isDark ? sem.orange : sem.warning, isDark ? mochi.onPrimary : mochi.onIconBlock)
+          : (sem.warningContainer, sem.onWarningContainer),
+      AppBadgeTone.danger => filled
+          ? (isDark ? sem.red : sem.danger, isDark ? mochi.onPrimary : mochi.onIconBlock)
+          : (sem.dangerContainer, sem.onDangerContainer),
+      AppBadgeTone.info => filled
+          ? (isDark ? sem.info : sem.info, isDark ? mochi.onPrimary : mochi.onIconBlock)
+          : (sem.infoContainer, sem.onInfoContainer),
+      AppBadgeTone.outline => (mochi.track, mochi.ink2),
     };
+    final effectiveBg = bg;
+    final effectiveFg = fg;
     return Container(
-      // 徽标内边距 8/2：横向用标尺 sm=8；纵向 2 是 12px 小字保持紧凑的微调例外
-      // （4 会把徽标撑到 ~24dp，比卡头/行高更抢眼，见 DESIGN.md 例外清单）。
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: 2,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(tokens.shapes.badgeRadius),
-        border: border == null ? null : Border.all(color: border),
+        color: effectiveBg,
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 12, color: fg),
-            const SizedBox(width: AppSpacing.xs),
+            Icon(icon, size: 11, color: effectiveFg),
+            const SizedBox(width: 3),
           ],
           Text(
             label,
             key: labelKey,
             style: theme.textTheme.labelSmall?.copyWith(
-              color: fg,
-              fontWeight: FontWeight.w700,
-              fontSize: tokens.typeScale.labelSmall,
+              color: effectiveFg,
+              fontWeight: FontWeight.w600,
+              fontSize: 10,
               height: 1.25,
             ),
           ),

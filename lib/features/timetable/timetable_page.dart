@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import '../../app/icons/phosphor_icons.dart';
 
 import '../../app/design_tokens.dart';
+import '../../app/icons/unipage_icons.dart';
 import '../../app/providers.dart';
 import '../../app/widgets/app_widgets.dart';
 import '../../data/db/app_database.dart';
@@ -165,6 +165,9 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   int? _selectedWeek;
   bool _showUnscheduled = false;
 
+  /// 今天 | 周（默认「周」）；「今天」列出当前显示周里今天的课。
+  bool _viewToday = false;
+
   /// 当前作息：导入过就按图上的，没导入过按本机默认。
   List<PeriodTime> get _periods =>
       ref.read(schedulePeriodsProvider).value ?? kDefaultPeriodTimes;
@@ -192,25 +195,47 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     final unscheduled = ref.watch(unscheduledCoursesProvider);
     final periods =
         ref.watch(schedulePeriodsProvider).value ?? kDefaultPeriodTimes;
+    final width = MediaQuery.sizeOf(context).width;
+    final narrow = width < 360;
+    // 390 宽能放下品牌名；360/320 窄屏省掉标题，避免顶栏拥挤。
+    final showTitle = width >= 380;
+    final subtitle = _bodySubtitle(slots, semester, unscheduled);
 
     return Scaffold(
       appBar: AppPageAppBar(
-        title: const Text('我的课表'),
+        title: showTitle ? const Text('Unipage') : const SizedBox.shrink(),
         helpPage: HelpPage.timetable,
         actions: [
-          GuideAnchor(
-            id: GuideAnchorIds.timetableImport,
-            child: IconButton(
-              key: const ValueKey('import-action'),
-              tooltip: '导入课表',
-              onPressed: _busy ? null : _showImportMenu,
-              icon: const Icon(PhosphorRegular.uploadSimple),
+          // 学期设置：保留旧 Key `semester-settings`，外层再包 `semester-settings-entry`。
+          KeyedSubtree(
+            key: const ValueKey('semester-settings-entry'),
+            child: MochiPillButton(
+              key: const ValueKey('semester-settings'),
+              icon: UnipageIcons.graduationCap,
+              label: '学期设置',
+              compact: narrow,
+              onPressed: _openSemesterSettings,
             ),
           ),
-          IconButton(
-            tooltip: '清空课表',
-            onPressed: _busy ? null : _clear,
-            icon: const Icon(PhosphorRegular.trash),
+          // 导入课表：保留 `import-action` 与引导锚点。
+          GuideAnchor(
+            id: GuideAnchorIds.timetableImport,
+            child: MochiPillButton(
+              key: const ValueKey('import-action'),
+              icon: UnipageIcons.upload,
+              label: '导入课表',
+              compact: narrow,
+              onPressed: _busy ? null : _showImportMenu,
+            ),
+          ),
+          // 更多：只放「清空课表」（红色 + 二次确认），不再单独放清空按钮。
+          Builder(
+            builder: (buttonContext) => MochiCircleIconButton(
+              key: const ValueKey('timetable-more'),
+              icon: UnipageIcons.more,
+              tooltip: '更多',
+              onPressed: _busy ? null : () => _showMoreMenu(buttonContext),
+            ),
           ),
         ],
       ),
@@ -221,15 +246,136 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
         controller: _scroll,
         child: GuideAnchor(
           id: GuideAnchorIds.timetableBody,
-          child: ValueListenableBuilder<double>(
-            valueListenable: guideCardBottomInset,
-            builder: (context, _, _) =>
-                _body(context, slots, semester, unscheduled, periods),
+          child: KeyedSubtree(
+            // 稳定 Key：壳层/引导验收用（`timetable-body` 同时是引导锚点 id）。
+            key: const ValueKey('timetable-body'),
+            child: ValueListenableBuilder<double>(
+              valueListenable: guideCardBottomInset,
+              builder: (context, _, _) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  MochiLargeTitle(
+                    title: '课表',
+                    subtitle: subtitle,
+                    padding: const EdgeInsets.fromLTRB(20, 2, 16, 4),
+                    titleKey: const ValueKey('timetable-title'),
+                    subtitleKey: const ValueKey('timetable-subtitle'),
+                  ),
+                  Expanded(
+                    child: _body(context, slots, semester, unscheduled, periods),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
       bottomNavigationBar: _bottomBar(context),
     );
+  }
+
+  /// 大标题副标题：只读当前真实数据；加载 / 出错时不写死示例文案。
+  String? _bodySubtitle(
+    AsyncValue<List<ScheduleSlot>> slots,
+    AsyncValue<({String? start, int? maxWeek})> semester,
+    AsyncValue<List<UnscheduledCourse>> unscheduled,
+  ) {
+    if (slots.isLoading || semester.isLoading || unscheduled.isLoading) {
+      return null;
+    }
+    if (slots.hasError || semester.hasError || unscheduled.hasError) {
+      return null;
+    }
+    return _subtitle(
+      rows: slots.value ?? const <ScheduleSlot>[],
+      sem: semester.value ?? (start: null, maxWeek: null),
+      uns: unscheduled.value ?? const <UnscheduledCourse>[],
+    );
+  }
+
+  /// 副标题：`12月28日 - 1月3日 · 下一节 10:00 大学英语`。
+  ///
+  /// - 日期 = 当前显示周的周一–周日；
+  /// - 当前显示周里还有没开始的课 → 「下一节 HH:MM 课名」（后面几天加「周X」）；
+  /// - 没有下一节 → 「本周 X 节」/「共 X 节」/仅日期；
+  /// - 未排课页 → 「未排课 N 门」；不在学期内 → 「不在学期内」。
+  String _subtitle({
+    required List<ScheduleSlot> rows,
+    required ({String? start, int? maxWeek}) sem,
+    required List<UnscheduledCourse> uns,
+  }) {
+    final now = DateTime.now();
+    final start = parseDateOnly(sem.start);
+    final maxWeek = (sem.maxWeek ?? 18).clamp(1, 53);
+    final currentWeek = start == null ? null : weekNumberFor(now, start);
+    final shownWeek = start == null ? null : (_selectedWeek ?? currentWeek!);
+    final inRange = start == null || (shownWeek! >= 1 && shownWeek <= maxWeek);
+    final dateWeek = (!_viewToday && _showUnscheduled)
+        ? (currentWeek ?? 1)
+        : (shownWeek ?? 1);
+    final monday = _shownMonday(start, dateWeek);
+    final sunday = monday.add(const Duration(days: 6));
+    final base =
+        '${monday.month}月${monday.day}日 - ${sunday.month}月${sunday.day}日';
+
+    if (rows.isEmpty && uns.isEmpty) return base;
+    if (!_viewToday && _showUnscheduled) {
+      return uns.isEmpty ? base : '$base · 未排课 ${uns.length} 门';
+    }
+    if (start != null && !inRange) return '$base · 不在学期内';
+
+    final int? week = start == null ? null : shownWeek;
+    final displayRows = week == null
+        ? rows
+        : rows.where((r) => weeksMaskContains(r.weeksMask, week)).toList();
+    final isCurrentWeek = start == null || shownWeek == currentWeek;
+    if (isCurrentWeek) {
+      final next = _nextSession(displayRows, now);
+      if (next != null) {
+        final dayPrefix =
+            next.weekday == now.weekday ? '' : '${_weekdayLabel(next.weekday)} ';
+        return '$base · 下一节 $dayPrefix${_hm(next.startMin)} ${next.title}';
+      }
+      if (displayRows.isEmpty) return base;
+      return '$base · 本周 ${displayRows.length} 节';
+    }
+    if (displayRows.isEmpty) return base;
+    return '$base · 共 ${displayRows.length} 节';
+  }
+
+  /// 当前显示周里「下一节」：今天还没开始的课，或本周后面几天的第一节。
+  ScheduleSlot? _nextSession(List<ScheduleSlot> rows, DateTime now) {
+    final nowMin = now.hour * 60 + now.minute;
+    final today = now.weekday;
+    ScheduleSlot? best;
+    for (final r in rows) {
+      final futureDay = r.weekday > today;
+      final laterToday = r.weekday == today && r.startMin >= nowMin;
+      if (!futureDay && !laterToday) continue;
+      if (best == null ||
+          r.weekday < best.weekday ||
+          (r.weekday == best.weekday && r.startMin < best.startMin)) {
+        best = r;
+      }
+    }
+    return best;
+  }
+
+  /// 当前显示周的周一（无开学日时按今天所在自然周）。
+  DateTime _shownMonday(DateTime? start, int? shownWeek) {
+    if (start == null || shownWeek == null) return mondayOfWeek(DateTime.now());
+    return firstMondayOf(start).add(Duration(days: (shownWeek - 1) * 7));
+  }
+
+  int get _todayWeekday => DateTime.now().weekday;
+
+  List<ScheduleSlot> _sorted(Iterable<ScheduleSlot> rows) {
+    final list = rows.toList()
+      ..sort((a, b) {
+        final c = a.startMin.compareTo(b.startMin);
+        return c != 0 ? c : a.title.compareTo(b.title);
+      });
+    return list;
   }
 
   Widget _body(
@@ -248,13 +394,83 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     final rows = slots.value ?? const <ScheduleSlot>[];
     final sem = semester.value ?? (start: null, maxWeek: null);
     final uns = unscheduled.value ?? const <UnscheduledCourse>[];
-    if (rows.isEmpty && uns.isEmpty) return _empty(context);
-
     final start = parseDateOnly(sem.start);
+    if (rows.isEmpty && uns.isEmpty) {
+      // 空课表也保留 今天 | 周 与周切换（大标题 + 顶栏统一），主体是原空态；
+      // 切到「今天」→ 今天没课 + 加课入口 + 学期卡；切到未排课 → 未排课空表。
+      final maxWeek = (sem.maxWeek ?? 18).clamp(1, 53);
+      final currentWeek =
+          start == null ? null : weekNumberFor(DateTime.now(), start);
+      final shownWeek = start == null ? null : (_selectedWeek ?? currentWeek!);
+      final inRange =
+          start == null || (shownWeek! >= 1 && shownWeek <= maxWeek);
+      final Widget content;
+      if (_showUnscheduled && !_viewToday) {
+        content = _unscheduledView(context, const <UnscheduledCourse>[]);
+      } else if (_viewToday && inRange) {
+        content = _todayView(
+          context,
+          todayRows: const [],
+          allRows: const [],
+          periods: periods,
+          sem: sem,
+          currentWeek: currentWeek,
+        );
+      } else {
+        content = _empty(context);
+      }
+      return Column(
+        children: [
+          _viewBar(
+            context,
+            hasSemester: start != null,
+            currentWeek: currentWeek,
+            shownWeek: shownWeek,
+            maxWeek: maxWeek,
+            unscheduledCount: 0,
+            inRange: inRange,
+          ),
+          Expanded(child: content),
+        ],
+      );
+    }
+
     if (start == null) {
       // 截图导入的旧数据没有开学日：不做周次过滤，保持原样显示。
       if (rows.isEmpty) return _unscheduledView(context, uns);
-      return _grid(context, rows, periods);
+      if (_viewToday) {
+        return _todayView(
+          context,
+          todayRows: _sorted(rows.where((r) => r.weekday == _todayWeekday)),
+          allRows: rows,
+          periods: periods,
+          sem: sem,
+          currentWeek: null,
+        );
+      }
+      final content = _weekView(
+        context,
+        rows: rows,
+        allRows: rows,
+        periods: periods,
+        monday: mondayOfWeek(DateTime.now()),
+        sem: sem,
+        currentWeek: null,
+      );
+      return Column(
+        children: [
+          _viewBar(
+            context,
+            hasSemester: false,
+            currentWeek: null,
+            shownWeek: null,
+            maxWeek: null,
+            unscheduledCount: uns.length,
+            inRange: true,
+          ),
+          Expanded(child: content),
+        ],
+      );
     }
 
     final maxWeek = (sem.maxWeek ?? 18).clamp(1, 53);
@@ -263,7 +479,29 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     final inRange = shownWeek >= 1 && shownWeek <= maxWeek;
 
     Widget content;
-    if (_showUnscheduled) {
+    if (_viewToday) {
+      if (!inRange) {
+        content = _outOfSemester(
+          context,
+          start,
+          currentWeek,
+          maxWeek,
+          hasUnscheduled: uns.isNotEmpty,
+        );
+      } else {
+        final weekRows = rows
+            .where((r) => weeksMaskContains(r.weeksMask, shownWeek))
+            .toList();
+        content = _todayView(
+          context,
+          todayRows: _sorted(weekRows.where((r) => r.weekday == _todayWeekday)),
+          allRows: rows,
+          periods: periods,
+          sem: sem,
+          currentWeek: currentWeek,
+        );
+      }
+    } else if (_showUnscheduled) {
       content = _unscheduledView(context, uns);
     } else if (!inRange) {
       content = _outOfSemester(
@@ -277,13 +515,22 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       final weekRows = rows
           .where((r) => weeksMaskContains(r.weeksMask, shownWeek))
           .toList();
-      content = _grid(context, weekRows, periods);
+      content = _weekView(
+        context,
+        rows: weekRows,
+        allRows: rows,
+        periods: periods,
+        monday: _shownMonday(start, shownWeek),
+        sem: sem,
+        currentWeek: currentWeek,
+      );
     }
 
     return Column(
       children: [
-        _weekBar(
+        _viewBar(
           context,
+          hasSemester: true,
           currentWeek: currentWeek,
           shownWeek: shownWeek,
           maxWeek: maxWeek,
@@ -295,18 +542,26 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     );
   }
 
-  Widget _weekBar(
+  /// 「今天 | 周」+ 周切换（上一周 / 周次选择 / 下一周）。
+  ///
+  /// 周次栏四个控件的 Key、热区与文案口径保持不变（`semester-settings` 迁到顶栏）；
+  /// 无开学日时只显示分段，不显示周切换（没有周次可切）。
+  Widget _viewBar(
     BuildContext context, {
-    required int currentWeek,
-    required int shownWeek,
-    required int maxWeek,
+    required bool hasSemester,
+    required int? currentWeek,
+    required int? shownWeek,
+    required int? maxWeek,
     required int unscheduledCount,
     required bool inRange,
   }) {
     final theme = Theme.of(context);
-    final showingUnscheduled = _showUnscheduled;
+    final mochi = AppThemeTokens.of(context).mochi;
+    final showingUnscheduled = !_viewToday && _showUnscheduled;
     final String label;
-    if (showingUnscheduled) {
+    if (!hasSemester) {
+      label = '';
+    } else if (showingUnscheduled) {
       label = '未排课${unscheduledCount > 0 ? '（$unscheduledCount）' : ''}';
     } else if (inRange) {
       label = '第 $shownWeek 周${shownWeek == currentWeek ? ' · 本周' : ''}';
@@ -315,86 +570,93 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     }
 
     VoidCallback? onPrev;
-    if (showingUnscheduled) {
+    if (hasSemester && showingUnscheduled) {
       onPrev = () => setState(() {
         _showUnscheduled = false;
         _selectedWeek = maxWeek;
       });
-    } else if (inRange && shownWeek > 1) {
+    } else if (hasSemester && inRange && shownWeek! > 1) {
       onPrev = () => setState(() => _selectedWeek = shownWeek - 1);
     }
 
     VoidCallback? onNext;
-    if (!showingUnscheduled && inRange) {
-      if (shownWeek < maxWeek) {
+    if (hasSemester && !showingUnscheduled && inRange) {
+      if (shownWeek! < maxWeek!) {
         onNext = () => setState(() => _selectedWeek = shownWeek + 1);
       } else {
-        // 最大周的下一页就是「未排课」。
-        onNext = () => setState(() => _showUnscheduled = true);
+        // 最大周的下一页就是「未排课」；「今天」视图的下一周同样落到周视图的未排课页。
+        onNext = () => setState(() {
+          _viewToday = false;
+          _showUnscheduled = true;
+        });
       }
     }
 
-    // 周次栏：太阳底（surfaceContainer）+ 底部细线，和卡片纸面区分开；
-    // 四个控件（上一周 / 周次选择 / 下一周 / 学期设置）的 Key、热区与文案不动。
-    return Material(
-      color: theme.colorScheme.surfaceContainer,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              color: theme.colorScheme.outlineVariant,
-              width: AppSizes.border,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 112,
+            child: MochiSegmented(
+              labels: const ['今天', '周'],
+              selectedIndex: _viewToday ? 0 : 1,
+              itemKeys: const [
+                ValueKey('timetable-view-today'),
+                ValueKey('timetable-view-week'),
+              ],
+              onChanged: (i) => setState(() {
+                final next = i == 0;
+                _viewToday = next;
+                // 「今天」按当前显示周算；未排课是周视图的一页，切到今天时退出。
+                if (next) _showUnscheduled = false;
+              }),
             ),
           ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.xs,
-            vertical: AppSpacing.xs,
-          ),
-          child: Row(
-            children: [
-              IconButton(
-                key: const ValueKey('week-prev'),
-                tooltip: '上一周',
-                onPressed: onPrev,
-                icon: const Icon(PhosphorRegular.caretLeft),
-              ),
-              Expanded(
-                child: Center(
-                  child: TextButton(
-                    key: const ValueKey('week-picker'),
-                    onPressed: () => _pickWeek(
-                      currentWeek: currentWeek,
-                      selectedWeek: shownWeek,
-                      maxWeek: maxWeek,
-                      unscheduledCount: unscheduledCount,
-                      inRange: inRange,
-                    ),
-                    child: Text(
-                      label,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
+          if (hasSemester) ...[
+            const SizedBox(width: 6),
+            Expanded(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  IconButton(
+                    key: const ValueKey('week-prev'),
+                    tooltip: '上一周',
+                    onPressed: onPrev,
+                    icon: const Icon(UnipageIcons.chevronLeft),
+                  ),
+                  Flexible(
+                    child: TextButton(
+                      key: const ValueKey('week-picker'),
+                      onPressed: () => _pickWeek(
+                        currentWeek: currentWeek!,
+                        selectedWeek: shownWeek!,
+                        maxWeek: maxWeek!,
+                        unscheduledCount: unscheduledCount,
+                        inRange: inRange,
+                      ),
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: mochi.ink,
+                        ),
                       ),
                     ),
                   ),
-                ),
+                  IconButton(
+                    key: const ValueKey('week-next'),
+                    tooltip: '下一周',
+                    onPressed: onNext,
+                    icon: const Icon(UnipageIcons.chevronRight),
+                  ),
+                ],
               ),
-              IconButton(
-                key: const ValueKey('week-next'),
-                tooltip: '下一周',
-                onPressed: onNext,
-                icon: const Icon(PhosphorRegular.caretRight),
-              ),
-              IconButton(
-                key: const ValueKey('semester-settings'),
-                tooltip: '学期设置',
-                onPressed: _openSemesterSettings,
-                icon: const Icon(PhosphorRegular.calendarPlus),
-              ),
-            ],
-          ),
-        ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -420,6 +682,430 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     AppSnackBar.show(context, '学期设置已保存', tone: AppSnackTone.success);
   }
 
+  /// 周视图：7 列网格（Mochi 卡）+ 学期进度卡 + 操作提示，整块随 `_scroll` 纵向滚动。
+  Widget _weekView(
+    BuildContext context, {
+    required List<ScheduleSlot> rows,
+    required List<ScheduleSlot> allRows,
+    required List<PeriodTime> periods,
+    required DateTime monday,
+    required ({String? start, int? maxWeek}) sem,
+    required int? currentWeek,
+  }) {
+    final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
+    return SingleChildScrollView(
+      controller: _scroll,
+      padding: EdgeInsets.fromLTRB(
+        16,
+        2,
+        16,
+        AppSpacing.xxl + guideCardBottomInset.value,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _gridCard(context, rows: rows, periods: periods, monday: monday),
+          const SizedBox(height: AppSpacing.md),
+          _semesterCard(
+            context,
+            allRows: allRows,
+            sem: sem,
+            currentWeek: currentWeek,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              '点任意一格可以添加课程，点课程块可以改',
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontSize: 11,
+                color: mochi.ink2,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 课表网格卡：26dp 白卡，无描边无阴影；320 宽时网格区横向滚动（最小 360）。
+  Widget _gridCard(
+    BuildContext context, {
+    required List<ScheduleSlot> rows,
+    required List<PeriodTime> periods,
+    required DateTime monday,
+  }) {
+    return MochiGroupCard(
+      padding: const EdgeInsets.fromLTRB(6, 4, 6, 8),
+      child: _grid(context, rows, periods, monday),
+    );
+  }
+
+  Widget _grid(
+    BuildContext context,
+    List<ScheduleSlot> rows,
+    List<PeriodTime> all,
+    DateTime monday,
+  ) {
+    final byDay = <int, List<ScheduleSlot>>{};
+    for (final r in rows) {
+      byDay.putIfAbsent(r.weekday, () => []).add(r);
+    }
+    // 只画到用得着的最后一节，免得下面拖出一大片空白；至少留 8 节。
+    var lastPeriod = 8;
+    for (final r in rows) {
+      final span = periodSpanForSlot(
+        fromPeriod: r.fromPeriod,
+        toPeriod: r.toPeriod,
+        startMin: r.startMin,
+        endMin: r.endMin,
+        periods: all,
+      );
+      lastPeriod = _max(lastPeriod, span.to);
+    }
+    final periods = all.where((p) => p.index <= lastPeriod).toList();
+    final table = Column(
+      children: [
+        _WeekHeader(monday: monday),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _PeriodRail(periods),
+            for (var d = 1; d <= 7; d++)
+              Expanded(
+                child: _DayColumn(
+                  day: d,
+                  periods: periods,
+                  slots: byDay[d] ?? const [],
+                  onTapSlot: _edit,
+                  onTapEmpty: (period) => _editAt(d, period),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+    // 320dp 降级：屏幕宽 < 360 时网格区横向滚动（最小宽 360），整页不 overflow；
+    // 360 / 390 宽不横滚，网格随卡片宽度自适应。
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final narrow = MediaQuery.sizeOf(context).width < 360;
+        if (!narrow) return table;
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(width: 360, child: table),
+        );
+      },
+    );
+  }
+
+  /// 今天视图：当前显示周里今天的课（按时间排序），外加学期进度卡。
+  Widget _todayView(
+    BuildContext context, {
+    required List<ScheduleSlot> todayRows,
+    required List<ScheduleSlot> allRows,
+    required List<PeriodTime> periods,
+    required ({String? start, int? maxWeek}) sem,
+    required int? currentWeek,
+  }) {
+    final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
+    final now = DateTime.now();
+    final today = now.weekday;
+    final dateLabel = '${now.month}月${now.day}日 ${_weekdayLabel(today)}';
+    final children = <Widget>[
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                '今天 · $dateLabel',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: mochi.ink,
+                ),
+              ),
+            ),
+            if (todayRows.isNotEmpty)
+              Text(
+                '${todayRows.length} 节',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontSize: 11,
+                  color: mochi.ink2,
+                ),
+              ),
+          ],
+        ),
+      ),
+    ];
+    if (todayRows.isEmpty) {
+      children.add(
+        EmptyState(
+          key: const ValueKey('timetable-today-empty'),
+          icon: UnipageIcons.coffee,
+          title: '今天没课',
+          message: '可以切回「周」看整周安排，或者在下面手动加一门课。',
+          compact: true,
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+        ),
+      );
+    } else {
+      children.add(
+        KeyedSubtree(
+          key: const ValueKey('timetable-today-list'),
+          child: MochiListSection(
+            children: [
+              for (final s in todayRows)
+                MochiListRow(
+                  key: ValueKey('timetable-today-slot-${s.id}'),
+                  leading: MochiIconBlock(
+                    icon: UnipageIcons.clock,
+                    tone: _iconToneFor(s.title),
+                  ),
+                  title: s.title,
+                  subtitle: _todaySubtitle(s, periods),
+                  showChevron: true,
+                  onTap: () => _edit(s),
+                  minHeight: 56,
+                  semanticLabel:
+                      '${s.title}，${_hm(s.startMin)} 到 ${_hm(s.endMin)}',
+                ),
+            ],
+          ),
+        ),
+      );
+      children.add(const SizedBox(height: AppSpacing.sm));
+    }
+    children.addAll([
+      MochiGroupCard(
+        padding: EdgeInsets.zero,
+        child: MochiListRow(
+          key: const ValueKey('timetable-today-add'),
+          leading: const MochiIconBlock(
+            icon: UnipageIcons.plus,
+            tone: MochiIconTone.blueSoft,
+          ),
+          title: '加一门课',
+          subtitle: '手动加一节课（默认今天第 1 节，可在面板里改）',
+          showChevron: true,
+          onTap: () => _editAt(today, 1),
+        ),
+      ),
+      const SizedBox(height: AppSpacing.md),
+      _semesterCard(
+        context,
+        allRows: allRows,
+        sem: sem,
+        currentWeek: currentWeek,
+      ),
+    ]);
+    return SingleChildScrollView(
+      controller: _scroll,
+      padding: EdgeInsets.fromLTRB(
+        16,
+        2,
+        16,
+        AppSpacing.xxl + guideCardBottomInset.value,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    );
+  }
+
+  String _todaySubtitle(ScheduleSlot s, List<PeriodTime> periods) {
+    final span = periodSpanForSlot(
+      fromPeriod: s.fromPeriod,
+      toPeriod: s.toPeriod,
+      startMin: s.startMin,
+      endMin: s.endMin,
+      periods: periods,
+    );
+    final periodText =
+        span.from == span.to ? '第 ${span.from} 节' : '第 ${span.from}–${span.to} 节';
+    final location = (s.locationText ?? '').trim();
+    return '${_hm(s.startMin)}–${_hm(s.endMin)} · $periodText'
+        '${location.isEmpty ? '' : ' · $location'}';
+  }
+
+  /// 底部学期进度卡：`2026 秋季学期` + `第 N / M 周` + 进度条 + 本周节数 / 今日节数。
+  ///
+  /// 全部按真实数据算：N = `weekNumberFor(now, start)` 夹到 1..maxWeek；
+  /// 「本周 X 节 · Y 门课程」按当前周（N）的行数 / 去重课名数；「周X N 节」
+  /// 优先今天，今天没课时取当前周课最多的那天。无开学日 → 提示 + 去设置。
+  Widget _semesterCard(
+    BuildContext context, {
+    required List<ScheduleSlot> allRows,
+    required ({String? start, int? maxWeek}) sem,
+    required int? currentWeek,
+  }) {
+    final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
+    final start = parseDateOnly(sem.start);
+    if (start == null) {
+      return MochiGroupCard(
+        key: const ValueKey('timetable-semester-card'),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const MochiIconBlock(
+                  icon: UnipageIcons.graduationCap,
+                  tone: MochiIconTone.blueSoft,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '还没设置开学日',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: mochi.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '设好开学日后，周次、学期进度和下一节才对得上。',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontSize: 11,
+                          color: mochi.ink2,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Align(
+              alignment: Alignment.centerRight,
+              child: MochiPillButton(
+                key: const ValueKey('timetable-semester-setup'),
+                icon: UnipageIcons.graduationCap,
+                label: '去设置',
+                tone: MochiPillTone.soft,
+                onPressed: _openSemesterSettings,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final maxWeek = (sem.maxWeek ?? 18).clamp(1, 53);
+    final rawWeek = currentWeek ?? weekNumberFor(DateTime.now(), start);
+    final week = rawWeek.clamp(1, maxWeek);
+    final season = start.month >= 2 && start.month <= 7 ? '春季' : '秋季';
+    final title = '${start.year} $season学期';
+    final weekRows = allRows
+        .where((r) => weeksMaskContains(r.weeksMask, week))
+        .toList();
+    final sessionCount = weekRows.length;
+    final courseCount = weekRows
+        .map((r) => r.title.trim())
+        .where((t) => t.isNotEmpty)
+        .toSet()
+        .length;
+    final today = DateTime.now().weekday;
+    var day = today;
+    var dayCount = weekRows.where((r) => r.weekday == today).length;
+    if (dayCount == 0 && weekRows.isNotEmpty) {
+      var best = 0;
+      for (var d = 1; d <= 7; d++) {
+        final c = weekRows.where((r) => r.weekday == d).length;
+        if (c > best) {
+          best = c;
+          day = d;
+        }
+      }
+      dayCount = best;
+    }
+    final progress = (week / maxWeek).clamp(0.0, 1.0).toDouble();
+
+    return MochiGroupCard(
+      key: const ValueKey('timetable-semester-card'),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  key: const ValueKey('timetable-semester-title'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: mochi.ink,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '第 $week / $maxWeek 周',
+                key: const ValueKey('timetable-semester-week'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: mochi.ink2,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              key: const ValueKey('timetable-semester-progress'),
+              value: progress,
+              minHeight: 6,
+              backgroundColor: mochi.track,
+              color: mochi.primary,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '本周 $sessionCount 节 · $courseCount 门课程',
+                  key: const ValueKey('timetable-semester-count'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 11,
+                    color: mochi.ink2,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '${_weekdayLabel(day)} $dayCount 节',
+                key: const ValueKey('timetable-semester-day'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontSize: 11,
+                  color: mochi.ink2,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _pickWeek({
     required int currentWeek,
     required int selectedWeek,
@@ -434,6 +1120,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       builder: (ctx) {
         // 选项列表保持 55% 屏高、唯一一个 ListView.builder；标题交给
         // AppBottomSheet 头部统一（不新增任何 Scrollable / 说明文本）。
+        final theme = Theme.of(ctx);
         final height = MediaQuery.sizeOf(ctx).height * 0.55;
         return AppBottomSheet(
           title: '选择周次',
@@ -449,29 +1136,32 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                   return ListTile(
                     key: ValueKey('week-option-$w'),
                     dense: true,
+                    selected: selected,
                     title: Text(w == currentWeek ? '第 $w 周 · 本周' : '第 $w 周'),
                     trailing: selected
                         ? Icon(
-                            PhosphorFill.check,
-                            color: Theme.of(context).colorScheme.primary,
+                            UnipageIcons.check,
+                            color: theme.colorScheme.primary,
                           )
                         : null,
                     onTap: () => Navigator.of(ctx).pop(w),
                   );
                 }
+                final selected = _showUnscheduled;
                 return ListTile(
                   key: const ValueKey('week-option-unscheduled'),
                   dense: true,
+                  selected: selected,
                   title: const Text('未排课'),
                   subtitle: Text(
                     unscheduledCount == 0
                         ? '没有未排课的课程'
                         : '$unscheduledCount 门没有时间的课程',
                   ),
-                  trailing: _showUnscheduled
+                  trailing: selected
                       ? Icon(
-                          PhosphorFill.check,
-                          color: Theme.of(context).colorScheme.primary,
+                          UnipageIcons.check,
+                          color: theme.colorScheme.primary,
                         )
                       : null,
                   onTap: () => Navigator.of(ctx).pop(0),
@@ -485,6 +1175,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     if (picked == null || !mounted) return;
     setState(() {
       if (picked == 0) {
+        _viewToday = false;
         _showUnscheduled = true;
       } else {
         _showUnscheduled = false;
@@ -503,27 +1194,29 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     return _guideAwareCenter(
       context,
       EmptyState(
-        icon: PhosphorRegular.calendarX,
+        icon: UnipageIcons.calendarX,
         title: '现在不在学期内',
         message:
             '开学日是 ${dateToText(start)}，按今天算是第 $currentWeek 周，'
             '这学期一共 $maxWeek 周。',
         actions: [
-          PressScale(
-            child: FilledButton(
-              key: const ValueKey('go-week-1'),
-              onPressed: () => setState(() {
-                _showUnscheduled = false;
-                _selectedWeek = 1;
-              }),
-              child: const Text('切到第 1 周'),
-            ),
+          MochiPrimaryButton(
+            key: const ValueKey('go-week-1'),
+            label: '切到第 1 周',
+            onPressed: () => setState(() {
+              _viewToday = false;
+              _showUnscheduled = false;
+              _selectedWeek = 1;
+            }),
           ),
           if (hasUnscheduled)
-            OutlinedButton(
+            MochiSecondaryButton(
               key: const ValueKey('go-unscheduled'),
-              onPressed: () => setState(() => _showUnscheduled = true),
-              child: const Text('查看未排课'),
+              label: '查看未排课',
+              onPressed: () => setState(() {
+                _viewToday = false;
+                _showUnscheduled = true;
+              }),
             ),
         ],
       ),
@@ -535,6 +1228,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     List<UnscheduledCourse> courses,
   ) {
     final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
     return ListView(
       controller: _scroll,
       padding: EdgeInsets.fromLTRB(
@@ -546,7 +1240,13 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       ),
       children: [
         const SectionHeader(title: '未排课'),
-        Text('这些课程在教务 PDF 里没有排上课表时间。', style: theme.textTheme.bodySmall),
+        Text(
+          '这些课程在教务 PDF 里没有排上课表时间。',
+          style: theme.textTheme.bodySmall?.copyWith(
+            fontSize: 11,
+            color: mochi.ink2,
+          ),
+        ),
         const SizedBox(height: AppSpacing.md),
         if (courses.isEmpty)
           Text('没有未排课的课程', style: theme.textTheme.bodyMedium)
@@ -555,7 +1255,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
             padding: const EdgeInsets.all(AppSpacing.md),
             child: Table(
               key: const ValueKey('unscheduled-table'),
-              border: TableBorder.all(color: theme.colorScheme.outlineVariant),
+              border: TableBorder.all(color: mochi.divider),
               columnWidths: const {
                 0: FlexColumnWidth(2.6),
                 1: FlexColumnWidth(1.2),
@@ -569,6 +1269,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                         '课程',
                         style: theme.textTheme.labelMedium?.copyWith(
                           fontWeight: FontWeight.w600,
+                          color: mochi.ink,
                         ),
                       ),
                     ),
@@ -578,6 +1279,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                         '学分/学时',
                         style: theme.textTheme.labelMedium?.copyWith(
                           fontWeight: FontWeight.w600,
+                          color: mochi.ink,
                         ),
                       ),
                     ),
@@ -588,13 +1290,20 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                     children: [
                       Padding(
                         padding: const EdgeInsets.all(AppSpacing.sm),
-                        child: Text(c.title, style: theme.textTheme.bodySmall),
+                        child: Text(
+                          c.title,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: mochi.ink,
+                          ),
+                        ),
                       ),
                       Padding(
                         padding: const EdgeInsets.all(AppSpacing.sm),
                         child: Text(
                           c.credits.isEmpty ? '—' : c.credits,
-                          style: theme.textTheme.bodySmall,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: mochi.ink,
+                          ),
                         ),
                       ),
                     ],
@@ -642,31 +1351,30 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     return _guideAwareCenter(
       context,
       EmptyState(
-        icon: PhosphorRegular.calendarDots,
+        icon: UnipageIcons.calendarWeek,
         title: '还没有课表',
         message:
             '从教务 App 截一张课表，或导入教务 PDF / Excel / CSV / ICS，'
             '这里识别出上课时间和地点，'
             '之后就能自动判断今天有没有体育课。',
-        nextHint: '先导入课表，首页就会自动判断今天有没有体育课。',
+        nextHint: '点课表 Tab 右上角「导入课表」，或下面两个入口导入；'
+            '导好后首页就会自动判断今天有没有体育课。',
         actions: [
-          PressScale(
-            child: FilledButton.icon(
-              key: const ValueKey('import-screenshot-empty'),
-              onPressed: _busy ? null : _import,
-              icon: const Icon(PhosphorRegular.images),
-              label: const Text('从截图导入（OCR）'),
-            ),
+          MochiPrimaryButton(
+            key: const ValueKey('import-screenshot-empty'),
+            icon: UnipageIcons.image,
+            label: '从截图导入（OCR）',
+            onPressed: _busy ? null : _import,
           ),
-          OutlinedButton.icon(
+          MochiSecondaryButton(
             key: const ValueKey('import-file-empty'),
+            icon: UnipageIcons.upload,
+            label: '从文件导入（PDF / Excel / ICS）',
             onPressed: _busy ? null : _importFile,
-            icon: const Icon(PhosphorRegular.uploadSimple),
-            label: const Text('从文件导入（PDF / Excel / ICS）'),
           ),
           TextButton.icon(
             onPressed: () => _editAt(1, 1),
-            icon: const Icon(PhosphorRegular.pencilSimple),
+            icon: const Icon(UnipageIcons.plus, size: 16),
             label: const Text('或者手动加一门课'),
           ),
         ],
@@ -694,72 +1402,6 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           ),
         );
       },
-    );
-  }
-
-  Widget _grid(
-    BuildContext context,
-    List<ScheduleSlot> rows,
-    List<PeriodTime> all,
-  ) {
-    final byDay = <int, List<ScheduleSlot>>{};
-    for (final r in rows) {
-      byDay.putIfAbsent(r.weekday, () => []).add(r);
-    }
-    // 只画到用得着的最后一节，免得下面拖出一大片空白；至少留 8 节。
-    var lastPeriod = 8;
-    for (final r in rows) {
-      final span = periodSpanForSlot(
-        fromPeriod: r.fromPeriod,
-        toPeriod: r.toPeriod,
-        startMin: r.startMin,
-        endMin: r.endMin,
-        periods: all,
-      );
-      lastPeriod = _max(lastPeriod, span.to);
-    }
-    final periods = all.where((p) => p.index <= lastPeriod).toList();
-
-    return Column(
-      children: [
-        _WeekHeader(),
-        Expanded(
-          child: SingleChildScrollView(
-            controller: _scroll,
-            padding: EdgeInsets.only(
-              bottom: AppSpacing.xxl + guideCardBottomInset.value,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _PeriodRail(periods),
-                for (var d = 1; d <= 7; d++)
-                  Expanded(
-                    child: _DayColumn(
-                      day: d,
-                      periods: periods,
-                      slots: byDay[d] ?? const [],
-                      onTapSlot: _edit,
-                      onTapEmpty: (period) => _editAt(d, period),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.xs,
-            AppSpacing.lg,
-            AppSpacing.sm,
-          ),
-          child: Text(
-            '点任意一格可以添加课程，点课程块可以改',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ),
-      ],
     );
   }
 
@@ -981,7 +1623,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           children: [
             ListTile(
               key: const ValueKey('import-screenshot-item'),
-              leading: const Icon(PhosphorRegular.images),
+              leading: const Icon(UnipageIcons.image),
               title: const Text('从截图导入（OCR）'),
               subtitle: const Text('从相册选一张课表截图，识别后逐条校对'),
               onTap: () =>
@@ -989,7 +1631,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
             ),
             ListTile(
               key: const ValueKey('import-file-item'),
-              leading: const Icon(PhosphorRegular.uploadSimple),
+              leading: const Icon(UnipageIcons.upload),
               title: const Text('从文件导入（PDF / Excel / ICS）'),
               subtitle: const Text('支持 .pdf / .xlsx / .csv / .ics，按扩展名自动识别'),
               onTap: () => Navigator.of(sheetContext).pop(_ImportKind.file),
@@ -1203,7 +1845,57 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     );
   }
 
+  /// 顶栏「⋯」菜单：只放一项「清空课表」（红字 + 垃圾桶图标）。
+  Future<void> _showMoreMenu(BuildContext buttonContext) async {
+    final mochi = AppThemeTokens.of(buttonContext).mochi;
+    final semantic = AppSemanticColors.of(buttonContext);
+    final button = buttonContext.findRenderObject();
+    final overlay = Overlay.of(buttonContext).context.findRenderObject();
+    var position = const RelativeRect.fromLTRB(0, 0, 0, 0);
+    if (button is RenderBox &&
+        overlay is RenderBox &&
+        button.hasSize &&
+        overlay.hasSize) {
+      final rect =
+          button.localToGlobal(Offset.zero, ancestor: overlay) & button.size;
+      position = RelativeRect.fromRect(rect, Offset.zero & overlay.size);
+    }
+    final action = await showMenu<_MoreAction>(
+      context: buttonContext,
+      position: position,
+      color: mochi.card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      items: [
+        PopupMenuItem<_MoreAction>(
+          key: const ValueKey('timetable-clear-menu-item'),
+          value: _MoreAction.clear,
+          child: Row(
+            children: [
+              Icon(UnipageIcons.trash, size: 18, color: semantic.redInk),
+              const SizedBox(width: 8),
+              Text(
+                '清空课表',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: semantic.redInk,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    if (action == _MoreAction.clear && mounted) {
+      await _clear();
+    }
+  }
+
   Future<void> _clear() async {
+    if (!mounted) return;
+    final tokens = AppThemeTokens.of(context);
+    final semantic = tokens.semantic;
+    final mochi = tokens.mochi;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1211,10 +1903,16 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
         content: const Text('清空后就只能靠首页手动选体育课了。'),
         actions: [
           TextButton(
+            key: const ValueKey('timetable-clear-cancel'),
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('取消'),
           ),
           FilledButton(
+            key: const ValueKey('timetable-clear-confirm'),
+            style: FilledButton.styleFrom(
+              backgroundColor: semantic.danger,
+              foregroundColor: mochi.card,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('清空'),
           ),
@@ -1227,41 +1925,100 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   }
 }
 
-const _rowH = 56.0;
+/// 顶栏「⋯」菜单的动作（D4：只放「清空课表」）。
+enum _MoreAction { clear }
+
+const _rowH = 48.0;
 const _railW = 44.0;
 
-/// 表头：左边空一格，右边周一…周日（今天加粗）。
+/// 课程块 / 今天列表共用的 4 色软色循环（蓝 / 紫 / 绿 / 橙）；同一门课永远同色。
+enum _CourseTone { blue, purple, green, orange }
+
+int _hashText(String s) {
+  var h = 0;
+  for (var i = 0; i < s.length; i++) {
+    h = (h * 31 + s.codeUnitAt(i)) & 0x7fffffff;
+  }
+  return h;
+}
+
+_CourseTone _courseToneFor(String title) =>
+    _CourseTone.values[_hashText(title) % _CourseTone.values.length];
+
+MochiIconTone _iconToneFor(String title) => switch (_courseToneFor(title)) {
+  _CourseTone.blue => MochiIconTone.blueSoft,
+  _CourseTone.purple => MochiIconTone.purpleSoft,
+  _CourseTone.green => MochiIconTone.greenSoft,
+  _CourseTone.orange => MochiIconTone.orangeSoft,
+};
+
+/// 表头：左边空一格，右边周一…周日 + 日期（今天用主色容器高亮 + 橙点）。
 class _WeekHeader extends StatelessWidget {
+  const _WeekHeader({this.monday});
+
+  /// 当前显示周的周一；null 时只显示周几，不显示日期。
+  final DateTime? monday;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
+    final dark = theme.brightness == Brightness.dark;
     final today = DateTime.now().weekday;
+    final todayFg = dark ? mochi.primaryText : mochi.primary2;
     return Row(
       children: [
         const SizedBox(width: _railW),
         for (var d = 1; d <= 7; d++)
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
-              child: Column(
-                children: [
-                  Text(
-                    '周${'一二三四五六日'[d - 1]}',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      fontWeight: d == today
-                          ? FontWeight.w700
-                          : FontWeight.w500,
-                      color: d == today ? theme.colorScheme.primary : null,
+              padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 1),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 2),
+                decoration: d == today
+                    ? BoxDecoration(
+                        color: mochi.primaryContainer,
+                        borderRadius: BorderRadius.circular(12),
+                      )
+                    : null,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '周${'一二三四五六日'[d - 1]}',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontSize: 10,
+                        height: 1.2,
+                        fontWeight:
+                            d == today ? FontWeight.w700 : FontWeight.w500,
+                        color: d == today ? todayFg : mochi.ink2,
+                      ),
                     ),
-                  ),
-                  if (d == today)
-                    Container(
-                      margin: const EdgeInsets.only(top: 3),
-                      width: 14,
-                      height: 2,
-                      color: theme.colorScheme.primary,
-                    ),
-                ],
+                    if (monday != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 1),
+                        child: Text(
+                          '${monday!.add(Duration(days: d - 1)).day}',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            fontSize: 13,
+                            height: 1.15,
+                            fontWeight: FontWeight.w700,
+                            color: d == today ? todayFg : mochi.ink,
+                          ),
+                        ),
+                      ),
+                    if (d == today)
+                      Container(
+                        margin: const EdgeInsets.only(top: 1),
+                        width: 4,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: mochi.orangeDecor,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1270,7 +2027,7 @@ class _WeekHeader extends StatelessWidget {
   }
 }
 
-/// 左边一列：节次与上课时间。
+/// 左边一列：节次与上课时间（10.5 / 9.5，Mochi 次文色）。
 class _PeriodRail extends StatelessWidget {
   const _PeriodRail(this.periods);
 
@@ -1279,6 +2036,7 @@ class _PeriodRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
     return SizedBox(
       width: _railW,
       child: Column(
@@ -1292,14 +2050,18 @@ class _PeriodRail extends StatelessWidget {
                   Text(
                     '${p.index}',
                     style: theme.textTheme.labelMedium?.copyWith(
+                      fontSize: 10.5,
+                      height: 1.2,
                       fontWeight: FontWeight.w600,
+                      color: mochi.ink2,
                     ),
                   ),
                   Text(
                     _hm(p.startMin),
                     style: theme.textTheme.labelSmall?.copyWith(
                       fontSize: 9.5,
-                      color: theme.colorScheme.outline,
+                      height: 1.2,
+                      color: mochi.ink3,
                     ),
                   ),
                 ],
@@ -1329,7 +2091,7 @@ class _DayColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
     final byPeriod = {for (final p in periods) p.index: p};
     final blocks = <Widget>[];
 
@@ -1350,10 +2112,14 @@ class _DayColumn extends StatelessWidget {
       blocks.add(
         Positioned(
           top: top + 2,
-          left: 1,
-          right: 1,
+          left: 1.5,
+          right: 1.5,
           height: span * _rowH - 4,
-          child: _CourseBlock(slot: s, onTap: () => onTapSlot(s)),
+          child: _CourseBlock(
+            key: ValueKey('slot-${s.id}'),
+            slot: s,
+            onTap: () => onTapSlot(s),
+          ),
         ),
       );
     }
@@ -1372,15 +2138,11 @@ class _DayColumn extends StatelessWidget {
                   decoration: BoxDecoration(
                     border: Border(
                       bottom: BorderSide(
-                        color: theme.colorScheme.outlineVariant.withValues(
-                          alpha: 0.5,
-                        ),
+                        color: mochi.divider.withValues(alpha: 0.7),
                         width: 0.7,
                       ),
                       right: BorderSide(
-                        color: theme.colorScheme.outlineVariant.withValues(
-                          alpha: 0.5,
-                        ),
+                        color: mochi.divider.withValues(alpha: 0.55),
                         width: 0.7,
                       ),
                     ),
@@ -1395,67 +2157,84 @@ class _DayColumn extends StatelessWidget {
   }
 }
 
-/// 一个课程块：课名 + 地点，颜色由课名决定（同一门课永远同色）。
+/// 一个课程块：时间 + 课名 + 地点；Mochi 软色块（蓝 / 紫 / 绿 / 橙），
+/// 12dp 圆角、无描边无阴影；颜色由课名决定（同一门课永远同色）。
+///
+/// 390dp 下块内字号：时间 9.5、标题 10.5/600、地点 9.5，颜色全部来自
+/// `MochiColors`（亮/暗自动切换，软底 + 可读 ink）。
 class _CourseBlock extends StatelessWidget {
-  const _CourseBlock({required this.slot, required this.onTap});
+  const _CourseBlock({super.key, required this.slot, required this.onTap});
 
   final ScheduleSlot slot;
   final VoidCallback onTap;
 
-  static const _palette = <(Color, Color)>[
-    (Color(0xFFCFE5FF), Color(0xFF16436F)),
-    (Color(0xFFFFD8CB), Color(0xFF7C3520)),
-    (Color(0xFFD6EFD1), Color(0xFF2A5423)),
-    (Color(0xFFE5DAFB), Color(0xFF46307A)),
-    (Color(0xFFFFE8B5), Color(0xFF6F5210)),
-    (Color(0xFFCFEFEC), Color(0xFF1B5754)),
-    (Color(0xFFFBD9E8), Color(0xFF7A2649)),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final pair = _palette[_hash(slot.title) % _palette.length];
-    // 浅色主题直接用粉彩底 + 深色字；深色主题把同样的颜色压暗当底、
-    // 提亮当字，颜色仍然认得出来，但不刺眼。
+    final mochi = AppThemeTokens.of(context).mochi;
     final dark = theme.brightness == Brightness.dark;
-    // 深色主题不能用「往 surface 上兑」的办法：这个主题的底色偏暖棕，
-    // 蓝绿兑进去会一起变浑。改成保留色相、压低明度当底色，再提亮同色相当字。
-    final hue = HSVColor.fromColor(pair.$1).hue;
-    final fill = dark
-        ? HSVColor.fromAHSV(1, hue, 0.50, 0.33).toColor()
-        : pair.$1;
-    final ink = dark
-        ? HSVColor.fromAHSV(1, hue, 0.30, 0.96).toColor()
-        : pair.$2;
+    final (fill, ink) = switch (_courseToneFor(slot.title)) {
+      _CourseTone.blue => (
+          mochi.blueSoft,
+          dark ? mochi.primaryText : mochi.primary2,
+        ),
+      _CourseTone.purple => (mochi.purpleSoft, mochi.purpleInk),
+      _CourseTone.green => (mochi.greenSoft, mochi.greenInk),
+      _CourseTone.orange => (mochi.orangeSoft, mochi.orangeInk),
+    };
     final tall = (slot.endMin - slot.startMin) >= 90;
-    final location = slot.locationText ?? '';
+    final location = (slot.locationText ?? '').trim();
+    final isPe = slot.activity.name == 'pe';
 
     return Material(
       color: fill,
-      borderRadius: AppThemeTokens.of(context).radii.smAll,
+      borderRadius: BorderRadius.circular(12),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(4, 5, 4, 4),
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 3),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                slot.title,
-                maxLines: tall ? 4 : 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  height: 1.15,
-                  fontWeight: FontWeight.w600,
-                  color: ink,
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      _hm(slot.startMin),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        height: 1.15,
+                        fontWeight: FontWeight.w500,
+                        color: ink,
+                      ),
+                    ),
+                  ),
+                  if (isPe) ...[
+                    const SizedBox(width: 2),
+                    Icon(UnipageIcons.activity, size: 10, color: ink),
+                  ],
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 1),
+                child: Text(
+                  slot.title,
+                  maxLines: tall ? 4 : 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    height: 1.15,
+                    fontWeight: FontWeight.w600,
+                    color: ink,
+                  ),
                 ),
               ),
               if (location.isNotEmpty && tall)
                 Padding(
-                  padding: const EdgeInsets.only(top: 3),
+                  padding: const EdgeInsets.only(top: 2),
                   child: Text(
                     location,
                     maxLines: 3,
@@ -1463,28 +2242,15 @@ class _CourseBlock extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 9.5,
                       height: 1.15,
-                      color: ink.withValues(alpha: 0.8),
+                      color: ink,
                     ),
                   ),
-                ),
-              if (slot.activity.name == 'pe')
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Icon(PhosphorRegular.personSimpleRun, size: 11, color: ink),
                 ),
             ],
           ),
         ),
       ),
     );
-  }
-
-  static int _hash(String s) {
-    var h = 0;
-    for (var i = 0; i < s.length; i++) {
-      h = (h * 31 + s.codeUnitAt(i)) & 0x7fffffff;
-    }
-    return h;
   }
 }
 
@@ -2029,8 +2795,9 @@ class _ReviewPageState extends State<ReviewPage> {
     final theme = Theme.of(context);
     final warning = AppSemanticColors.of(context);
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppPageAppBar(
         title: const Text('确认课表'),
+        helpPage: HelpPage.timetable,
         actions: [TextButton(onPressed: _save, child: const Text('保存'))],
       ),
       body: ListView.builder(
@@ -2072,7 +2839,7 @@ class _ReviewPageState extends State<ReviewPage> {
                     ),
                   );
                 }),
-                icon: const Icon(PhosphorRegular.plus),
+                icon: const Icon(UnipageIcons.plus),
                 label: const Text('加一门课'),
               ),
             );
@@ -2145,7 +2912,7 @@ class _ReviewPageState extends State<ReviewPage> {
                     const Spacer(),
                     IconButton(
                       tooltip: '删掉这条',
-                      icon: const Icon(PhosphorRegular.x, size: 18),
+                      icon: const Icon(UnipageIcons.close, size: 18),
                       onPressed: () => setState(() => _rows.removeAt(i)),
                     ),
                   ],
@@ -2189,7 +2956,7 @@ class _ReviewPageState extends State<ReviewPage> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Icon(
-                                  PhosphorRegular.warning,
+                                  UnipageIcons.warning,
                                   size: AppSizes.iconSm,
                                   color: warning.onWarningContainer,
                                 ),

@@ -1,15 +1,16 @@
 import 'dart:async';
-import 'icons/phosphor_icons.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/guide/quick_start_guide_host.dart';
-import '../features/home/home_page.dart';
 import '../features/onboarding/onboarding_page.dart';
+import 'app_shell.dart';
 import 'app_theme.dart';
+import 'icons/unipage_icons.dart';
 import 'providers.dart';
 import 'route_observer.dart';
+import 'widgets/app_widgets.dart';
 
 class StudentOverviewApp extends ConsumerStatefulWidget {
   const StudentOverviewApp({super.key});
@@ -23,7 +24,7 @@ class _StudentOverviewAppState extends ConsumerState<StudentOverviewApp>
     with WidgetsBindingObserver {
   bool _firstOpenHandled = false;
 
-  /// 引导宿主需要拿 Navigator 来 push 课表页 / pop 回首页（见 R21 引导）。
+  /// 引导宿主需要拿 Navigator 来 push 课表/待办页（无壳层回退）与 pop 回首页。
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   @override
@@ -92,8 +93,8 @@ class _StudentOverviewAppState extends ConsumerState<StudentOverviewApp>
       debugShowCheckedModeBanner: false,
       navigatorKey: _navigatorKey,
       navigatorObservers: [appRouteObserver],
-      // R21：新手引导宿主盖在 Navigator 之上（遮罩 + 分步卡片），
-      // 不改启动逻辑 / 主题 / 本地化 / home 路由三态。
+      // R21：新手引导宿主盖在 Navigator 之上（遮罩 + 分步卡片）；
+      // R28 2B：引导在五 Tab 壳层上按 Tab 切换（无壳层时回退 push）。
       builder: (context, child) => QuickStartGuideHost(
         navigatorKey: _navigatorKey,
         child: child ?? const SizedBox.shrink(),
@@ -102,16 +103,15 @@ class _StudentOverviewAppState extends ConsumerState<StudentOverviewApp>
       locale: const Locale('zh', 'CN'),
       supportedLocales: const [Locale('zh', 'CN')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      // R20：设计 tokens + 亮/暗两套主题（品牌色 #D2503C 作 seed/装饰，
-      // 交互主色用同色系可读加深/提亮，见 design_tokens.dart）。
+      // R28 2B：Mochi 单主题 + 亮/暗两套 ThemeData（themeMode: system 保留）。
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: ThemeMode.system,
       home: profile.when(
         loading: () => const _Splash(),
         error: (e, _) => _StartupError(error: e),
-        // 没有档案 = 还没引导过
-        data: (p) => p == null ? const OnboardingPage() : const HomePage(),
+        // 没有档案 = 还没引导过；有档案 = 五 Tab 壳层（今天为默认 Tab）。
+        data: (p) => p == null ? const OnboardingPage() : const AppShell(),
       ),
     );
   }
@@ -137,16 +137,11 @@ class _StartupError extends StatelessWidget {
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(PhosphorRegular.warningCircle, size: 40),
-              const SizedBox(height: 12),
-              const Text('启动失败', style: TextStyle(fontSize: 18)),
-              const SizedBox(height: 8),
-              // 只给类型，不把堆栈丢给用户
-              Text('${error.runtimeType}', textAlign: TextAlign.center),
-            ],
+          child: EmptyState(
+            icon: UnipageIcons.warning,
+            title: '启动失败',
+            message: '${error.runtimeType}',
+            compact: true,
           ),
         ),
       ),

@@ -1,47 +1,65 @@
 import 'package:material_ui/material_ui.dart';
 
-/// R20 设计令牌：颜色、间距、圆角、字阶、卡片层级与动效。
+/// R28 阶段二 2B 设计令牌：**Mochi 默认方向**（单主题，替换 R20/R23 的 B 晨光青绿）。
 ///
-/// 原则见 `docs/ui/motion-decisions.md` 与根目录 `DESIGN.md`：
-/// - 品牌色 `#D2503C` 是 seed 与装饰色；亮色主题里「可当文字/按钮底」的主色
-///   用同色系加深的 `brandDark`（与白字 5.41:1），暗色主题用提亮的
-///   `brandLight`（与深色面 8.4:1），保证正文/交互文字 ≥ 4.5:1。
-/// - 页面 = 画布（canvas），卡片 = 纸面（card），卡片里的胶囊/输入框 = 太阳底
-///   （sunken）。三层用显式色值，不依赖 M3 动态取色。
+/// 唯一来源：`协作/r28-design/stage2/_shared/base.css` 的亮/暗变量（逐项落到
+/// [MochiColors] / [AppThemeTokens]）。口径：
+/// - 亮：画布 `#F2F4F9`、卡 `#FFFFFF`、卡内二级 `#F7F8FB`、主色 `#3C6CF5`、
+///   主容器 `#E4EBFF`、正文 `#1C1C1E`、次文 `#6E6E73`、分隔 `#E5E5EA`；
+/// - 暗：画布 `#000000`、卡 `#1C1C1E`、二级 `#2C2C2E`、分隔 `#3A3A3C`、
+///   主色 `#7EA2FF`、主容器 `#26345B`、正文 `#FFFFFF`、次文 `#98989F`、
+///   主按钮 `#7EA2FF` 底 + `#0A1020` 字（7.67:1）。
+/// - 形：26dp 分组卡、同心 inner = outer − inset（≥4dp）、28dp 图标块 6.25dp、
+///   底栏 32dp 外框 + 同心选中胶囊 + raised 双层柔影；正文卡片/行/按钮/分段
+///   无阴影无描边（阴影白名单：底栏、浮层、FAB、菜单、Toast、开关拇指）。
+/// - 字阶：页面大标题 32/700、行标题 13.5/600、副文 11/400、天气数字 42/700；
+///   中文继续系统字体，不引西文字体包。
+///
+/// 兼容说明：R20–R23 的公开名（[AppColors]、[AppRadius]、[AppRadii.freshMorningTeal]、
+/// [AppShadows.lightCard]、[AppThemeBundles.freshMorningTeal] 等）保留为迁移别名，
+/// 数值全部切到 Mochi；新代码优先用 [MochiColors] / [AppThemeTokens]。
+/// 可访问性微调（与 2A 说明一致）：橙块底 `#F2994A → #D97706`（白图标 3.19:1），
+/// 亮色 `redInk` 由 `#C93A31` 微调为 `#BE332B`（red-soft 上 4.99:1）。
 abstract final class AppColors {
-  /// 品牌色（沿用晨报 PDF 的 #D2503C；B 方案里作「暖签名」，非主色）。
-  static const Color brand = Color(0xFFD2503C);
+  /// 品牌色：Mochi 靛蓝（与主色同色；旧「暖签名」不再使用）。
+  static const Color brand = Color(0xFF3C6CF5);
 
-  // ---- 亮色（B 晨光青绿）----
-  static const Color lightCanvas = Color(0xFFF2F7F3);
+  // ---- 亮色（Mochi）----
+  static const Color lightCanvas = Color(0xFFF2F4F9);
   static const Color lightCard = Color(0xFFFFFFFF);
-  static const Color lightSunken = Color(0xFFE5F0E9);
-  static const Color lightOn = Color(0xFF10231E);
-  static const Color lightOnVariant = Color(0xFF486056);
-  static const Color lightOutline = Color(0xFF7B9186);
-  static const Color lightOutlineVariant = Color(0xFFCFE0D6);
-  static const Color lightPrimary = Color(0xFF0E6E63);
-  static const Color lightPrimaryContainer = Color(0xFFD2EFE7);
-  static const Color lightOnPrimaryContainer = Color(0xFF073B34);
+  static const Color lightCard2 = Color(0xFFF7F8FB);
+  static const Color lightSunken = Color(0xFFEEF1F6);
+  static const Color lightOn = Color(0xFF1C1C1E);
+  static const Color lightOnVariant = Color(0xFF6E6E73);
+  static const Color lightOnTertiary = Color(0xFF9A9AA1);
+  static const Color lightOutline = Color(0xFF9A9AA1);
+  static const Color lightOutlineVariant = Color(0xFFE5E5EA);
+  static const Color lightPrimary = Color(0xFF3C6CF5);
+  static const Color lightPrimary2 = Color(0xFF2F58CF);
+  static const Color lightPrimaryContainer = Color(0xFFE4EBFF);
+  static const Color lightOnPrimaryContainer = Color(0xFF1F3A93);
 
-  // ---- 暗色（B 晨光青绿 · 深青墨）----
-  static const Color darkCanvas = Color(0xFF0C1412);
-  static const Color darkCard = Color(0xFF141F1C);
-  static const Color darkSunken = Color(0xFF1B2B26);
-  static const Color darkOn = Color(0xFFE9F3EE);
-  static const Color darkOnVariant = Color(0xFFB1C6BB);
-  static const Color darkOutline = Color(0xFF7D9489);
-  static const Color darkOutlineVariant = Color(0xFF2A3C35);
-  static const Color darkPrimary = Color(0xFF7BD6BF);
-  static const Color darkPrimaryContainer = Color(0xFF145046);
-  static const Color darkOnPrimaryContainer = Color(0xFFC7F4E8);
+  // ---- 暗色（Mochi）----
+  static const Color darkCanvas = Color(0xFF000000);
+  static const Color darkCard = Color(0xFF1C1C1E);
+  static const Color darkCard2 = Color(0xFF2C2C2E);
+  static const Color darkSunken = Color(0xFF2C2C2E);
+  static const Color darkOn = Color(0xFFFFFFFF);
+  static const Color darkOnVariant = Color(0xFF98989F);
+  static const Color darkOnTertiary = Color(0xFF6E6E73);
+  static const Color darkOutline = Color(0xFF6E6E73);
+  static const Color darkOutlineVariant = Color(0xFF3A3A3C);
+  static const Color darkPrimary = Color(0xFF7EA2FF);
+  static const Color darkPrimary2 = Color(0xFFA9C0FF);
+  static const Color darkPrimaryContainer = Color(0xFF26345B);
+  static const Color darkOnPrimaryContainer = Color(0xFFDCE6FF);
 
-  /// 亮/暗两套 ColorScheme：返回**默认主题包**（B 晨光青绿）的色板数据。
+  /// 亮/暗两套 ColorScheme：返回**默认主题包**（Mochi）的色板数据。
   ///
   /// 新代码请从 [AppThemeTokens]（ThemeExtension）或 `Theme.of(context)` 取色；
   /// 这里保留给旧引用/测试与主题包的默认值对照。
   static ColorScheme colorScheme(Brightness brightness) =>
-      AppThemeBundles.freshMorningTeal.specFor(brightness).scheme;
+      AppThemeBundles.mochi.specFor(brightness).scheme;
 
   /// 当前主题的卡片/纸面颜色。
   static Color cardOf(BuildContext context) =>
@@ -60,6 +78,234 @@ abstract final class AppColors {
       Theme.of(context).colorScheme.primary;
 }
 
+/// Mochi 全量色板：`_shared/base.css` 的亮/暗变量逐项落表（唯一来源）。
+///
+/// 组件通过 `AppThemeTokens.of(context).mochi` 读取；不要在页面里硬编码色值。
+/// 6 个实心图标块（蓝/橙/绿/紫/红/灰）上的白图标对比度均 ≥ 3.0:1；橙块用
+/// 可访问的 `#D97706`，`#F2994A` 仅作非图标装饰（[orangeDecor]）。
+@immutable
+class MochiColors {
+  const MochiColors({
+    required this.canvas,
+    required this.card,
+    required this.card2,
+    required this.ink,
+    required this.ink2,
+    required this.ink3,
+    required this.divider,
+    required this.track,
+    required this.segOn,
+    required this.primary,
+    required this.primary2,
+    required this.primaryText,
+    required this.primaryContainer,
+    required this.onPrimary,
+    required this.secondaryBtn,
+    required this.orange,
+    required this.orangeInk,
+    required this.green,
+    required this.greenInk,
+    required this.purple,
+    required this.purpleInk,
+    required this.red,
+    required this.redInk,
+    required this.slate,
+    required this.orangeSoft,
+    required this.greenSoft,
+    required this.purpleSoft,
+    required this.redSoft,
+    required this.slateSoft,
+    required this.blueSoft,
+    required this.navBg,
+    required this.weatherOuter,
+    required this.weatherInner,
+    required this.switchOff,
+    required this.switchOn,
+    required this.toastBg,
+    required this.toastFg,
+    required this.iconBlue,
+    required this.iconOrange,
+    required this.iconGreen,
+    required this.iconPurple,
+    required this.iconRed,
+    required this.iconSlate,
+    required this.onIconBlock,
+    required this.orangeDecor,
+    required this.navShadow,
+  });
+
+  // 基础（base.css `:root` / `.phone.dark`）
+  final Color canvas;
+  final Color card;
+  final Color card2;
+  final Color ink;
+  final Color ink2;
+  final Color ink3;
+  final Color divider;
+  final Color track;
+  final Color segOn;
+  final Color primary;
+  final Color primary2;
+  final Color primaryText;
+  final Color primaryContainer;
+  final Color onPrimary;
+  final Color secondaryBtn;
+  final Color orange;
+  final Color orangeInk;
+  final Color green;
+  final Color greenInk;
+  final Color purple;
+  final Color purpleInk;
+  final Color red;
+  final Color redInk;
+  final Color slate;
+  final Color orangeSoft;
+  final Color greenSoft;
+  final Color purpleSoft;
+  final Color redSoft;
+  final Color slateSoft;
+  final Color blueSoft;
+  final Color navBg;
+  final Color weatherOuter;
+  final Color weatherInner;
+  final Color switchOff;
+  final Color switchOn;
+  final Color toastBg;
+  final Color toastFg;
+
+  // 6 个实心图标块 + 白图标（6 色块对比度单测锁住 ≥ 3.0）
+  final Color iconBlue;
+  final Color iconOrange;
+  final Color iconGreen;
+  final Color iconPurple;
+  final Color iconRed;
+  final Color iconSlate;
+  final Color onIconBlock;
+  final Color orangeDecor;
+
+  final List<BoxShadow> navShadow;
+
+  static const MochiColors light = MochiColors(
+    canvas: Color(0xFFF2F4F9),
+    card: Color(0xFFFFFFFF),
+    card2: Color(0xFFF7F8FB),
+    ink: Color(0xFF1C1C1E),
+    ink2: Color(0xFF6E6E73),
+    ink3: Color(0xFF9A9AA1),
+    divider: Color(0xFFE5E5EA),
+    track: Color(0xFFEEF1F6),
+    segOn: Color(0xFFFFFFFF),
+    primary: Color(0xFF3C6CF5),
+    primary2: Color(0xFF2F58CF),
+    primaryText: Color(0xFF3C6CF5),
+    primaryContainer: Color(0xFFE4EBFF),
+    onPrimary: Color(0xFFFFFFFF),
+    secondaryBtn: Color(0xFFE9EDF4),
+    orange: Color(0xFFF2994A),
+    orangeInk: Color(0xFFA85714),
+    green: Color(0xFF34A853),
+    greenInk: Color(0xFF1F7A37),
+    purple: Color(0xFF8B5CF6),
+    purpleInk: Color(0xFF6E45D9),
+    red: Color(0xFFFF453A),
+    redInk: Color(0xFFBE332B),
+    slate: Color(0xFF8E8E93),
+    orangeSoft: Color(0xFFFEF1E4),
+    greenSoft: Color(0xFFE9F6EC),
+    purpleSoft: Color(0xFFF1ECFE),
+    redSoft: Color(0xFFFFECEA),
+    slateSoft: Color(0xFFF0F1F4),
+    blueSoft: Color(0xFFE4EBFF),
+    navBg: Color(0xFFFFFFFF),
+    weatherOuter: Color(0xFFE4EBFF),
+    weatherInner: Color(0xFFFFFFFF),
+    switchOff: Color(0xFFE3E6EC),
+    switchOn: Color(0xFF34A853),
+    toastBg: Color(0xFF1C1C1E),
+    toastFg: Color(0xFFFFFFFF),
+    iconBlue: Color(0xFF3C6CF5),
+    iconOrange: Color(0xFFD97706),
+    iconGreen: Color(0xFF34A853),
+    iconPurple: Color(0xFF8B5CF6),
+    iconRed: Color(0xFFFF453A),
+    iconSlate: Color(0xFF8E8E93),
+    onIconBlock: Color(0xFFFFFFFF),
+    orangeDecor: Color(0xFFF2994A),
+    navShadow: [
+      BoxShadow(
+        color: Color(0x1A1C1C1E),
+        blurRadius: 28,
+        offset: Offset(0, -8),
+      ),
+      BoxShadow(
+        color: Color(0x081C1C1E),
+        blurRadius: 0,
+        offset: Offset(0, -1),
+      ),
+    ],
+  );
+
+  static const MochiColors dark = MochiColors(
+    canvas: Color(0xFF000000),
+    card: Color(0xFF1C1C1E),
+    card2: Color(0xFF2C2C2E),
+    ink: Color(0xFFFFFFFF),
+    ink2: Color(0xFF98989F),
+    ink3: Color(0xFF6E6E73),
+    divider: Color(0xFF3A3A3C),
+    track: Color(0xFF2C2C2E),
+    segOn: Color(0xFF3D3D41),
+    primary: Color(0xFF7EA2FF),
+    primary2: Color(0xFFA9C0FF),
+    primaryText: Color(0xFF9DB7FF),
+    primaryContainer: Color(0xFF26345B),
+    onPrimary: Color(0xFF0A1020),
+    secondaryBtn: Color(0xFF2C2C2E),
+    orange: Color(0xFFF2994A),
+    orangeInk: Color(0xFFFFB570),
+    green: Color(0xFF34A853),
+    greenInk: Color(0xFF7BD894),
+    purple: Color(0xFF8B5CF6),
+    purpleInk: Color(0xFFB49BFF),
+    red: Color(0xFFFF453A),
+    redInk: Color(0xFFFF8078),
+    slate: Color(0xFF8E8E93),
+    orangeSoft: Color(0xFF3A2A1D),
+    greenSoft: Color(0xFF1D3325),
+    purpleSoft: Color(0xFF2F2649),
+    redSoft: Color(0xFF3B2320),
+    slateSoft: Color(0xFF2C2C2E),
+    blueSoft: Color(0xFF22304F),
+    navBg: Color(0xFF1C1C1E),
+    weatherOuter: Color(0xFF1E2A46),
+    weatherInner: Color(0xFF1C1C1E),
+    switchOff: Color(0xFF3A3A3C),
+    switchOn: Color(0xFF4BBE63),
+    toastBg: Color(0xFF2C2C2E),
+    toastFg: Color(0xFFFFFFFF),
+    iconBlue: Color(0xFF3C6CF5),
+    iconOrange: Color(0xFFD97706),
+    iconGreen: Color(0xFF34A853),
+    iconPurple: Color(0xFF8B5CF6),
+    iconRed: Color(0xFFFF453A),
+    iconSlate: Color(0xFF8E8E93),
+    onIconBlock: Color(0xFFFFFFFF),
+    orangeDecor: Color(0xFFF2994A),
+    navShadow: [
+      BoxShadow(
+        color: Color(0x8C000000),
+        blurRadius: 30,
+        offset: Offset(0, -10),
+      ),
+      BoxShadow(
+        color: Color(0x0AFFFFFF),
+        blurRadius: 0,
+        offset: Offset(0, -1),
+      ),
+    ],
+  );
+}
+
 /// 间距标尺 4 / 8 / 12 / 16 / 20 / 24（只允许用这些档位，见 DESIGN.md）。
 abstract final class AppSpacing {
   static const double xs = 4;
@@ -75,17 +321,15 @@ abstract final class AppSpacing {
   /// 两个大分区之间的留白。
   static const double section = 24;
 
-  static const EdgeInsets pagePadding = EdgeInsets.fromLTRB(page, 12, page, 32);
-  static const EdgeInsets cardPadding =
-      EdgeInsets.all(lg); // 16，常规卡片内边距
-  static const EdgeInsets cardPaddingWide =
-      EdgeInsets.all(xl); // 20，首页主卡内边距
+  static const EdgeInsets pagePadding = EdgeInsets.fromLTRB(page, 8, page, 24);
+  static const EdgeInsets cardPadding = EdgeInsets.all(14);
+  static const EdgeInsets cardPaddingWide = EdgeInsets.all(16);
 }
 
-/// 一套主题包的圆角数据（B：8 / 14 / 20 / 24 / 28 / 999）。
+/// 一套主题包的圆角数据（Mochi：8 / 12 / 16 / 20 / 28 / 999）。
 ///
-/// 组件通过 [AppThemeTokens.of] 读取（可随主题包切换）；[AppRadius] 保留为
-/// 默认主题包 B 的兼容常量，供旧引用与单测对照。
+/// 分组卡 26 走组件形态 [AppComponentShapes.cardRadius]；同心圆角用
+/// `inner = outer - inset`（下限 4dp），见 [AppRadius.innerOf]。
 @immutable
 class AppRadii {
   const AppRadii({
@@ -104,14 +348,17 @@ class AppRadii {
   final double sheet;
   final double pill;
 
-  static const AppRadii freshMorningTeal = AppRadii(
+  static const AppRadii mochi = AppRadii(
     sm: 8,
-    md: 14,
-    lg: 20,
-    xl: 24,
+    md: 12,
+    lg: 16,
+    xl: 20,
     sheet: 28,
     pill: 999,
   );
+
+  /// 旧名兼容：同 [mochi]。
+  static const AppRadii freshMorningTeal = mochi;
 
   BorderRadius get smAll => BorderRadius.all(Radius.circular(sm));
   BorderRadius get mdAll => BorderRadius.all(Radius.circular(md));
@@ -152,22 +399,32 @@ class AppRadii {
   }
 }
 
-/// 兼容别名：默认主题包 B 的圆角常量（旧引用/测试；新代码从 [AppThemeTokens] 取）。
+/// 兼容别名：默认主题包（Mochi）的圆角常量（旧引用/测试；新代码从 [AppThemeTokens] 取）。
 abstract final class AppRadius {
   static const double sm = 8;
-  static const double md = 14;
-  static const double lg = 20;
-  static const double xl = 24;
+  static const double md = 12;
+  static const double lg = 16;
+  static const double xl = 20;
   static const double sheet = 28;
   static const double pill = 999;
+
+  /// Mochi 分组卡 26dp（与 [AppComponentShapes.cardRadius] 一致）。
+  static const double card = 26;
 
   static const BorderRadius smAll = BorderRadius.all(Radius.circular(sm));
   static const BorderRadius mdAll = BorderRadius.all(Radius.circular(md));
   static const BorderRadius lgAll = BorderRadius.all(Radius.circular(lg));
   static const BorderRadius xlAll = BorderRadius.all(Radius.circular(xl));
+  static const BorderRadius cardAll = BorderRadius.all(Radius.circular(card));
   static const BorderRadius sheetTop =
       BorderRadius.vertical(top: Radius.circular(sheet));
   static const BorderRadius pillAll = BorderRadius.all(Radius.circular(pill));
+
+  /// 同心圆角：`inner = outer − inset`，下限 4dp（Mochi 几何口径）。
+  static double innerOf(double outer, double inset) {
+    final v = outer - inset;
+    return v < 4 ? 4 : v;
+  }
 }
 
 /// 尺寸常量：图标、触控目标、卡片内边距、描边。
@@ -176,50 +433,92 @@ abstract final class AppSizes {
   static const double iconMd = 20;
   static const double iconLg = 24;
 
-  /// 触控目标最小边长（手势技能：≥ 44）。
-  static const double touchTarget = 44;
+  /// 触控目标最小边长（无死按钮：图标/按钮/Chip 热区 ≥ 48dp）。
+  static const double touchTarget = 48;
 
   /// 常规按钮高度。
-  static const double buttonHeight = 44;
+  static const double buttonHeight = 46;
 
   static const double border = 1;
   static const double appBarHeight = 56;
   static const double emptyIconBox = 56;
+
+  // ---- Mochi 几何 ----
+  /// 分组卡 26dp。
+  static const double cardRadius = 26;
+
+  /// 彩色图标块：28dp，圆角 6.25dp，白图标 16dp。
+  static const double iconBlock = 28;
+  static const double iconBlockRadius = 6.25;
+  static const double iconBlockIcon = 16;
+
+  /// 48dp 软色 hero 块（如天气图标、空态图标）：圆角 16，图标 27–28。
+  static const double heroIconBlock = 48;
+  static const double heroIconBlockRadius = 16;
+  static const double heroIconBlockIcon = 27;
+
+  /// 行高 ≥ 52dp（列表行）。
+  static const double rowMinHeight = 52;
+
+  /// 底栏：总高 80dp，32dp 外框圆角，选中胶囊 58×32。
+  static const double navHeight = 80;
+  static const double navOuterRadius = 32;
+  static const double navCapsuleWidth = 58;
+  static const double navCapsuleHeight = 32;
+
+  /// 页面左右边距。
+  static const double pageHPad = 16;
 }
 
-/// 卡片层级（默认主题包 B）：亮色用一组柔和两层影（0 6 20 8% + 0 1 2 4%），
-/// 暗色只用描边（阴影在深色不可见）。新代码从 [AppThemeTokens.cardShadows] 取。
+/// 阴影白名单（Mochi）：正文卡片 / 行 / 按钮 / 分段**无阴影、无描边**；
+/// 阴影只允许出现在底栏、浮层外框、FAB、菜单、Toast、开关拇指。
 abstract final class AppShadows {
-  static const List<BoxShadow> lightCard = [
-    BoxShadow(
-      color: Color(0x1410231E),
-      blurRadius: 20,
-      offset: Offset(0, 6),
-    ),
-    BoxShadow(
-      color: Color(0x0A10231E),
-      blurRadius: 2,
-      offset: Offset(0, 1),
-    ),
+  static const List<BoxShadow> none = <BoxShadow>[];
+
+  /// 兼容旧名：Mochi 卡片不再投影（空列表）。
+  static const List<BoxShadow> lightCard = <BoxShadow>[];
+
+  /// 底栏（raised 双层柔影）；亮/暗分别取 [MochiColors.navShadow]。
+  static const List<BoxShadow> navLight = [
+    BoxShadow(color: Color(0x1A1C1C1E), blurRadius: 28, offset: Offset(0, -8)),
+    BoxShadow(color: Color(0x081C1C1E), blurRadius: 0, offset: Offset(0, -1)),
+  ];
+  static const List<BoxShadow> navDark = [
+    BoxShadow(color: Color(0x8C000000), blurRadius: 30, offset: Offset(0, -10)),
+    BoxShadow(color: Color(0x0AFFFFFF), blurRadius: 0, offset: Offset(0, -1)),
   ];
 
-  static const List<BoxShadow> none = [];
+  /// 浮层外框 / 菜单 / Toast / FAB（同属白名单）。
+  static const List<BoxShadow> overlay = [
+    BoxShadow(color: Color(0x291C1C1E), blurRadius: 32, offset: Offset(0, 12)),
+  ];
+  static const List<BoxShadow> fab = [
+    BoxShadow(color: Color(0x473C6CF5), blurRadius: 20, offset: Offset(0, 8)),
+  ];
+  static const List<BoxShadow> toast = [
+    BoxShadow(color: Color(0x2E000000), blurRadius: 24, offset: Offset(0, 8)),
+  ];
+  static const List<BoxShadow> switchThumb = [
+    BoxShadow(color: Color(0x26000000), blurRadius: 4, offset: Offset(0, 1)),
+  ];
 }
 
-/// 主题包携带的阴影规范（亮色卡片影；暗色为空列表）。
+/// 主题包携带的阴影规范（亮色卡片影；Mochi 卡片为空列表）。
 @immutable
 class AppShadowSpec {
   const AppShadowSpec({required this.card});
 
   final List<BoxShadow> card;
 
-  static const AppShadowSpec freshMorningTeal =
-      AppShadowSpec(card: AppShadows.lightCard);
+  static const AppShadowSpec mochi = AppShadowSpec(card: AppShadows.none);
+  static const AppShadowSpec freshMorningTeal = mochi;
 }
 
-/// 语义状态色（成功 / 警告 / 危险 / 信息），通过 [ThemeExtension] 随亮暗切换。
+/// 语义状态色（成功 / 警告 / 危险 / 信息 + 橙绿紫红灰软色），随亮暗切换。
 ///
-/// 用法：`AppSemanticColors.of(context).danger`；不要直接写死红/绿/黄。
+/// 用法：`AppSemanticColors.of(context).greenInk`；不要直接写死红/绿/黄。
+/// 新字段带默认值（亮色值）以保持迁移期构造兼容；[AppSemanticColors.dark]
+/// 显式给出暗色值。
 @immutable
 class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
   const AppSemanticColors({
@@ -235,6 +534,21 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     required this.info,
     required this.infoContainer,
     required this.onInfoContainer,
+    this.orange = const Color(0xFFF2994A),
+    this.orangeSoft = const Color(0xFFFEF1E4),
+    this.orangeInk = const Color(0xFFA85714),
+    this.green = const Color(0xFF34A853),
+    this.greenSoft = const Color(0xFFE9F6EC),
+    this.greenInk = const Color(0xFF1F7A37),
+    this.purple = const Color(0xFF8B5CF6),
+    this.purpleSoft = const Color(0xFFF1ECFE),
+    this.purpleInk = const Color(0xFF6E45D9),
+    this.red = const Color(0xFFFF453A),
+    this.redSoft = const Color(0xFFFFECEA),
+    this.redInk = const Color(0xFFBE332B),
+    this.slate = const Color(0xFF8E8E93),
+    this.slateSoft = const Color(0xFFF0F1F4),
+    this.blueSoft = const Color(0xFFE4EBFF),
   });
 
   final Color success;
@@ -250,34 +564,66 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
   final Color infoContainer;
   final Color onInfoContainer;
 
+  // Mochi 扩展：6 色 + 软底 + 可读文字 ink（软底上 ≥ 4.5:1）。
+  final Color orange;
+  final Color orangeSoft;
+  final Color orangeInk;
+  final Color green;
+  final Color greenSoft;
+  final Color greenInk;
+  final Color purple;
+  final Color purpleSoft;
+  final Color purpleInk;
+  final Color red;
+  final Color redSoft;
+  final Color redInk;
+  final Color slate;
+  final Color slateSoft;
+  final Color blueSoft;
+
   static const AppSemanticColors light = AppSemanticColors(
-    success: Color(0xFF2E6F45),
-    successContainer: Color(0xFFDFF0E3),
-    onSuccessContainer: Color(0xFF12351D),
-    warning: Color(0xFF8A5A00),
-    warningContainer: Color(0xFFF8ECCB),
-    onWarningContainer: Color(0xFF3D2A00),
-    danger: Color(0xFFB3261E),
-    dangerContainer: Color(0xFFFBE7E5),
-    onDangerContainer: Color(0xFF410E0B),
-    info: Color(0xFF25618C),
-    infoContainer: Color(0xFFE0EDF8),
-    onInfoContainer: Color(0xFF0B2940),
+    success: Color(0xFF1F7A37),
+    successContainer: Color(0xFFE9F6EC),
+    onSuccessContainer: Color(0xFF14532A),
+    warning: Color(0xFFA85714),
+    warningContainer: Color(0xFFFEF1E4),
+    onWarningContainer: Color(0xFF7A3E0C),
+    danger: Color(0xFFBE332B),
+    dangerContainer: Color(0xFFFFECEA),
+    onDangerContainer: Color(0xFF8E241D),
+    info: Color(0xFF2F58CF),
+    infoContainer: Color(0xFFE4EBFF),
+    onInfoContainer: Color(0xFF1F3A93),
   );
 
   static const AppSemanticColors dark = AppSemanticColors(
-    success: Color(0xFF8BD59B),
-    successContainer: Color(0xFF1E3B28),
-    onSuccessContainer: Color(0xFFCBEFD4),
-    warning: Color(0xFFF0C36A),
-    warningContainer: Color(0xFF45330D),
-    onWarningContainer: Color(0xFFFFE7B8),
-    danger: Color(0xFFFF9A90),
-    dangerContainer: Color(0xFF4A1512),
+    success: Color(0xFF7BD894),
+    successContainer: Color(0xFF1D3325),
+    onSuccessContainer: Color(0xFFC9F2D4),
+    warning: Color(0xFFFFB570),
+    warningContainer: Color(0xFF3A2A1D),
+    onWarningContainer: Color(0xFFFFE0C4),
+    danger: Color(0xFFFF8078),
+    dangerContainer: Color(0xFF3B2320),
     onDangerContainer: Color(0xFFFFDAD6),
-    info: Color(0xFF9CC9F0),
-    infoContainer: Color(0xFF14354E),
-    onInfoContainer: Color(0xFFD5E8FF),
+    info: Color(0xFF9DB7FF),
+    infoContainer: Color(0xFF26345B),
+    onInfoContainer: Color(0xFFDCE6FF),
+    orange: Color(0xFFF2994A),
+    orangeSoft: Color(0xFF3A2A1D),
+    orangeInk: Color(0xFFFFB570),
+    green: Color(0xFF34A853),
+    greenSoft: Color(0xFF1D3325),
+    greenInk: Color(0xFF7BD894),
+    purple: Color(0xFF8B5CF6),
+    purpleSoft: Color(0xFF2F2649),
+    purpleInk: Color(0xFFB49BFF),
+    red: Color(0xFFFF453A),
+    redSoft: Color(0xFF3B2320),
+    redInk: Color(0xFFFF8078),
+    slate: Color(0xFF8E8E93),
+    slateSoft: Color(0xFF2C2C2E),
+    blueSoft: Color(0xFF22304F),
   );
 
   static AppSemanticColors of(BuildContext context) {
@@ -300,6 +646,21 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     Color? info,
     Color? infoContainer,
     Color? onInfoContainer,
+    Color? orange,
+    Color? orangeSoft,
+    Color? orangeInk,
+    Color? green,
+    Color? greenSoft,
+    Color? greenInk,
+    Color? purple,
+    Color? purpleSoft,
+    Color? purpleInk,
+    Color? red,
+    Color? redSoft,
+    Color? redInk,
+    Color? slate,
+    Color? slateSoft,
+    Color? blueSoft,
   }) {
     return AppSemanticColors(
       success: success ?? this.success,
@@ -314,6 +675,21 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
       info: info ?? this.info,
       infoContainer: infoContainer ?? this.infoContainer,
       onInfoContainer: onInfoContainer ?? this.onInfoContainer,
+      orange: orange ?? this.orange,
+      orangeSoft: orangeSoft ?? this.orangeSoft,
+      orangeInk: orangeInk ?? this.orangeInk,
+      green: green ?? this.green,
+      greenSoft: greenSoft ?? this.greenSoft,
+      greenInk: greenInk ?? this.greenInk,
+      purple: purple ?? this.purple,
+      purpleSoft: purpleSoft ?? this.purpleSoft,
+      purpleInk: purpleInk ?? this.purpleInk,
+      red: red ?? this.red,
+      redSoft: redSoft ?? this.redSoft,
+      redInk: redInk ?? this.redInk,
+      slate: slate ?? this.slate,
+      slateSoft: slateSoft ?? this.slateSoft,
+      blueSoft: blueSoft ?? this.blueSoft,
     );
   }
 
@@ -336,33 +712,48 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
       info: Color.lerp(info, other.info, t)!,
       infoContainer: Color.lerp(infoContainer, other.infoContainer, t)!,
       onInfoContainer: Color.lerp(onInfoContainer, other.onInfoContainer, t)!,
+      orange: Color.lerp(orange, other.orange, t)!,
+      orangeSoft: Color.lerp(orangeSoft, other.orangeSoft, t)!,
+      orangeInk: Color.lerp(orangeInk, other.orangeInk, t)!,
+      green: Color.lerp(green, other.green, t)!,
+      greenSoft: Color.lerp(greenSoft, other.greenSoft, t)!,
+      greenInk: Color.lerp(greenInk, other.greenInk, t)!,
+      purple: Color.lerp(purple, other.purple, t)!,
+      purpleSoft: Color.lerp(purpleSoft, other.purpleSoft, t)!,
+      purpleInk: Color.lerp(purpleInk, other.purpleInk, t)!,
+      red: Color.lerp(red, other.red, t)!,
+      redSoft: Color.lerp(redSoft, other.redSoft, t)!,
+      redInk: Color.lerp(redInk, other.redInk, t)!,
+      slate: Color.lerp(slate, other.slate, t)!,
+      slateSoft: Color.lerp(slateSoft, other.slateSoft, t)!,
+      blueSoft: Color.lerp(blueSoft, other.blueSoft, t)!,
     );
   }
 }
 
 /// 一套主题包的字阶（字号数据；字重/行高在 [AppTypography] 统一）。
 ///
-/// B 晨光青绿：displayMedium 46、卡头（SectionHeader）18、正文 15、
-/// 按钮 labelLarge 13.5、胶囊 labelMedium 12.5、徽标/辅助 labelSmall 12。
+/// Mochi：页面大标题 32/700、天气数字 42/700、行标题 13.5/600、副文 11/400、
+/// 正文 13.5、按钮 13/600、徽标 10/600。
 @immutable
 class AppTypeSpec {
   const AppTypeSpec({
-    this.displayLarge = 48,
-    this.displayMedium = 46,
-    this.displaySmall = 34,
+    this.displayLarge = 32,
+    this.displayMedium = 42,
+    this.displaySmall = 30,
     this.headlineLarge = 28,
     this.headlineMedium = 26,
     this.headlineSmall = 22,
-    this.titleLarge = 20,
-    this.titleMedium = 16,
-    this.titleSmall = 14,
-    this.sectionTitle = 18,
-    this.bodyLarge = 15,
-    this.bodyMedium = 15,
-    this.bodySmall = 13,
-    this.labelLarge = 13.5,
-    this.labelMedium = 12.5,
-    this.labelSmall = 12,
+    this.titleLarge = 18,
+    this.titleMedium = 15.5,
+    this.titleSmall = 13.5,
+    this.sectionTitle = 13.5,
+    this.bodyLarge = 14.5,
+    this.bodyMedium = 13.5,
+    this.bodySmall = 11,
+    this.labelLarge = 13,
+    this.labelMedium = 11.5,
+    this.labelSmall = 10.5,
   });
 
   final double displayLarge;
@@ -385,17 +776,18 @@ class AppTypeSpec {
   final double labelMedium;
   final double labelSmall;
 
-  static const AppTypeSpec freshMorningTeal = AppTypeSpec();
+  static const AppTypeSpec mochi = AppTypeSpec();
+  static const AppTypeSpec freshMorningTeal = mochi;
 }
 
 /// 字阶：display / title / body / label 的 size / weight / height。
 ///
 /// 系统字体（不下载字体）。颜色显式给定，避免 `defaultTextTheme.merge` 把
-/// 未指定颜色的样式落回纯黑/纯白。[type] 是主题包的字阶数据（默认 B）。
+/// 未指定颜色的样式落回纯黑/纯白。[type] 是主题包的字阶数据（默认 Mochi）。
 abstract final class AppTypography {
   static TextTheme textTheme(
     ColorScheme scheme, [
-    AppTypeSpec type = AppTypeSpec.freshMorningTeal,
+    AppTypeSpec type = AppTypeSpec.mochi,
   ]) {
     final on = scheme.onSurface;
     final onVariant = scheme.onSurfaceVariant;
@@ -403,13 +795,15 @@ abstract final class AppTypography {
       displayLarge: TextStyle(
         fontSize: type.displayLarge,
         fontWeight: FontWeight.w700,
-        height: 1.05,
+        height: 1.15,
+        letterSpacing: 0.2,
         color: on,
       ),
       displayMedium: TextStyle(
         fontSize: type.displayMedium,
         fontWeight: FontWeight.w700,
         height: 1.05,
+        letterSpacing: -1.2,
         color: on,
       ),
       displaySmall: TextStyle(
@@ -445,7 +839,7 @@ abstract final class AppTypography {
       titleMedium: TextStyle(
         fontSize: type.titleMedium,
         fontWeight: FontWeight.w600,
-        height: 1.35,
+        height: 1.3,
         color: on,
       ),
       titleSmall: TextStyle(
@@ -457,13 +851,13 @@ abstract final class AppTypography {
       bodyLarge: TextStyle(
         fontSize: type.bodyLarge,
         fontWeight: FontWeight.w400,
-        height: 1.5,
+        height: 1.45,
         color: on,
       ),
       bodyMedium: TextStyle(
         fontSize: type.bodyMedium,
         fontWeight: FontWeight.w400,
-        height: 1.55,
+        height: 1.5,
         color: on,
       ),
       bodySmall: TextStyle(
@@ -475,26 +869,26 @@ abstract final class AppTypography {
       labelLarge: TextStyle(
         fontSize: type.labelLarge,
         fontWeight: FontWeight.w600,
-        height: 1.35,
+        height: 1.3,
         color: on,
       ),
       labelMedium: TextStyle(
         fontSize: type.labelMedium,
         fontWeight: FontWeight.w600,
-        height: 1.35,
+        height: 1.3,
         color: onVariant,
       ),
       labelSmall: TextStyle(
         fontSize: type.labelSmall,
-        fontWeight: FontWeight.w500,
-        height: 1.4,
+        fontWeight: FontWeight.w600,
+        height: 1.35,
         color: onVariant,
       ),
     );
   }
 }
 
-/// 动效令牌：三条 emil 曲线 + 时长档 + 按压/入场参数。
+/// 动效令牌：三条 emil 曲线 + 时长档 + 按压/入场参数（R26 沿用，不改口径）。
 ///
 /// - 进入/退出用 `easeOut`；屏幕内位移（换套、展开）用 `easeInOut`；
 ///   底部弹层用 `easeDrawer`。
@@ -569,7 +963,6 @@ abstract final class AppMotion {
       reduced(context) ? 0 : value;
 }
 
-
 /// 组件形态数据（圆角/描边）：随主题包切换，组件只读 [AppThemeTokens]。
 @immutable
 class AppComponentShapes {
@@ -597,23 +990,29 @@ class AppComponentShapes {
   final double badgeRadius;
   final double cardBorderWidth;
 
-  static const AppComponentShapes freshMorningTeal = AppComponentShapes(
-    cardRadius: 20,
-    buttonRadius: 14,
-    textButtonRadius: 8,
+  /// Mochi：26 卡 / 16 按钮 / 12 文本按钮 / 999 胶囊 / 14 输入框 / 26 对话框 /
+  /// 28 弹层 / 20 FAB / 999 徽标 / **0 描边**（正文卡片不描边）。
+  static const AppComponentShapes mochi = AppComponentShapes(
+    cardRadius: 26,
+    buttonRadius: 16,
+    textButtonRadius: 12,
     chipRadius: 999,
     inputRadius: 14,
-    dialogRadius: 20,
+    dialogRadius: 26,
     sheetRadius: 28,
     fabRadius: 20,
     badgeRadius: 999,
-    cardBorderWidth: 1,
+    cardBorderWidth: 0,
   );
+
+  static const AppComponentShapes freshMorningTeal = mochi;
 }
 
 /// 一套主题在某个亮度下的完整规格：色彩、语义色、圆角、阴影、字阶、组件形态。
 ///
 /// `AppThemeBundle` = 一个主题包的亮/暗两份 `AppThemeSpec`；`buildTheme` 只吃它。
+/// [mochi] 可空：迁移期旧测试构造 `AppThemeSpec` 时不传，按亮度回退到
+/// [MochiColors.light] / [MochiColors.dark]。
 @immutable
 class AppThemeSpec {
   const AppThemeSpec({
@@ -624,6 +1023,7 @@ class AppThemeSpec {
     required this.cardShadows,
     required this.type,
     required this.shapes,
+    this.mochi,
   });
 
   final Brightness brightness;
@@ -633,12 +1033,18 @@ class AppThemeSpec {
   final List<BoxShadow> cardShadows;
   final AppTypeSpec type;
   final AppComponentShapes shapes;
+
+  /// Mochi 全量色板（base.css 逐项）；缺省按亮度回退。
+  final MochiColors? mochi;
+
+  MochiColors get mochiColors =>
+      mochi ?? (brightness == Brightness.dark ? MochiColors.dark : MochiColors.light);
 }
 
 /// 主题包：一套风格的完整定义（id / 显示名 + 亮暗规格）。
 ///
-/// 本轮只实装 B `freshMorningTeal`，不提供切换入口/持久化；后续多主题时
-/// 增补 bundle 即可（页面/组件从 `Theme` / `AppThemeTokens` 取色、圆角、阴影、字阶）。
+/// R28 2B 起默认包 = **Mochi**（`mochi`）；`freshMorningTeal` 保留为迁移别名。
+/// 不提供切换入口/持久化；后续多主题时增补 bundle 即可。
 @immutable
 class AppThemeBundle {
   const AppThemeBundle({
@@ -657,110 +1063,116 @@ class AppThemeBundle {
       brightness == Brightness.dark ? dark : light;
 }
 
-/// 主题包注册表（当前仅 B）。
+/// 主题包注册表（当前仅 Mochi；旧名 `freshMorningTeal` 指向同一包）。
 abstract final class AppThemeBundles {
-  static const AppThemeBundle freshMorningTeal = AppThemeBundle(
-    id: 'fresh-morning-teal',
-    name: '晨光青绿',
+  static const AppThemeBundle mochi = AppThemeBundle(
+    id: 'mochi',
+    name: 'Mochi',
     light: AppThemeSpec(
       brightness: Brightness.light,
       scheme: ColorScheme(
         brightness: Brightness.light,
-        primary: Color(0xFF0E6E63),
+        primary: Color(0xFF3C6CF5),
         onPrimary: Color(0xFFFFFFFF),
-        primaryContainer: Color(0xFFD2EFE7),
-        onPrimaryContainer: Color(0xFF073B34),
-        secondary: Color(0xFFB8432F),
+        primaryContainer: Color(0xFFE4EBFF),
+        onPrimaryContainer: Color(0xFF1F3A93),
+        secondary: Color(0xFF8B5CF6),
         onSecondary: Color(0xFFFFFFFF),
-        secondaryContainer: Color(0xFFFBE3DC),
-        onSecondaryContainer: Color(0xFF47150C),
-        tertiary: Color(0xFF8F5E00),
+        secondaryContainer: Color(0xFFF1ECFE),
+        onSecondaryContainer: Color(0xFF4A2DA0),
+        tertiary: Color(0xFFD97706),
         onTertiary: Color(0xFFFFFFFF),
-        tertiaryContainer: Color(0xFFFBF0CE),
-        onTertiaryContainer: Color(0xFF3F2C00),
-        error: Color(0xFFB3261E),
+        tertiaryContainer: Color(0xFFFEF1E4),
+        onTertiaryContainer: Color(0xFF7A3E0C),
+        error: Color(0xFFBE332B),
         onError: Color(0xFFFFFFFF),
-        errorContainer: Color(0xFFFBE7E5),
-        onErrorContainer: Color(0xFF410E0B),
-        surface: Color(0xFFF2F7F3),
-        onSurface: Color(0xFF10231E),
-        surfaceDim: Color(0xFFE7F0EB),
+        errorContainer: Color(0xFFFFECEA),
+        onErrorContainer: Color(0xFF8E241D),
+        surface: Color(0xFFF2F4F9),
+        onSurface: Color(0xFF1C1C1E),
+        surfaceDim: Color(0xFFE9EDF4),
         surfaceBright: Color(0xFFFFFFFF),
         surfaceContainerLowest: Color(0xFFFFFFFF),
-        surfaceContainerLow: Color(0xFFF8FBF9),
-        surfaceContainer: Color(0xFFE5F0E9),
-        surfaceContainerHigh: Color(0xFFDAEAE2),
-        surfaceContainerHighest: Color(0xFFCFE3D8),
-        onSurfaceVariant: Color(0xFF486056),
-        outline: Color(0xFF7B9186),
-        outlineVariant: Color(0xFFCFE0D6),
+        surfaceContainerLow: Color(0xFFF7F8FB),
+        surfaceContainer: Color(0xFFEEF1F6),
+        surfaceContainerHigh: Color(0xFFE9EDF4),
+        surfaceContainerHighest: Color(0xFFE3E6EC),
+        onSurfaceVariant: Color(0xFF6E6E73),
+        outline: Color(0xFF9A9AA1),
+        outlineVariant: Color(0xFFE5E5EA),
         shadow: Color(0xFF000000),
         scrim: Color(0xFF000000),
-        inverseSurface: Color(0xFF0B4A42),
-        onInverseSurface: Color(0xFFF2FBF8),
-        inversePrimary: Color(0xFFFFD9A8),
+        inverseSurface: Color(0xFF1C1C1E),
+        onInverseSurface: Color(0xFFFFFFFF),
+        inversePrimary: Color(0xFF7EA2FF),
         surfaceTint: Color(0xFFFFFFFF),
       ),
       semantic: AppSemanticColors.light,
-      radii: AppRadii.freshMorningTeal,
-      cardShadows: AppShadows.lightCard,
-      type: AppTypeSpec.freshMorningTeal,
-      shapes: AppComponentShapes.freshMorningTeal,
+      radii: AppRadii.mochi,
+      cardShadows: AppShadows.none,
+      type: AppTypeSpec.mochi,
+      shapes: AppComponentShapes.mochi,
+      mochi: MochiColors.light,
     ),
     dark: AppThemeSpec(
       brightness: Brightness.dark,
       scheme: ColorScheme(
         brightness: Brightness.dark,
-        primary: Color(0xFF7BD6BF),
-        onPrimary: Color(0xFF04382F),
-        primaryContainer: Color(0xFF145046),
-        onPrimaryContainer: Color(0xFFC7F4E8),
-        secondary: Color(0xFFFF9A84),
-        onSecondary: Color(0xFF3F0E06),
-        secondaryContainer: Color(0xFF5A2016),
-        onSecondaryContainer: Color(0xFFFFDAD2),
-        tertiary: Color(0xFFF0C36A),
-        onTertiary: Color(0xFF3D2A00),
-        tertiaryContainer: Color(0xFF45330D),
-        onTertiaryContainer: Color(0xFFFFE7B8),
-        error: Color(0xFFFF9A90),
-        onError: Color(0xFF4A1512),
-        errorContainer: Color(0xFF4A1512),
+        primary: Color(0xFF7EA2FF),
+        onPrimary: Color(0xFF0A1020),
+        primaryContainer: Color(0xFF26345B),
+        onPrimaryContainer: Color(0xFFDCE6FF),
+        secondary: Color(0xFFB49BFF),
+        onSecondary: Color(0xFF1A1033),
+        secondaryContainer: Color(0xFF2F2649),
+        onSecondaryContainer: Color(0xFFE4DBFF),
+        tertiary: Color(0xFFFFB570),
+        onTertiary: Color(0xFF3A1E00),
+        tertiaryContainer: Color(0xFF3A2A1D),
+        onTertiaryContainer: Color(0xFFFFE0C4),
+        error: Color(0xFFFF8078),
+        onError: Color(0xFF3A0C08),
+        errorContainer: Color(0xFF3B2320),
         onErrorContainer: Color(0xFFFFDAD6),
-        surface: Color(0xFF0C1412),
-        onSurface: Color(0xFFE9F3EE),
-        surfaceDim: Color(0xFF0C1412),
-        surfaceBright: Color(0xFF1E302B),
-        surfaceContainerLowest: Color(0xFF141F1C),
-        surfaceContainerLow: Color(0xFF101A17),
-        surfaceContainer: Color(0xFF1B2B26),
-        surfaceContainerHigh: Color(0xFF223A33),
-        surfaceContainerHighest: Color(0xFF2A463E),
-        onSurfaceVariant: Color(0xFFB1C6BB),
-        outline: Color(0xFF7D9489),
-        outlineVariant: Color(0xFF2A3C35),
+        surface: Color(0xFF000000),
+        onSurface: Color(0xFFFFFFFF),
+        surfaceDim: Color(0xFF000000),
+        surfaceBright: Color(0xFF1C1C1E),
+        surfaceContainerLowest: Color(0xFF1C1C1E),
+        surfaceContainerLow: Color(0xFF2C2C2E),
+        surfaceContainer: Color(0xFF2C2C2E),
+        surfaceContainerHigh: Color(0xFF3A3A3C),
+        surfaceContainerHighest: Color(0xFF3A3A3C),
+        onSurfaceVariant: Color(0xFF98989F),
+        outline: Color(0xFF6E6E73),
+        outlineVariant: Color(0xFF3A3A3C),
         shadow: Color(0xFF000000),
         scrim: Color(0xFF000000),
-        inverseSurface: Color(0xFF145046),
-        onInverseSurface: Color(0xFFC7F4E8),
-        inversePrimary: Color(0xFFFFDAD2),
-        surfaceTint: Color(0xFF141F1C),
+        inverseSurface: Color(0xFFF2F4F9),
+        onInverseSurface: Color(0xFF1C1C1E),
+        inversePrimary: Color(0xFF3C6CF5),
+        surfaceTint: Color(0xFF1C1C1E),
       ),
       semantic: AppSemanticColors.dark,
-      radii: AppRadii.freshMorningTeal,
+      radii: AppRadii.mochi,
       cardShadows: AppShadows.none,
-      type: AppTypeSpec.freshMorningTeal,
-      shapes: AppComponentShapes.freshMorningTeal,
+      type: AppTypeSpec.mochi,
+      shapes: AppComponentShapes.mochi,
+      mochi: MochiColors.dark,
     ),
   );
 
-  static const AppThemeBundle defaultBundle = freshMorningTeal;
+  /// 旧名兼容（R20–R23 B 晨光青绿 → R28 2B Mochi）。
+  static const AppThemeBundle freshMorningTeal = mochi;
+
+  static const AppThemeBundle defaultBundle = mochi;
 }
 
-/// 主题包令牌（ThemeExtension）：色板、语义色、圆角、卡片阴影、字阶、组件形态。
+/// 主题包令牌（ThemeExtension）：色板、语义色、圆角、卡片阴影、字阶、组件形态
+/// + Mochi 全量色板 [mochi]。
 ///
 /// 组件/页面通过 [AppThemeTokens.of] 读取；没有挂该扩展的裸 `MaterialApp`
-/// （单测等）回退到默认主题包 B，避免空指针。
+/// （单测等）回退到默认主题包 Mochi，避免空指针。
 @immutable
 class AppThemeTokens extends ThemeExtension<AppThemeTokens> {
   const AppThemeTokens({
@@ -771,6 +1183,7 @@ class AppThemeTokens extends ThemeExtension<AppThemeTokens> {
     required this.cardShadows,
     required this.typeScale,
     required this.shapes,
+    required this.mochi,
   });
 
   final String bundleId;
@@ -780,6 +1193,9 @@ class AppThemeTokens extends ThemeExtension<AppThemeTokens> {
   final List<BoxShadow> cardShadows;
   final AppTypeSpec typeScale;
   final AppComponentShapes shapes;
+
+  /// Mochi 全量色板（base.css 的亮/暗变量）。
+  final MochiColors mochi;
 
   static AppThemeTokens of(BuildContext context) {
     final theme = Theme.of(context);
@@ -807,6 +1223,7 @@ class AppThemeTokens extends ThemeExtension<AppThemeTokens> {
       cardShadows: spec.cardShadows,
       typeScale: spec.type,
       shapes: spec.shapes,
+      mochi: spec.mochiColors,
     );
   }
 
@@ -819,6 +1236,7 @@ class AppThemeTokens extends ThemeExtension<AppThemeTokens> {
     List<BoxShadow>? cardShadows,
     AppTypeSpec? typeScale,
     AppComponentShapes? shapes,
+    MochiColors? mochi,
   }) {
     return AppThemeTokens(
       bundleId: bundleId ?? this.bundleId,
@@ -828,6 +1246,7 @@ class AppThemeTokens extends ThemeExtension<AppThemeTokens> {
       cardShadows: cardShadows ?? this.cardShadows,
       typeScale: typeScale ?? this.typeScale,
       shapes: shapes ?? this.shapes,
+      mochi: mochi ?? this.mochi,
     );
   }
 
@@ -843,6 +1262,7 @@ class AppThemeTokens extends ThemeExtension<AppThemeTokens> {
           (t < 0.5 ? cardShadows : other.cardShadows),
       typeScale: t < 0.5 ? typeScale : other.typeScale,
       shapes: t < 0.5 ? shapes : other.shapes,
+      mochi: t < 0.5 ? mochi : other.mochi,
     );
   }
 }

@@ -1,9 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../app/icons/phosphor_icons.dart';
-
 import '../../../app/design_tokens.dart';
+import '../../../app/icons/unipage_icons.dart';
 import '../../../app/providers.dart';
 import '../../../app/route_observer.dart';
 import '../../../app/widgets/app_widgets.dart';
@@ -14,8 +13,11 @@ import '../../todo/todo_badge.dart';
 import '../../todo/todo_editor_sheet.dart';
 import '../../todo/todo_page.dart';
 
-/// 首页「今天 / 明天」聚合卡：今日课程 + 待办（按时间混排，可勾选/快速添加）；
+/// 首页「今日安排」聚合卡：今日课程 + 待办（按时间混排，可勾选/快速添加）；
 /// 明天只读预览（明日课程 + 明天到期待办）。
+///
+/// Mochi 结构：分区头（今日安排 + 今天|明天分段）外置，卡内是 28dp 图标块行；
+/// 保留 B2 的聚合/逾期标签/截断/快速添加/整行编辑语义与全部既有 Key。
 class HomeTodoCard extends ConsumerStatefulWidget {
   const HomeTodoCard({super.key});
 
@@ -28,67 +30,90 @@ class _HomeTodoCardState extends ConsumerState<HomeTodoCard> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
     final agendaAsync = ref.watch(dayAgendaProvider);
     final now = ref.watch(todoClockProvider)();
 
-    return AppCard(
-      key: const Key('home-todo-card'),
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.sm,
-        AppSpacing.md,
-        AppSpacing.md,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _AgendaHeader(
-            showTomorrow: _showTomorrow,
-            onSelect: (tomorrow) {
-              if (_showTomorrow == tomorrow) return;
-              setState(() => _showTomorrow = tomorrow);
-            },
-          ),
-          agendaAsync.when(
-            loading: () => const Padding(
-              padding: EdgeInsets.symmetric(vertical: 10),
-              child: LinearProgressIndicator(minHeight: 2),
-            ),
-            error: (e, _) => Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '待办加载失败',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppSemanticColors.of(context).danger,
-                    ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _AgendaHeader(
+          showTomorrow: _showTomorrow,
+          onSelect: (tomorrow) {
+            if (_showTomorrow == tomorrow) return;
+            setState(() => _showTomorrow = tomorrow);
+          },
+        ),
+        MochiGroupCard(
+          key: const Key('home-todo-card'),
+          padding: EdgeInsets.zero,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              agendaAsync.when(
+                loading: () => const Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: AppSpacing.lg,
+                    vertical: AppSpacing.md,
+                  ),
+                  child: LinearProgressIndicator(minHeight: 2),
+                ),
+                error: (e, _) => Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '待办加载失败',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: AppSemanticColors.of(context).danger,
+                              ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => ref.invalidate(todosProvider),
+                        child: const Text('重试'),
+                      ),
+                    ],
                   ),
                 ),
-                PressScale(
+                data: (pair) {
+                  final agenda = _showTomorrow ? pair.tomorrow : pair.today;
+                  return _AgendaBody(
+                    agenda: agenda,
+                    isToday: !_showTomorrow,
+                    now: now,
+                  );
+                },
+              ),
+              Divider(
+                height: 1,
+                thickness: 1,
+                indent: 14,
+                endIndent: 14,
+                color: mochi.divider,
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 6),
                   child: TextButton(
-                    onPressed: () => ref.invalidate(todosProvider),
-                    child: const Text('重试'),
+                    key: const Key('home-todo-view-all'),
+                    onPressed: () => openTodoPage(context),
+                    child: const Text('查看全部'),
                   ),
                 ),
-              ],
-            ),
-            data: (pair) {
-              final agenda = _showTomorrow ? pair.tomorrow : pair.today;
-              return _AgendaBody(
-                agenda: agenda,
-                isToday: !_showTomorrow,
-                now: now,
-              );
-            },
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
-/// 卡头：分段「今天 | 明天」+ 右侧「查看全部」（两档都显示）。
+/// 卡头：`今日安排` + Mochi 分段「今天 | 明天」。
 class _AgendaHeader extends StatelessWidget {
   const _AgendaHeader({required this.showTomorrow, required this.onSelect});
 
@@ -97,82 +122,19 @@ class _AgendaHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      children: [
-        Icon(
-          PhosphorRegular.listChecks,
-          size: 20,
-          color: theme.colorScheme.primary,
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        _AgendaTab(
-          key: const Key('home-agenda-tab-today'),
-          label: '今天',
-          selected: !showTomorrow,
-          onTap: () => onSelect(false),
-        ),
-        const SizedBox(width: AppSpacing.xs),
-        _AgendaTab(
-          key: const Key('home-agenda-tab-tomorrow'),
-          label: '明天',
-          selected: showTomorrow,
-          onTap: () => onSelect(true),
-        ),
-        const Spacer(),
-        PressScale(
-          child: TextButton(
-            key: const Key('home-todo-view-all'),
-            onPressed: () => openTodoPage(context),
-            child: const Text('查看全部'),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// 分段按钮的一档：选中的实心主色胶囊，未选中的太阳底 + 描边。
-class _AgendaTab extends StatelessWidget {
-  const _AgendaTab({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final tokens = AppThemeTokens.of(context);
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: InkWell(
-        borderRadius: tokens.radii.pillAll,
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: AppSizes.touchTarget),
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? scheme.primary : scheme.surfaceContainer,
-            borderRadius: tokens.radii.pillAll,
-            border: selected ? null : Border.all(color: scheme.outlineVariant),
-          ),
-          child: Text(
-            label,
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: selected ? scheme.onPrimary : scheme.onSurfaceVariant,
-              fontWeight: FontWeight.w700,
-              height: 1.2,
-            ),
-          ),
+    return SectionHeader(
+      title: '今日安排',
+      padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+      trailing: SizedBox(
+        width: 112,
+        child: MochiSegmented(
+          labels: const ['今天', '明天'],
+          selectedIndex: showTomorrow ? 1 : 0,
+          itemKeys: const [
+            Key('home-agenda-tab-today'),
+            Key('home-agenda-tab-tomorrow'),
+          ],
+          onChanged: (index) => onSelect(index == 1),
         ),
       ),
     );
@@ -194,11 +156,13 @@ class _AgendaBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final hintColor = theme.colorScheme.onSurfaceVariant;
+    final mochi = AppThemeTokens.of(context).mochi;
+    final hintColor = mochi.ink2;
     final children = <Widget>[];
+    final rows = <Widget>[];
 
     Widget hint(String text, Key key) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      padding: const EdgeInsets.fromLTRB(52, 10, 14, 10),
       child: Text(
         text,
         key: key,
@@ -207,7 +171,7 @@ class _AgendaBody extends StatelessWidget {
     );
 
     Widget more(String text, Key key) => Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+      padding: const EdgeInsets.fromLTRB(52, 2, 14, 8),
       child: Text(
         text,
         key: key,
@@ -219,10 +183,10 @@ class _AgendaBody extends StatelessWidget {
       for (final entry in agenda.entries) {
         final course = entry.course;
         if (course != null) {
-          children.add(_AgendaCourseRow(course: course));
+          rows.add(_AgendaCourseRow(course: course));
         } else {
           final todo = entry.todo!;
-          children.add(
+          rows.add(
             _HomeTodoRow(
               todo: todo,
               now: now,
@@ -232,6 +196,17 @@ class _AgendaBody extends StatelessWidget {
             ),
           );
         }
+      }
+    }
+
+    void addRows() {
+      for (var i = 0; i < rows.length; i++) {
+        if (i > 0) {
+          children.add(
+            Divider(height: 1, thickness: 1, indent: 52, color: mochi.divider),
+          );
+        }
+        children.add(rows[i]);
       }
     }
 
@@ -251,6 +226,7 @@ class _AgendaBody extends StatelessWidget {
         );
       }
       addEntries();
+      addRows();
       if (agenda.remainingCourses > 0) {
         children.add(
           more(
@@ -279,6 +255,7 @@ class _AgendaBody extends StatelessWidget {
       children.add(hint('今天没课', const Key('home-agenda-empty-today-courses')));
     }
     addEntries();
+    addRows();
     if (agenda.remainingCourses > 0) {
       children.add(
         more(
@@ -295,8 +272,12 @@ class _AgendaBody extends StatelessWidget {
     if (!agenda.hasTodos) {
       children.add(hint('今天没有待办', const Key('home-todo-empty')));
     }
-    children.add(const SizedBox(height: AppSpacing.xs));
-    children.add(_QuickAddTodo());
+    children.add(
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+        child: _QuickAddTodo(),
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: children,
@@ -304,7 +285,7 @@ class _AgendaBody extends StatelessWidget {
   }
 }
 
-/// 课程行：`HH:mm` + 课名 + 教室（非空才出）+ 节次（推不出不显示）。
+/// 课程行：28dp 蓝 calendar 块 + 课名 + `08:00 · 综合楼 201` + 节次徽标。
 class _AgendaCourseRow extends StatelessWidget {
   const _AgendaCourseRow({required this.course});
 
@@ -313,79 +294,39 @@ class _AgendaCourseRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final mochi = AppThemeTokens.of(context).mochi;
     final period = course.periodText;
     final location = course.locationText;
-    return Padding(
-      key: Key('home-agenda-course-${course.slotId}'),
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 44,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 1),
-              child: Text(
-                course.clockText,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: scheme.primary,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+    final subStyle = theme.textTheme.bodySmall?.copyWith(color: mochi.ink2);
+
+    final subtitle = location == null || location.isEmpty
+        ? Text(course.clockText, style: subStyle, maxLines: 1)
+        : Row(
+            children: [
+              Text(course.clockText, style: subStyle),
+              Text(' · ', style: subStyle),
+              Flexible(
+                child: Text(
+                  location,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: subStyle,
                 ),
               ),
-            ),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        course.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    if (period != null && period.isNotEmpty) ...[
-                      const SizedBox(width: AppSpacing.sm),
-                      AppBadge(label: period, tone: AppBadgeTone.outline),
-                    ],
-                  ],
-                ),
-                if (location != null && location.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Row(
-                      children: [
-                        Icon(
-                          PhosphorRegular.mapPin,
-                          size: 12,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                        Expanded(
-                          child: Text(
-                            location,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
+            ],
+          );
+
+    return _MochiAgendaRow(
+      key: Key('home-agenda-course-${course.slotId}'),
+      leading: const MochiIconBlock(
+        icon: UnipageIcons.calendar,
+        tone: MochiIconTone.blue,
       ),
+      title: course.title,
+      subtitle: subtitle,
+      trailing: period == null || period.isEmpty
+          ? null
+          : AppBadge(label: period, tone: AppBadgeTone.outline),
     );
   }
 }
@@ -402,7 +343,7 @@ class _HomeTodoRow extends ConsumerWidget {
   final Todo todo;
   final DateTime now;
 
-  /// 明天视图只读：无 Checkbox、行不可点开编辑。
+  /// 明天视图只读：无勾选、行不可点开编辑。
   final bool readOnly;
 
   /// 本行是否按「已逾期」着 danger 色（由 `DayAgenda` 判定，UI 不自行比日期）。
@@ -415,98 +356,104 @@ class _HomeTodoRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
     final sem = AppSemanticColors.of(context);
     final dueText = todoDueText(todo, now);
-    final content = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: Text(
-                todo.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            TodoPriorityBadge(
-              key: Key('home-todo-priority-${todo.id}'),
-              priority: todo.priority,
-            ),
-          ],
-        ),
-        if (dueText.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: 2,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  dueText,
-                  key: Key('home-todo-due-${todo.id}'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: overdue
-                        ? sem.danger
-                        : (todo.dueLabel?.trim().isNotEmpty == true
-                              ? theme.colorScheme.primary
-                              : theme.colorScheme.onSurfaceVariant),
-                  ),
-                ),
-                if (showOverdueTag)
-                  AppBadge(
-                    key: Key('home-agenda-overdue-tag-${todo.id}'),
-                    label: '已逾期',
-                    tone: AppBadgeTone.danger,
-                  ),
-              ],
-            ),
-          ),
-      ],
-    );
+    final dueLabel = todo.dueLabel?.trim() ?? '';
+    final dueColor = overdue
+        ? sem.danger
+        : (dueLabel.isNotEmpty ? mochi.primaryText : mochi.ink2);
+    // 「到期」后缀单独成 Text：视觉上 `今天 18:00 到期`，同时保留
+    // `home-todo-due-<id>` 上的截止文案本身（B2 既有口径/断言不变）。
+    final showDueSuffix = dueText.isNotEmpty && !overdue && dueLabel.isEmpty;
 
-    if (readOnly) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    Widget? subtitle;
+    if (dueText.isNotEmpty) {
+      subtitle = Wrap(
+        spacing: 4,
+        runSpacing: 2,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          const SizedBox(width: 40, height: 40),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              child: content,
+          Text(
+            dueText,
+            key: Key('home-todo-due-${todo.id}'),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: dueColor,
+              fontWeight: overdue ? FontWeight.w600 : FontWeight.w400,
             ),
           ),
+          if (showDueSuffix)
+            Text(
+              '到期',
+              style: theme.textTheme.bodySmall?.copyWith(color: dueColor),
+            ),
+          if (showOverdueTag)
+            AppBadge(
+              key: Key('home-agenda-overdue-tag-${todo.id}'),
+              label: '已逾期',
+              tone: AppBadgeTone.danger,
+            ),
         ],
       );
     }
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final trailing = Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(
-          width: 40,
-          height: 40,
-          child: Checkbox(
-            key: Key('home-todo-check-${todo.id}'),
-            value: todo.done,
-            onChanged: (value) => _toggle(context, ref, value ?? false),
+        TodoPriorityBadge(
+          key: Key('home-todo-priority-${todo.id}'),
+          priority: todo.priority,
+        ),
+        if (!readOnly) ...[
+          const SizedBox(width: 2),
+          Icon(UnipageIcons.chevronRight, size: 15, color: mochi.ink3),
+        ],
+      ],
+    );
+
+    // 48dp 热区：图标块居中；只读视图用同宽占位，行对齐一致。
+    final Widget leading;
+    if (readOnly) {
+      leading = const SizedBox(
+        width: 48,
+        height: 48,
+        child: Center(
+          child: MochiIconBlock(
+            icon: UnipageIcons.checkSquare,
+            tone: MochiIconTone.green,
           ),
         ),
-        Expanded(
+      );
+    } else {
+      leading = SizedBox(
+        width: 48,
+        height: 48,
+        child: Semantics(
+          button: true,
+          label: todo.done ? '标记为未完成' : '完成 ${todo.title}',
           child: InkWell(
-            borderRadius: AppThemeTokens.of(context).radii.smAll,
-            onTap: () => showTodoEditor(context, todo: todo),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              child: content,
+            key: Key('home-todo-check-${todo.id}'),
+            customBorder: const CircleBorder(),
+            onTap: () => _toggle(context, ref, !todo.done),
+            child: const Center(
+              child: MochiIconBlock(
+                icon: UnipageIcons.checkSquare,
+                tone: MochiIconTone.green,
+              ),
             ),
           ),
         ),
-      ],
+      );
+    }
+
+    return _MochiAgendaRow(
+      leading: leading,
+      leadingGap: 0,
+      padding: const EdgeInsets.fromLTRB(4, 6, 14, 6),
+      title: todo.title,
+      subtitle: subtitle,
+      trailing: trailing,
+      onTap: readOnly ? null : () => showTodoEditor(context, todo: todo),
     );
   }
 
@@ -517,6 +464,86 @@ class _HomeTodoRow extends ConsumerWidget {
       if (!context.mounted) return;
       AppSnackBar.show(context, '更新失败：$e', tone: AppSnackTone.danger);
     }
+  }
+}
+
+/// Mochi 行骨架：图标块（或 48dp 可点区）+ 标题 13.5/600 + 副文 11/400 + 尾部。
+class _MochiAgendaRow extends StatelessWidget {
+  const _MochiAgendaRow({
+    super.key,
+    required this.leading,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.onTap,
+    this.leadingGap = 10,
+    this.padding = const EdgeInsets.fromLTRB(14, 8, 14, 8),
+  });
+
+  final Widget leading;
+  final String title;
+  final Widget? subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final double leadingGap;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
+    final content = Row(
+      children: [
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: mochi.ink,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (subtitle != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: subtitle!,
+                ),
+            ],
+          ),
+        ),
+        if (trailing != null) ...[
+          const SizedBox(width: AppSpacing.sm),
+          trailing!,
+        ],
+      ],
+    );
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 60),
+      child: Padding(
+        padding: padding,
+        child: Row(
+          children: [
+            leading,
+            if (leadingGap > 0) SizedBox(width: leadingGap),
+            Expanded(
+              child: onTap == null
+                  ? content
+                  : InkWell(
+                      onTap: onTap,
+                      borderRadius: BorderRadius.circular(12),
+                      child: content,
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -625,12 +652,12 @@ class _QuickAddTodoState extends ConsumerState<_QuickAddTodo>
       decoration: InputDecoration(
         hintText: '添加今天的待办',
         isDense: true,
-        prefixIcon: const Icon(PhosphorRegular.listPlus, size: 20),
+        prefixIcon: const Icon(UnipageIcons.tasks, size: 20),
         suffixIcon: IconButton(
           key: const Key('home-todo-quick-add-button'),
           tooltip: '添加待办',
           onPressed: _submitting ? null : _submit,
-          icon: const Icon(PhosphorRegular.plus, size: 20),
+          icon: const Icon(UnipageIcons.plus, size: 20),
         ),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       ),

@@ -1,10 +1,10 @@
 import 'package:drift/drift.dart' show Value;
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../app/icons/phosphor_icons.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../app/city_providers.dart';
 import '../../app/design_tokens.dart';
+import '../../app/icons/unipage_icons.dart';
 import '../../app/providers.dart';
 import '../../app/widgets/app_widgets.dart';
 import '../../data/city_service.dart';
@@ -18,12 +18,15 @@ import '../settings/city_search_dialog.dart';
 
 /// 首启引导：选城市（定位/搜索）→ 可选填和风 Key → 完成。
 ///
-/// 设计要点：**"跳过"是一个正常出口，不是降级**。不填 Key 也能进首页，
+/// 设计要点：**"开始使用"是一个正常出口，不是降级**。不填 Key 也能进首页，
 /// 只是标"精度可能降低"。所以按钮文案不写"跳过（不推荐）"这类暗示失败的说法。
 ///
 /// R21：城市不再有内置预设；「使用当前位置」/「搜索城市」只记住 pending 候选，
 /// **不写库**，用户点「开始使用」时才统一落城市 + 档案（`guide_version=0`，
 /// 让首启引导在进首页后自动弹）。
+///
+/// R28 2B：Mochi 皮肤（AppBar 品牌 + 大标题页框 + 26dp 分组卡 + 28dp 图标块 +
+/// 暗色 token）；既有 Key、文案、流程、校验与「先选后落库」语义全部保留。
 class OnboardingPage extends ConsumerStatefulWidget {
   const OnboardingPage({super.key});
 
@@ -201,142 +204,163 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
     return Scaffold(
-      appBar: AppBar(title: const Text('开始使用')),
-      body: ListView(
-        padding: AppSpacing.pagePadding,
-        children: [
-          Text(
-            '每天早晨一页：今天穿什么。',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+      appBar: AppBar(title: const Text('Unipage')),
+      body: MochiLargeTitlePage(
+        title: '开始使用',
+        subtitle: '每天早晨一页：今天穿什么 · 先选一个城市',
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.page,
+            0,
+            AppSpacing.page,
+            AppSpacing.xxl,
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            '先选一个城市。天气数据由 Open-Meteo 提供，不需要任何账号。',
-            style: theme.textTheme.bodySmall,
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          _SectionCard(
-            title: '所在城市',
-            icon: PhosphorRegular.buildings,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _selectedName == null ? '还没有选择城市' : '已选城市：$_selectedName',
-                  key: const ValueKey('onboarding-city-selected'),
-                  style: theme.textTheme.bodyMedium,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '先选一个城市。天气数据由 Open-Meteo 提供，不需要任何账号。',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontSize: 11,
+                  color: mochi.ink2,
+                  height: 1.5,
                 ),
-                const SizedBox(height: AppSpacing.xs),
-                Text('先定位或搜索选一个城市，再点「开始使用」。', style: theme.textTheme.bodySmall),
-                const SizedBox(height: AppSpacing.md),
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              _SectionCard(
+                title: '所在城市',
+                icon: UnipageIcons.mapPin,
+                tone: MochiIconTone.blue,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    FilledButton.tonalIcon(
-                      key: const ValueKey('onboarding-use-current-location'),
-                      onPressed: _locating ? null : _useCurrentLocation,
-                      icon: _locating
-                          ? const SizedBox(
-                              key: ValueKey('onboarding-location-progress'),
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(PhosphorRegular.crosshair, size: 18),
-                      label: Text(_locating ? '定位中…' : '使用当前位置'),
+                    Text(
+                      _selectedName == null
+                          ? '还没有选择城市'
+                          : '已选城市：$_selectedName',
+                      key: const ValueKey('onboarding-city-selected'),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: mochi.ink,
+                      ),
                     ),
-                    OutlinedButton.icon(
-                      key: const ValueKey('onboarding-search-city'),
-                      onPressed: _locating ? null : _searchCity,
-                      icon: const Icon(PhosphorRegular.magnifyingGlass, size: 18),
-                      label: const Text('搜索城市'),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      '先定位或搜索选一个城市，再点「开始使用」。',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 11,
+                        color: mochi.ink2,
+                        height: 1.45,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.sm,
+                      children: [
+                        FilledButton.icon(
+                          key: const ValueKey(
+                            'onboarding-use-current-location',
+                          ),
+                          onPressed: _locating ? null : _useCurrentLocation,
+                          icon: _locating
+                              ? const SizedBox(
+                                  key: ValueKey('onboarding-location-progress'),
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(UnipageIcons.locate, size: 18),
+                          label: Text(_locating ? '定位中…' : '使用当前位置'),
+                        ),
+                        OutlinedButton.icon(
+                          key: const ValueKey('onboarding-search-city'),
+                          onPressed: _locating ? null : _searchCity,
+                          icon: const Icon(UnipageIcons.search, size: 18),
+                          label: const Text('搜索城市'),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          _SectionCard(
-            title: '和风天气（可选）',
-            subtitle: '填了会用两个数据源交叉校验；不填也能用，但气温精度可能降低。',
-            icon: PhosphorRegular.cloud,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextField(
-                  controller: _hostCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'API Host',
-                    hintText: 'xxxxxx.qweatherapi.com',
-                    helperText: '控制台「设置」页可查，不带 https://',
-                  ),
-                  autocorrect: false,
-                  keyboardType: TextInputType.url,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              _SectionCard(
+                title: '和风天气（可选）',
+                subtitle: '填了会用两个数据源交叉校验；不填也能用，但气温精度可能降低。',
+                icon: UnipageIcons.cloudy,
+                tone: MochiIconTone.blue,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: _hostCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'API Host',
+                        hintText: 'xxxxxx.qweatherapi.com',
+                        helperText: '控制台「设置」页可查，不带 https://',
+                      ),
+                      autocorrect: false,
+                      keyboardType: TextInputType.url,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    TextField(
+                      controller: _keyCtrl,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'API Key',
+                        helperText: '存在系统加密存储里，不会上传',
+                      ),
+                      autocorrect: false,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        onPressed: _testing ? null : _testConnection,
+                        icon: _testing
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(UnipageIcons.sealCheck, size: 16),
+                        label: Text(_testing ? '测试中…' : '测试连接'),
+                      ),
+                    ),
+                    if (_testMessage != null) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      _TestMessage(message: _testMessage!, ok: _testOk),
+                    ],
+                  ],
                 ),
-                const SizedBox(height: AppSpacing.md),
-                TextField(
-                  controller: _keyCtrl,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'API Key',
-                    helperText: '存在系统加密存储里，不会上传',
-                  ),
-                  autocorrect: false,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: OutlinedButton.icon(
-                    onPressed: _testing ? null : _testConnection,
-                    icon: _testing
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(PhosphorRegular.plugsConnected, size: 18),
-                    label: Text(_testing ? '测试中…' : '测试连接'),
-                  ),
-                ),
-                if (_testMessage != null) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  _TestMessage(message: _testMessage!, ok: _testOk),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xxl),
-        ],
-      ),
-      // 主按钮固定到底部：首启页内容在小屏上会高过窗口，如果把它放在 ListView
-      // 末尾，冷启动时只露出 18px（真机 dump 实测 bounds [48,2277]-[1032,2295]），
-      // 点视觉中心也点不动。固定到底部后任何屏高都能完整看到、直接点。
-      bottomNavigationBar: DecoratedBox(
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
-          border: Border(
-            top: BorderSide(
-              color: theme.colorScheme.outlineVariant,
-              width: AppSizes.border,
-            ),
+              ),
+            ],
           ),
         ),
-        child: SafeArea(
-          minimum: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.sm,
-            AppSpacing.lg,
-            AppSpacing.lg,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
+      ),
+      // 主按钮固定到底部：首启页内容在小屏上会高过窗口，如果把它放在滚动
+      // 末尾，冷启动时只露出几像素（真机 dump 实测），点视觉中心也点不动。
+      // 固定到底部后任何屏高都能完整看到、直接点。
+      bottomNavigationBar: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.sm,
+          AppSpacing.lg,
+          AppSpacing.lg,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PressScale(
+              child: SizedBox(
                 width: double.infinity,
                 child: FilledButton(
                   onPressed: _saving ? null : _finish,
@@ -346,72 +370,80 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                   child: Text(_saving ? '保存中…' : '开始使用'),
                 ),
               ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                '选好城市后点「开始使用」；不填 Key 也能用，之后可在设置里再补。',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              '选好城市后点「开始使用」；不填 Key 也能用，之后可在设置里再补。',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontSize: 11,
+                color: mochi.ink2,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
+/// 首启页分组卡：软色图标块 + 标题（+ 可选副文）+ 内容；26dp Mochi 分组卡。
 class _SectionCard extends StatelessWidget {
   const _SectionCard({
     required this.title,
     this.subtitle,
-    this.icon,
+    required this.icon,
+    required this.tone,
     required this.child,
   });
 
   final String title;
   final String? subtitle;
-  final IconData? icon;
+  final IconData icon;
+  final MochiIconTone tone;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return AppCard(
-      margin: EdgeInsets.zero,
-      padding: AppSpacing.cardPadding,
+    final mochi = AppThemeTokens.of(context).mochi;
+    return MochiGroupCard(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (icon != null) ...[
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: scheme.primaryContainer,
-                    borderRadius: AppThemeTokens.of(context).radii.smAll,
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(icon, size: 18, color: scheme.onPrimaryContainer),
-                ),
-                const SizedBox(width: AppSpacing.md),
-              ],
+              MochiIconBlock(icon: icon, tone: tone),
+              const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  title,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: mochi.ink,
+                      ),
+                    ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontSize: 11,
+                          color: mochi.ink2,
+                          height: 1.45,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ],
           ),
-          if (subtitle != null) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Text(subtitle!, style: theme.textTheme.bodySmall),
-          ],
           const SizedBox(height: AppSpacing.md),
           child,
         ],
@@ -420,7 +452,7 @@ class _SectionCard extends StatelessWidget {
   }
 }
 
-/// 测试连接结果行：成功（success）/失败（danger）统一语义容器 + 图标。
+/// 测试连接结果行：成功（success）/失败（danger）统一 Mochi 语义提示条。
 class _TestMessage extends StatelessWidget {
   const _TestMessage({required this.message, required this.ok});
 
@@ -429,37 +461,10 @@ class _TestMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final sem = AppSemanticColors.of(context);
-    final bg = ok ? sem.successContainer : sem.dangerContainer;
-    final fg = ok ? sem.onSuccessContainer : sem.onDangerContainer;
-    final accent = ok ? sem.success : sem.danger;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.sm,
-      ),
-      decoration: BoxDecoration(color: bg, borderRadius: AppThemeTokens.of(context).radii.mdAll),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            ok
-                ? PhosphorFill.checkCircle
-                : PhosphorFill.xCircle,
-            size: AppSizes.iconSm,
-            color: accent,
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(
-              message,
-              style: theme.textTheme.bodySmall?.copyWith(color: fg),
-            ),
-          ),
-        ],
-      ),
+    return MochiNotice(
+      text: message,
+      icon: ok ? UnipageIcons.checkCircle : UnipageIcons.closeCircle,
+      tone: ok ? MochiNoticeTone.success : MochiNoticeTone.danger,
     );
   }
 }

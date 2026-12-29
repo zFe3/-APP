@@ -1,28 +1,25 @@
 import 'package:material_ui/material_ui.dart';
-import '../icons/phosphor_icons.dart';
 
 import '../design_tokens.dart';
+import '../icons/unipage_icons.dart';
 
-/// SnackBar 语义：中性提示 / 成功 / 警告 / 失败 / 信息。
+/// SnackBar/Toast 语义：中性提示 / 成功 / 警告 / 失败 / 信息。
 enum AppSnackTone { neutral, success, warning, danger, info }
 
-/// 统一 SnackBar：悬浮胶囊（主题已定：反色底、圆角 12、悬浮边距 16），
-/// 带语义图标 + 一句话；进出动画沿用 `ScaffoldMessenger` 的 Material 默认
-/// （约 250ms，本轮不自定义，见 `docs/ui/motion-decisions.md` #7）。
+/// 统一 SnackBar（Mochi Toast）：深色/深卡底胶囊（亮 `#1C1C1E` / 暗 `#2C2C2E`）
+/// + 白字 + 语义图标；Toast 阴影属白名单；进出动画沿用 `ScaffoldMessenger`
+/// 的 Material 默认（约 250ms）。
 ///
 /// 用法：
 /// ```dart
 /// AppSnackBar.show(context, '已保存');
 /// AppSnackBar.show(context, '操作没成功，请再试一次', tone: AppSnackTone.danger);
 /// ```
-/// 与旧代码的 `ScaffoldMessenger.of(context).showSnackBar(SnackBar(...))` 等价，
-/// 仍走同一个 `ScaffoldMessenger`，所以「排队/替换」语义不变。
 abstract final class AppSnackBar {
   static const Duration defaultDuration = Duration(seconds: 3);
   static const Duration errorDuration = Duration(seconds: 4);
 
-  /// 展示一条统一风格的提示；[replaceCurrent] 为 true 时先收起当前这条（等价旧的
-  /// `hideCurrentSnackBar()` + `showSnackBar()`）。
+  /// 展示一条统一风格的提示；[replaceCurrent] 为 true 时先收起当前这条。
   static void show(
     BuildContext context,
     String message, {
@@ -56,21 +53,24 @@ abstract final class AppSnackBar {
     VoidCallback? onAction,
     Duration? duration,
   }) {
-    final scheme = Theme.of(context).colorScheme;
-    // B 主题包的反色底在两个亮度下都是深青绿（亮 `#0B4A42` / 暗 `#145046`），
-    // 语义图标统一取「暗色语义色」才够亮（对比度 ≥ 3:1）。
+    final tokens = AppThemeTokens.of(context);
+    final mochi = tokens.mochi;
+    // Toast 底在两个亮度下都是深色/深灰卡（亮 #1C1C1E / 暗 #2C2C2E）：语义图标
+    // 统一取「暗色语义色」（提亮版）才够亮（对比度 ≥ 3:1）。
     final iconPalette = AppSemanticColors.dark;
     final (icon, iconColor) = switch (tone) {
-      AppSnackTone.neutral => (PhosphorFill.info, scheme.onInverseSurface),
-      AppSnackTone.success => (PhosphorFill.checkCircle, iconPalette.success),
-      AppSnackTone.warning => (PhosphorFill.warning, iconPalette.warning),
-      AppSnackTone.danger => (PhosphorFill.xCircle, iconPalette.danger),
-      AppSnackTone.info => (PhosphorFill.info, iconPalette.info),
+      AppSnackTone.neutral => (UnipageIcons.info, mochi.toastFg),
+      AppSnackTone.success => (UnipageIcons.checkCircle, iconPalette.greenInk),
+      AppSnackTone.warning => (UnipageIcons.warning, iconPalette.orangeInk),
+      AppSnackTone.danger => (UnipageIcons.closeCircle, iconPalette.redInk),
+      AppSnackTone.info => (UnipageIcons.info, iconPalette.info),
     };
     final text = Text(
       message,
       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: scheme.onInverseSurface,
+            fontSize: 13,
+            color: mochi.toastFg,
+            fontWeight: FontWeight.w500,
           ),
     );
     return SnackBar(
@@ -82,15 +82,14 @@ abstract final class AppSnackBar {
         ],
       ),
       behavior: SnackBarBehavior.floating,
-      duration:
-          duration ?? (tone == AppSnackTone.danger ? errorDuration : defaultDuration),
-      // SnackBar 的进出动画由 ScaffoldMessenger 管理（Material 默认：进 ~250ms /
-      // 出 ~250ms）；本轮不自定义，只统一外观、停留时长与语义图标。
+      backgroundColor: mochi.toastBg,
+      duration: duration ??
+          (tone == AppSnackTone.danger ? errorDuration : defaultDuration),
       action: actionLabel != null && onAction != null
           ? SnackBarAction(
               label: actionLabel,
               onPressed: onAction,
-              textColor: scheme.inversePrimary,
+              textColor: MochiColors.dark.primaryText,
             )
           : null,
     );

@@ -3,31 +3,31 @@ import 'package:material_ui/material_ui.dart';
 import '../../features/help/help_content.dart';
 import '../../features/help/help_sheet.dart';
 import '../design_tokens.dart';
-import '../icons/phosphor_icons.dart';
+import '../icons/unipage_icons.dart';
 import 'app_help_button.dart';
 
-/// 7 个有帮助入口页面的统一 AppBar（R26 W3）：`?` 固定在左侧，操作仍在右侧。
+/// 有帮助入口页面的统一 AppBar（Mochi）：`?` 固定在左侧，操作仍在右侧。
 ///
 /// - 根页 / 直接 pump 为 `home` 的页面（`ModalRoute.canPop != true`）：不画返回键，
-///   `leading` 只放 [AppHelpButton]（`leadingWidth = 56`），因此既有「首页 4 个、
-///   课表 2 个 `IconButton`」的计数契约不变；
+///   `leading` 只放 [AppHelpButton]（`leadingWidth = 56`），`?` 在左上；
 /// - 二级页（当前路由可 pop）：`leading` 放「返回键 + `?`」并排（`leadingWidth = 96`），
-///   返回键在最左、`?` 紧随其右，两键各 48×48 热区；返回键与 `?` 都在 AppBar 左侧；
-/// - `actions` 原样放右侧，不再包含 `?`。
+///   返回键在最左、`?` 紧随其右，两键各 48×48 热区；
+/// - `actions` 原样放右侧，不再包含 `?`；Mochi 顶栏动作（胶囊/圆按钮）自带 48dp
+///   热区，`actions` 之间由页面自行留 4–6dp 间距。
 ///
-/// 返回键用 [IconButton] + [PhosphorRegular.arrowLeft]（刻意不用 `BackButton`，
-/// 避免引入 Material `Icons.*`）；tooltip 取 [MaterialLocalizations.backButtonTooltip]：
-/// 默认英文测试环境是 `Back`（`tester.pageBack()` 仍可用），正式中文 App 是「返回」。
-/// 点击走 `Navigator.maybePop()`，与系统返回 / 默认返回键行为一致。
+/// 返回键用 [IconButton] + `UnipageIcons.chevronLeft`（不用 Material `Icons.*`）；
+/// tooltip 取 [MaterialLocalizations.backButtonTooltip]（测试英文环境 `Back`，
+/// 正式中文 App「返回」），点击走 `Navigator.maybePop()`。
 class AppPageAppBar extends StatelessWidget implements PreferredSizeWidget {
   const AppPageAppBar({
     super.key,
     required this.title,
     required this.helpPage,
     this.actions = const <Widget>[],
+    this.actionsPadding = const EdgeInsets.only(right: 8),
   });
 
-  /// AppBar 标题（通常为 `Text(...)`）。
+  /// AppBar 标题（通常为 `Text(...)`；根页为城市/品牌，二级页为页名）。
   final Widget title;
 
   /// 点 `?` 时打开的帮助页（`showPageHelp(context, helpPage)`）。
@@ -36,8 +36,11 @@ class AppPageAppBar extends StatelessWidget implements PreferredSizeWidget {
   /// 右侧操作按钮（原样渲染；不再含 `?`）。
   final List<Widget> actions;
 
+  /// 右侧动作区外边距（Mochi：右边 8dp 呼吸）。
+  final EdgeInsetsGeometry actionsPadding;
+
   /// 单个 48×48 热区的边长。
-  static const double _touchExtent = 48;
+  static const double _touchExtent = AppSizes.touchTarget;
 
   /// 根页只有 `?`：沿用 AppBar 默认 leading 宽度 56。
   static const double _rootLeadingWidth = 56;
@@ -65,7 +68,7 @@ class AppPageAppBar extends StatelessWidget implements PreferredSizeWidget {
             key: const ValueKey('app-page-back'),
             tooltip: MaterialLocalizations.of(context).backButtonTooltip,
             onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(PhosphorRegular.arrowLeft),
+            icon: const Icon(UnipageIcons.chevronLeft, size: 22),
           ),
           helpButton,
         ],
@@ -79,10 +82,25 @@ class AppPageAppBar extends StatelessWidget implements PreferredSizeWidget {
     return AppBar(
       leading: leading,
       leadingWidth: leadingWidth,
-      // 已显式给 leading（根页也要放 `?`），关掉自动返回键推断。
       automaticallyImplyLeading: false,
       title: title,
-      actions: actions,
+      titleSpacing: 4,
+      actions: actions.isEmpty
+          ? const <Widget>[]
+          : <Widget>[
+              Padding(
+                padding: actionsPadding,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < actions.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 4),
+                      actions[i],
+                    ],
+                  ],
+                ),
+              ),
+            ],
     );
   }
 }

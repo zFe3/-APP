@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import '../../app/icons/phosphor_icons.dart';
 
 import '../../app/design_tokens.dart';
+import '../../app/icons/unipage_icons.dart';
 import '../../app/providers.dart';
 import '../../app/widgets/app_widgets.dart';
 import '../../data/db/app_database.dart';
@@ -158,10 +158,12 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
   }) {
     if (loading) return '正在读取课表…';
     if (failed) return '课表读取失败，暂时不能用「下节课前」';
-    if (!hasSchedule) return '还没有课表：导入课表后才能用「下节课前」';
+    if (!hasSchedule) {
+      return '还没有课表：到课表 Tab 点「导入课表」，导入后才能用「下节课前」';
+    }
     if (!hasAvailable) {
       if (needsSemesterStart) {
-        return '还没设置学期开学日，暂时算不出下节课；请先在设置里补开学日。';
+        return '还没设置学期开学日，暂时算不出下节课；请到课表顶栏「学期设置」里补开学日。';
       }
       return '当前课表没有未来课时，暂时不能用「下节课前」';
     }
@@ -453,7 +455,7 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            PhosphorRegular.warningCircle,
+            UnipageIcons.warning,
             size: AppSizes.iconSm,
             color: sem.danger,
           ),
@@ -475,6 +477,7 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
     final now = ref.watch(todoClockProvider)();
     final slotsAsync = ref.watch(scheduleSlotsProvider);
     final semesterAsync = ref.watch(scheduleSemesterProvider);
@@ -534,13 +537,14 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
                       _editing ? '编辑待办' : '添加待办',
                       style: theme.textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.w700,
+                        color: mochi.ink,
                       ),
                     ),
                   ),
                   IconButton(
                     tooltip: '关闭',
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(PhosphorRegular.x),
+                    icon: const Icon(UnipageIcons.close, size: 20),
                   ),
                 ],
               ),
@@ -649,13 +653,13 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
               if (_mode == _TimeMode.today)
                 _summaryBlock(
                   key: const Key('todo-range-summary'),
-                  icon: PhosphorRegular.calendarDot,
+                  icon: UnipageIcons.calendar,
                   text: '开始：$startLabel；截止：今天。',
                 ),
               if (_mode == _TimeMode.none)
                 _summaryBlock(
                   key: const Key('todo-range-summary'),
-                  icon: PhosphorRegular.calendarX,
+                  icon: UnipageIcons.calendarX,
                   text: _startDate == null
                       ? '不设截止日期，立即生效，一直在「今天」。'
                       : '不设截止日期，从$startLabel起一直在「今天」。',
@@ -669,27 +673,27 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
                     OutlinedButton.icon(
                       key: const Key('todo-pick-start'),
                       onPressed: _pickStartDate,
-                      icon: const Icon(PhosphorRegular.playCircle, size: 18),
+                      icon: const Icon(UnipageIcons.play, size: 18),
                       label: Text('开始：$startLabel'),
                     ),
                     if (_dueDate == null)
                       OutlinedButton.icon(
                         key: const Key('todo-pick-date'),
                         onPressed: _pickDueDate,
-                        icon: const Icon(PhosphorRegular.calendarX, size: 18),
+                        icon: const Icon(UnipageIcons.calendarX, size: 18),
                         label: const Text('截止：可选（不设）'),
                       )
                     else ...[
                       OutlinedButton.icon(
                         key: const Key('todo-pick-date'),
                         onPressed: _pickDueDate,
-                        icon: const Icon(PhosphorRegular.calendarDot, size: 18),
+                        icon: const Icon(UnipageIcons.calendar, size: 18),
                         label: Text('截止：${_dateLabel(_dueDate!, now)}'),
                       ),
                       OutlinedButton.icon(
                         key: const Key('todo-pick-time'),
                         onPressed: _pickTime,
-                        icon: const Icon(PhosphorRegular.clock, size: 18),
+                        icon: const Icon(UnipageIcons.clock, size: 18),
                         label: Text(
                           _dueTime == null
                               ? '时间（可选）'
@@ -728,7 +732,7 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
               if (_mode == _TimeMode.beforeClass) ...[
                 _summaryBlock(
                   key: const Key('todo-start-summary'),
-                  icon: PhosphorRegular.playCircle,
+                  icon: UnipageIcons.play,
                   text: '开始：$startLabel',
                 ),
                 const SizedBox(height: AppSpacing.sm),
@@ -822,18 +826,20 @@ class _TodoEditorSheetState extends ConsumerState<TodoEditorSheet> {
               const SizedBox(height: AppSpacing.lg),
               const Divider(height: 1),
               const SizedBox(height: AppSpacing.md),
-              Row(
-                children: [
-                  if (_editing)
-                    TextButton.icon(
-                      key: const Key('todo-delete-button'),
-                      onPressed: _saving || _deleting ? null : _delete,
-                      style: TextButton.styleFrom(
-                        foregroundColor: theme.colorScheme.error,
+                Row(
+                  children: [
+                    if (_editing)
+                      TextButton.icon(
+                        key: const Key('todo-delete-button'),
+                        onPressed: _saving || _deleting ? null : _delete,
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppSemanticColors.of(
+                            context,
+                          ).danger,
+                        ),
+                        icon: const Icon(UnipageIcons.trash, size: 18),
+                        label: const Text('删除待办'),
                       ),
-                      icon: const Icon(PhosphorRegular.trash),
-                      label: const Text('删除待办'),
-                    ),
                   const Spacer(),
                   TextButton(
                     onPressed: _saving || _deleting

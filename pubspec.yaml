@@ -80,20 +80,17 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # R23 W3：Phosphor 图标（P1 自嵌，MIT；Regular 默认 / Fill 选中·锁定·强调）。
-  # 只声明用到的两套字体；不引 phosphor_flutter / phosphor_icons 等三方包。
-  # 来源与许可见 assets/fonts/Phosphor-LICENSE.txt；生成表 lib/app/icons/phosphor_icons.dart。
+  # R28 2B：Unipage 自绘图标（B 1.75px 圆头，85 枚 / 9 组，PUA U+E100–U+E154）。
+  # 来源与许可见 assets/fonts/UnipageIcons-LICENSE.txt；生成表 lib/app/icons/unipage_icons.dart；
+  # 生成器为开发机脚本（E:\dev\_tools\r28b\gen_icons.py），不进 pubspec / app 依赖。
+  # R23 Phosphor 两套字体/旧表/旧许可已随 2B 图标迁移移除（图标 103 旧名 → 85 新名全映射）。
   assets:
-    - assets/fonts/Phosphor-LICENSE.txt
+    - assets/fonts/UnipageIcons-LICENSE.txt
 
   fonts:
-    - family: PhosphorRegular
+    - family: UnipageIcons
       fonts:
-        - asset: assets/fonts/Phosphor-Regular.ttf
-          weight: 400
-    - family: PhosphorFill
-      fonts:
-        - asset: assets/fonts/Phosphor-Fill.ttf
+        - asset: assets/fonts/UnipageIcons.ttf
           weight: 400
 
   # An image asset can refer to one or more resolution-specific "variants", see

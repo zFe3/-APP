@@ -1,5 +1,6 @@
 import 'dart:async';
-import '../../app/icons/phosphor_icons.dart';
+
+import '../../app/icons/unipage_icons.dart';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +17,7 @@ import '../../domain/fitting.dart';
 import '../../domain/models.dart';
 import '../../domain/outfit_view.dart';
 import '../../domain/weather_digest.dart';
+import '../help/help_content.dart';
 import 'fitting_mannequin.dart';
 
 /// R27 试衣间三栏：左模型（可拎起）/ 中已穿清单 + 空槽 / 右衣柜门 + 子衣柜。
@@ -499,17 +501,31 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
   @override
   Widget build(BuildContext context) {
     final locked = ref.watch(outfitLockProvider).value != null;
+    final appBar = AppPageAppBar(
+      title: const Text('试衣间'),
+      helpPage: HelpPage.fitting,
+      actions: [
+        if (locked)
+          const AppBadge(
+            key: Key('fitting-lock-badge'),
+            label: '已锁定',
+            tone: AppBadgeTone.brand,
+            icon: UnipageIcons.lock,
+          ),
+      ],
+    );
 
     if (_loading) {
+      final theme = Theme.of(context);
       return Scaffold(
-        appBar: AppBar(title: const Text('试衣间')),
-        body: const Center(
+        appBar: appBar,
+        body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              CircularProgressIndicator(key: Key('fitting-loading')),
-              SizedBox(height: AppSpacing.md),
-              Text('正在准备试衣间…'),
+              const CircularProgressIndicator(key: Key('fitting-loading')),
+              const SizedBox(height: AppSpacing.md),
+              Text('正在准备试衣间…', style: theme.textTheme.bodySmall),
             ],
           ),
         ),
@@ -518,7 +534,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
 
     if (_loadFailed || _context == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('试衣间')),
+        appBar: appBar,
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.xl),
@@ -530,7 +546,11 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
                   key: Key('fitting-load-error'),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                FilledButton(onPressed: _load, child: const Text('重试')),
+                FilledButton.icon(
+                  onPressed: _load,
+                  icon: const Icon(UnipageIcons.refresh, size: 16),
+                  label: const Text('重试'),
+                ),
               ],
             ),
           ),
@@ -541,23 +561,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('试衣间'),
-        actions: [
-          if (locked)
-            const Padding(
-              padding: EdgeInsets.only(right: AppSpacing.md),
-              child: Center(
-                child: AppBadge(
-                  key: Key('fitting-lock-badge'),
-                  label: '已锁定',
-                  tone: AppBadgeTone.brand,
-                  icon: PhosphorFill.lock,
-                ),
-              ),
-            ),
-        ],
-      ),
+      appBar: appBar,
       body: SafeArea(
         top: false,
         child: LayoutBuilder(
@@ -633,7 +637,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  PhosphorRegular.crosshair,
+                  UnipageIcons.target,
                   size: 14,
                   color: scheme.primary,
                 ),
@@ -653,7 +657,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  PhosphorRegular.lock,
+                  UnipageIcons.lock,
                   size: 14,
                   color: scheme.onSurfaceVariant,
                 ),
@@ -729,7 +733,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
 
   /// 层图例：内层 / 外层 / 配件（色块与模型高亮同一语义色）。
   Widget _legend(ThemeData theme) {
-    final scheme = theme.colorScheme;
+    final mochi = AppThemeTokens.of(context).mochi;
     Widget item(Key key, String label, Color fill, Color border) => Row(
       key: key,
       mainAxisSize: MainAxisSize.min,
@@ -750,7 +754,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
             fontSize: 10,
             height: 1.1,
             fontWeight: FontWeight.w600,
-            color: scheme.onSurfaceVariant,
+            color: mochi.ink2,
           ),
         ),
       ],
@@ -763,20 +767,20 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
         item(
           const Key('fitting-legend-inner'),
           '内层',
-          scheme.primaryContainer,
-          scheme.primary,
+          mochi.primaryContainer,
+          mochi.primary,
         ),
         item(
           const Key('fitting-legend-outer'),
           '外层',
-          scheme.tertiaryContainer,
-          scheme.tertiary,
+          mochi.orangeSoft,
+          mochi.orange,
         ),
         item(
           const Key('fitting-legend-accessory'),
           '配件',
-          scheme.secondaryContainer,
-          scheme.secondary,
+          mochi.purpleSoft,
+          mochi.purple,
         ),
       ],
     );
@@ -823,7 +827,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
   Widget _middlePane(ThemeData theme, ColorScheme scheme, bool locked) {
     final fittingContext = _context;
     if (fittingContext == null) return const SizedBox.shrink();
-    final tokens = AppThemeTokens.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
     final rows = <Widget>[];
     for (final slot in _middleSlotOrder) {
       final parts = _view.partsInSlot(slot);
@@ -837,13 +841,8 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
     }
     return Padding(
       padding: const EdgeInsets.fromLTRB(2, AppSpacing.xs, 2, AppSpacing.sm),
-      child: Container(
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainer,
-          borderRadius: BorderRadius.circular(tokens.radii.md),
-          border: Border.all(color: scheme.outlineVariant),
-        ),
-        clipBehavior: Clip.antiAlias,
+      child: MochiGroupCard(
+        padding: EdgeInsets.zero,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -852,9 +851,9 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
               child: Row(
                 children: [
                   Icon(
-                    PhosphorRegular.listChecks,
+                    UnipageIcons.tasks,
                     size: 13,
-                    color: scheme.onSurfaceVariant,
+                    color: mochi.ink2,
                   ),
                   const SizedBox(width: 4),
                   Expanded(
@@ -864,8 +863,8 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        color: scheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                        color: mochi.ink2,
                       ),
                     ),
                   ),
@@ -873,14 +872,14 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
                     '${_view.parts.length}',
                     key: const Key('fitting-worn-count'),
                     style: theme.textTheme.labelSmall?.copyWith(
-                      fontSize: 10,
-                      color: scheme.onSurfaceVariant,
+                      fontSize: 11,
+                      color: mochi.ink2,
                     ),
                   ),
                 ],
               ),
             ),
-            Divider(height: 1, color: scheme.outlineVariant, thickness: 1),
+            Divider(height: 1, color: mochi.divider, thickness: 1),
             Expanded(
               child: ListView(
                 key: const Key('fitting-middle-list'),
@@ -924,6 +923,9 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
     final real = fittingPartCanRemove(part, fittingContext);
     final canUnequip = fittingPartCanUnequip(part, fittingContext);
     final layerTag = _wornLayerTag(part, fittingContext);
+    final mochi = AppThemeTokens.of(context).mochi;
+    final isDark = AppThemeTokens.of(context).scheme.brightness ==
+        Brightness.dark;
 
     Widget visual({required bool withSelectedKey}) {
       final row = Container(
@@ -932,13 +934,11 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
             : null,
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
         decoration: BoxDecoration(
-          color: selected
-              ? scheme.primaryContainer.withValues(alpha: 0.6)
-              : scheme.surfaceContainerLowest,
+          color: selected ? mochi.primaryContainer : mochi.card2,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: selected ? scheme.primary : scheme.outlineVariant,
-            width: selected ? 1.6 : 1,
+            color: selected ? mochi.primary : Colors.transparent,
+            width: selected ? 1.5 : 1,
           ),
         ),
         child: Row(
@@ -950,9 +950,9 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
               decoration: BoxDecoration(
                 color:
                     mannequinColorFromText(part.color) ??
-                    scheme.surfaceContainerHighest,
+                    mochi.track,
                 shape: BoxShape.circle,
-                border: Border.all(color: scheme.outlineVariant),
+                border: Border.all(color: mochi.divider),
               ),
             ),
             const SizedBox(width: 5),
@@ -969,7 +969,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
                       fontSize: 11.5,
                       height: 1.2,
                       fontWeight: FontWeight.w600,
-                      color: scheme.onSurface,
+                      color: mochi.ink,
                     ),
                   ),
                   const SizedBox(height: 1),
@@ -980,7 +980,9 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
                     style: theme.textTheme.labelSmall?.copyWith(
                       fontSize: 9.5,
                       height: 1.2,
-                      color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                      color: selected
+                          ? (isDark ? mochi.primaryText : mochi.primary2)
+                          : mochi.ink2,
                     ),
                   ),
                 ],
@@ -988,9 +990,9 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
             ),
             if (canUnequip && !locked)
               Icon(
-                PhosphorRegular.dotsSixVertical,
+                UnipageIcons.drag,
                 size: 11,
-                color: scheme.onSurfaceVariant,
+                color: mochi.ink2,
               ),
           ],
         ),
@@ -1020,7 +1022,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
         data: part,
         rootOverlay: true,
         feedback: FittingDragFeedback(
-          icon: PhosphorRegular.archive,
+          icon: UnipageIcons.archive,
           text: real ? '${part.name} → 放回衣柜' : '${part.name} → 脱下',
         ),
         childWhenDragging: Opacity(
@@ -1056,13 +1058,13 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
     ThemeData theme,
     ColorScheme scheme,
   ) {
+    final mochi = AppThemeTokens.of(context).mochi;
     final row = Container(
       margin: const EdgeInsets.only(bottom: 5),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerLowest.withValues(alpha: 0.55),
+        color: mochi.card2,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: scheme.outlineVariant),
       ),
       child: Row(
         children: [
@@ -1075,7 +1077,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
                 fontSize: 10.5,
                 height: 1.2,
                 fontWeight: FontWeight.w600,
-                color: scheme.onSurfaceVariant,
+                color: mochi.ink2,
               ),
             ),
           ),
@@ -1084,7 +1086,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
             style: theme.textTheme.labelSmall?.copyWith(
               fontSize: 9.5,
               height: 1.2,
-              color: scheme.onSurfaceVariant.withValues(alpha: 0.8),
+              color: mochi.ink3,
             ),
           ),
         ],
@@ -1107,15 +1109,10 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
   // ───────────────────────────── 右栏（门 / 类别 / 子衣柜） ─────────────────────────────
 
   Widget _rightColumn(ThemeData theme, ColorScheme scheme, bool locked) {
-    final tokens = AppThemeTokens.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
     final fittingContext = _context;
-    final content = Container(
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(tokens.radii.md),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      clipBehavior: Clip.antiAlias,
+    final content = MochiGroupCard(
+      padding: EdgeInsets.zero,
       child: _rightContent(theme, scheme, locked),
     );
     final column = Stack(
@@ -1128,9 +1125,9 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
               child: Container(
                 key: const Key('fitting-wardrobe-drop-highlight'),
                 decoration: BoxDecoration(
-                  color: scheme.primary.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(tokens.radii.md),
-                  border: Border.all(color: scheme.primary, width: 2),
+                  color: mochi.primary.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(AppRadius.card),
+                  border: Border.all(color: mochi.primary, width: 2),
                 ),
               ),
             ),
@@ -1159,6 +1156,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
 
   /// 收起态：窄条衣柜门（点击 → 类别）。
   Widget _closedStrip(ThemeData theme, ColorScheme scheme) {
+    final mochi = AppThemeTokens.of(context).mochi;
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -1170,9 +1168,9 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
-                PhosphorRegular.coatHanger,
+                UnipageIcons.wardrobe,
                 size: 24,
-                color: scheme.primary,
+                color: mochi.primary,
               ),
               const SizedBox(height: 5),
               Text(
@@ -1180,17 +1178,17 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.labelSmall?.copyWith(
-                  fontSize: 10.5,
+                  fontSize: 11,
                   height: 1.1,
-                  fontWeight: FontWeight.w700,
-                  color: scheme.primary,
+                  fontWeight: FontWeight.w600,
+                  color: mochi.primary,
                 ),
               ),
               const SizedBox(height: 6),
               Icon(
-                PhosphorRegular.caretLeft,
+                UnipageIcons.chevronLeft,
                 size: 12,
-                color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
+                color: mochi.ink3,
               ),
             ],
           ),
@@ -1243,6 +1241,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
 
   /// 类别态：6 个子衣柜入口。
   Widget _categoriesPanel(ThemeData theme, ColorScheme scheme) {
+    final mochi = AppThemeTokens.of(context).mochi;
     return Column(
       key: const Key('fitting-wardrobe-categories'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1251,9 +1250,9 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
           leading: Padding(
             padding: const EdgeInsets.only(left: 6, right: 4),
             child: Icon(
-              PhosphorRegular.coatHanger,
+              UnipageIcons.wardrobe,
               size: 15,
-              color: scheme.primary,
+              color: mochi.primary,
             ),
           ),
           title: Text(
@@ -1262,18 +1261,18 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.labelMedium?.copyWith(
               fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: scheme.onSurface,
+              fontWeight: FontWeight.w600,
+              color: mochi.ink,
             ),
           ),
           trailing: _compactIconButton(
             key: const Key('fitting-wardrobe-close'),
-            icon: PhosphorRegular.x,
+            icon: UnipageIcons.close,
             tooltip: '收起衣柜',
             onTap: _closeRight,
           ),
         ),
-        Divider(height: 1, color: scheme.outlineVariant, thickness: 1),
+        Divider(height: 1, color: mochi.divider, thickness: 1),
         Expanded(
           child: ListView(
             key: const Key('fitting-categories-list'),
@@ -1301,30 +1300,28 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
     ColorScheme scheme,
   ) {
     final active = _selectedGroup == group;
+    final tokens = AppThemeTokens.of(context);
+    final mochi = tokens.mochi;
+    final isDark = tokens.scheme.brightness == Brightness.dark;
+    final fg = active ? (isDark ? mochi.primaryText : mochi.primary2) : mochi.ink;
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
         key: Key('fitting-group-${group.name}'),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
         onTap: () => _openGroup(group),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
           decoration: BoxDecoration(
-            color: active
-                ? scheme.primaryContainer.withValues(alpha: 0.65)
-                : scheme.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: active ? scheme.primary : scheme.outlineVariant,
-              width: active ? 1.4 : 1,
-            ),
+            color: active ? mochi.primaryContainer : mochi.card2,
+            borderRadius: BorderRadius.circular(12),
           ),
           child: Row(
             children: [
               Icon(
                 _groupIcon(group),
                 size: 14,
-                color: active ? scheme.primary : scheme.onSurfaceVariant,
+                color: active ? fg : mochi.ink2,
               ),
               const SizedBox(width: 4),
               Expanded(
@@ -1336,15 +1333,15 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
                     fontSize: 11.5,
                     height: 1.2,
                     fontWeight: FontWeight.w600,
-                    color: active ? scheme.primary : scheme.onSurface,
+                    color: fg,
                   ),
                 ),
               ),
               const SizedBox(width: 1),
               Icon(
-                PhosphorRegular.caretRight,
+                UnipageIcons.chevronRight,
                 size: 9,
-                color: scheme.onSurfaceVariant,
+                color: mochi.ink3,
               ),
             ],
           ),
@@ -1354,12 +1351,12 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
   }
 
   static IconData _groupIcon(FittingGroup group) => switch (group) {
-    FittingGroup.upperInner => PhosphorRegular.tShirt,
-    FittingGroup.upperOuter => PhosphorRegular.hoodie,
-    FittingGroup.lower => PhosphorRegular.pants,
-    FittingGroup.shoe => PhosphorRegular.sneaker,
-    FittingGroup.head => PhosphorRegular.sun,
-    FittingGroup.accessory => PhosphorRegular.watch,
+    FittingGroup.upperInner => UnipageIcons.tshirt,
+    FittingGroup.upperOuter => UnipageIcons.hoodie,
+    FittingGroup.lower => UnipageIcons.pants,
+    FittingGroup.shoe => UnipageIcons.sneaker,
+    FittingGroup.head => UnipageIcons.hat,
+    FittingGroup.accessory => UnipageIcons.accessories,
   };
 
   /// 子衣柜态：返回类别 / 标题 / 关闭 + 该类真实可穿未穿件 + 内置配件候选。
@@ -1367,6 +1364,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
     final group = _selectedGroup ?? FittingGroup.upperInner;
     final fittingContext = _context;
     if (fittingContext == null) return const SizedBox.shrink();
+    final mochi = AppThemeTokens.of(context).mochi;
     final worn = <String>{for (final p in _view.parts) p.id};
     final items = <FittingItem>[
       for (final item in fittingContext.items)
@@ -1384,7 +1382,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
         _panelHeader(
           leading: _compactIconButton(
             key: const Key('fitting-wardrobe-back'),
-            icon: PhosphorRegular.arrowLeft,
+            icon: UnipageIcons.chevronLeft,
             tooltip: '返回衣柜类别',
             onTap: _backToCategories,
           ),
@@ -1396,18 +1394,18 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
             textAlign: TextAlign.center,
             style: theme.textTheme.labelMedium?.copyWith(
               fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: scheme.onSurface,
+              fontWeight: FontWeight.w600,
+              color: mochi.ink,
             ),
           ),
           trailing: _compactIconButton(
             key: const Key('fitting-wardrobe-close'),
-            icon: PhosphorRegular.x,
+            icon: UnipageIcons.close,
             tooltip: '收起衣柜',
             onTap: _closeRight,
           ),
         ),
-        Divider(height: 1, color: scheme.outlineVariant, thickness: 1),
+        Divider(height: 1, color: mochi.divider, thickness: 1),
         Expanded(
           child: items.isEmpty
               ? Padding(
@@ -1420,7 +1418,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontSize: 10.5,
                         height: 1.35,
-                        color: scheme.onSurfaceVariant.withValues(alpha: 0.85),
+                        color: mochi.ink2,
                       ),
                     ),
                   ),
@@ -1447,6 +1445,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
     ThemeData theme,
     ColorScheme scheme,
   ) {
+    final mochi = AppThemeTokens.of(context).mochi;
     final swatch = mannequinColorFromText(item.color);
     final colorText = item.color?.trim() ?? '';
     final warmthText = item.isOptionalAccessory ? '不参与保暖' : '保暖 ${item.warmth}';
@@ -1457,9 +1456,8 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
         vertical: 6,
       ),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: scheme.outlineVariant),
+        color: mochi.card2,
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1475,7 +1473,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
                   decoration: BoxDecoration(
                     color: swatch,
                     shape: BoxShape.circle,
-                    border: Border.all(color: scheme.outlineVariant),
+                    border: Border.all(color: mochi.divider),
                   ),
                 ),
                 const SizedBox(width: 4),
@@ -1489,15 +1487,15 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
                     fontSize: 12,
                     height: 1.25,
                     fontWeight: FontWeight.w600,
-                    color: scheme.onSurface,
+                    color: mochi.ink,
                   ),
                 ),
               ),
               if (!locked)
                 Icon(
-                  PhosphorRegular.dotsSixVertical,
+                  UnipageIcons.drag,
                   size: 12,
-                  color: scheme.onSurfaceVariant,
+                  color: mochi.ink2,
                 ),
             ],
           ),
@@ -1513,8 +1511,8 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
                   fontSize: 9.5,
                   height: 1.2,
                   color: item.isOptionalAccessory
-                      ? scheme.onSurfaceVariant
-                      : scheme.onSurface,
+                      ? mochi.ink2
+                      : mochi.ink,
                 ),
               ),
               if (colorText.isNotEmpty)
@@ -1523,7 +1521,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
                   style: theme.textTheme.labelSmall?.copyWith(
                     fontSize: 9.5,
                     height: 1.2,
-                    color: scheme.onSurfaceVariant,
+                    color: mochi.ink2,
                   ),
                 ),
               Text(
@@ -1531,7 +1529,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
                 style: theme.textTheme.labelSmall?.copyWith(
                   fontSize: 9.5,
                   height: 1.2,
-                  color: scheme.onSurfaceVariant,
+                  color: mochi.ink2,
                 ),
               ),
             ],
@@ -1547,7 +1545,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
       data: item,
       rootOverlay: true,
       feedback: FittingDragFeedback(
-        icon: PhosphorRegular.dotsSixVertical,
+        icon: UnipageIcons.drag,
         text: '${item.name} → 拖到模型或清单',
       ),
       childWhenDragging: Opacity(opacity: 0.35, child: card),
@@ -1567,6 +1565,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
     double maxTextHeight,
   ) {
     final sem = AppSemanticColors.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
     final eval = _evaluation;
     final lines = <Widget>[];
 
@@ -1585,13 +1584,18 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
                 FittingConclusion.right => AppBadgeTone.success,
                 FittingConclusion.hot => AppBadgeTone.warning,
               },
+              icon: switch (eval.conclusion) {
+                FittingConclusion.cold => UnipageIcons.warning,
+                FittingConclusion.right => UnipageIcons.checkCircle,
+                FittingConclusion.hot => UnipageIcons.warning,
+              },
             ),
             Text(
               eval.warmthLine,
               key: const Key('fitting-warmth-line'),
               style: theme.textTheme.labelMedium?.copyWith(
                 fontWeight: FontWeight.w700,
-                color: scheme.onSurface,
+                color: mochi.ink,
               ),
             ),
           ],
@@ -1605,7 +1609,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
           style: theme.textTheme.bodySmall?.copyWith(
             fontSize: 12,
             height: 1.35,
-            color: scheme.onSurface,
+            color: mochi.ink,
           ),
         ),
       );
@@ -1618,9 +1622,9 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
               Padding(
                 padding: const EdgeInsets.only(top: 1),
                 child: Icon(
-                  PhosphorRegular.tray,
+                  UnipageIcons.info,
                   size: 12,
-                  color: scheme.onSurfaceVariant,
+                  color: mochi.ink2,
                 ),
               ),
               const SizedBox(width: 4),
@@ -1631,7 +1635,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontSize: 11.5,
                     height: 1.3,
-                    color: scheme.onSurfaceVariant,
+                    color: mochi.ink2,
                   ),
                 ),
               ),
@@ -1647,7 +1651,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
             style: theme.textTheme.bodySmall?.copyWith(
               fontSize: 11.5,
               height: 1.3,
-              color: scheme.onSurfaceVariant,
+              color: mochi.ink2,
             ),
           ),
         );
@@ -1675,7 +1679,7 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
           style: theme.textTheme.bodySmall?.copyWith(
             fontSize: 12,
             height: 1.35,
-            color: scheme.onSurfaceVariant,
+            color: mochi.ink2,
           ),
         ),
       );
@@ -1685,8 +1689,10 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
       key: const Key('fitting-summary'),
       width: double.infinity,
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerLowest,
-        border: Border(top: BorderSide(color: scheme.outlineVariant)),
+        color: mochi.card,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppRadius.card),
+        ),
       ),
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.md,
@@ -1721,24 +1727,17 @@ class _FittingRoomPageState extends ConsumerState<FittingRoomPage> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.labelSmall?.copyWith(
-                      fontSize: 10,
-                      color: scheme.onSurfaceVariant,
+                      fontSize: 11,
+                      color: mochi.ink2,
                     ),
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
-                FilledButton(
+                MochiPrimaryButton(
                   key: const Key('fitting-done-button'),
+                  label: '完成',
+                  height: 40,
                   onPressed: () => Navigator.of(context).maybePop(),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(64, 36),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.lg,
-                      vertical: 6,
-                    ),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  child: const Text('完成'),
                 ),
               ],
             ),

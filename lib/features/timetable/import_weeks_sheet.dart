@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/design_tokens.dart';
-import '../../app/icons/phosphor_icons.dart';
+import '../../app/icons/unipage_icons.dart';
 import '../../app/widgets/app_widgets.dart';
 import '../../data/repositories/schedule_repository.dart';
 import '../../domain/timetable/course_parser.dart';
@@ -265,7 +265,7 @@ class _ImportWeeksSheetState extends State<_ImportWeeksSheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            PhosphorRegular.info,
+            UnipageIcons.info,
             size: AppSizes.iconSm,
             color: semantic.onInfoContainer,
           ),
@@ -283,7 +283,7 @@ class _ImportWeeksSheetState extends State<_ImportWeeksSheet> {
     );
   }
 
-  /// 一个单选卡片：选中时用主色容器底 + 尾部 PhosphorFill.check（主色）。
+  /// 一个单选卡片：选中时用主色容器底 + 尾部 check（主色）。
   Widget _option(
     BuildContext context, {
     required Key key,
@@ -338,7 +338,7 @@ class _ImportWeeksSheetState extends State<_ImportWeeksSheet> {
               const SizedBox(width: AppSpacing.sm),
               if (selected)
                 Icon(
-                  PhosphorFill.check,
+                  UnipageIcons.check,
                   color: theme.colorScheme.primary,
                   size: AppSizes.iconMd,
                 ),

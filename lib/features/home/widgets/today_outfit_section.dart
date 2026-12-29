@@ -4,80 +4,50 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' hide Feedback;
 
 import '../../../app/design_tokens.dart';
-import '../../../app/icons/phosphor_icons.dart';
+import '../../../app/icons/unipage_icons.dart';
 import '../../../app/providers.dart';
+import '../../../app/shell_tab.dart';
 import '../../../app/widgets/app_widgets.dart';
 import '../../../core/constants/enums.dart';
 import '../../../data/repositories/outfit_repository.dart';
-import '../../../domain/laundry.dart';
 import '../../../domain/outfit_service.dart';
 import '../../../domain/outfit_view.dart';
-import '../../fitting/fitting_room_page.dart';
+import '../../../domain/weather_condition.dart';
+import '../../fitting/fitting_overview_page.dart';
 import '../../wardrobe/wardrobe_page.dart';
-import 'outfit_card.dart';
+import 'weather_now_row.dart';
 
-/// 首页今日穿搭区：锁定 / 手动方案 / 推荐队列三态，共用一张卡和一个人体模型。
+/// 首页「今天穿什么」：Mochi 紧凑卡，只读展示当前套（锁定 > 手动 > 推荐首套）。
 ///
-/// 状态来源：
-/// - 锁定：`outfitLockProvider` 的快照（重算入口全部绕开）；
-/// - 手动：`manualOutfitProvider`（落库 `outfits.is_manual=1`，重启仍在）；
-/// - 推荐：`outfitDeckProvider` 的当前一套。
-class TodayOutfitSection extends ConsumerStatefulWidget {
+/// 不再有人体模型 / 锁定按钮 / 换一套 / 脏衣篓 / 调整衣柜；保留：
+/// - 真实件名标题 + 其余件名/件数/保暖 clo + 冷热结论徽标 + 「手动」徽标；
+/// - 锁定只读态（`outfit-lock-status` / `outfit-locked-hint`）；
+/// - R26 反馈分段（有点冷 | 正好 | 有点热）、零写入的「正好」、反馈结果、
+///   重置校准（带确认弹窗与「已重置校准」提示）、同日同城/同模式护栏；
+/// - `outfit-weather-now` 当前天气行（与天气 hero 同一 now / 同一口径）；
+/// - 底部「进入试衣间」（壳层内切 Tab；独立场景回退 push 概览页）。
+class TodayOutfitSection extends ConsumerWidget {
   const TodayOutfitSection({super.key});
 
   @override
-  ConsumerState<TodayOutfitSection> createState() => _TodayOutfitSectionState();
-}
-
-class _TodayOutfitSectionState extends ConsumerState<TodayOutfitSection> {
-  int _index = 0;
-  int _manualBaseIndex = 0;
-  String? _notice;
-  bool _busy = false;
-
-  @override
-  Widget build(BuildContext context) {
-    // 推荐首套变了（换城市/体育课/衣柜变更）回到第一套，沿用 0.3.5 行为。
-    ref.listen<AsyncValue<List<OutfitRecommendation>>>(outfitDeckProvider, (
-      prev,
-      next,
-    ) {
-      final before = prev?.value;
-      final now = next.value;
-      if (before == null ||
-          before.isEmpty ||
-          now == null ||
-          now.isEmpty ||
-          _busy) {
-        return;
-      }
-      if (before.first.solution.garmentSignature !=
-          now.first.solution.garmentSignature) {
-        if (mounted) setState(() => _index = 0);
-      }
-    });
-
-    final now = ref.watch(laundryClockProvider)();
-    final laundryItems =
-        ref.watch(laundryProvider).value ?? const <LaundryItem>[];
-    final badgeMap = <String, String>{
-      for (final item in laundryItems)
-        _partIdOfLaundry(item): _badgeLabel(item, now),
-    };
-    String? badgeFor(String partId) => badgeMap[partId];
-
+  Widget build(BuildContext context, WidgetRef ref) {
     final lockAsync = ref.watch(outfitLockProvider);
     final lockedView = lockAsync.value;
     if (lockedView != null) {
-      return _buildLocked(lockedView, badgeFor);
+      return _CompactOutfitSection(
+        view: lockedView,
+        rec: null,
+        manual: false,
+        locked: true,
+      );
     }
     if (lockAsync.isLoading && !lockAsync.hasValue) {
-      return const _LoadingCard(height: 240);
+      return const _OutfitLoading();
     }
     if (lockAsync.hasError && !lockAsync.hasValue) {
-      return OutfitEmptyCard(
-        reason: '穿搭加载失败：${lockAsync.error.runtimeType}',
-        onSetUp: _openWardrobe,
+      return _OutfitError(
+        message: '穿搭加载失败',
+        onRetry: () => ref.invalidate(outfitLockProvider),
       );
     }
 
@@ -86,321 +56,154 @@ class _TodayOutfitSectionState extends ConsumerState<TodayOutfitSection> {
     if (manualAsync.isLoading &&
         !manualAsync.hasValue &&
         !manualAsync.hasError) {
-      return const _LoadingCard(height: 240);
+      return const _OutfitLoading();
     }
     final manual = manualAsync.value;
     if (manual != null) {
-      final deck = deckAsync.value ?? const <OutfitRecommendation>[];
-      return _buildUnlocked(
+      return _CompactOutfitSection(
         view: manual,
         rec: null,
         manual: true,
-        deck: deck,
-        badgeFor: badgeFor,
+        locked: false,
       );
     }
 
     if (deckAsync.isLoading && !deckAsync.hasValue) {
-      return const _LoadingCard(height: 240);
+      return const _OutfitLoading();
     }
     if (deckAsync.hasError && !deckAsync.hasValue) {
-      return OutfitEmptyCard(
-        reason: '穿搭计算失败：${deckAsync.error.runtimeType}',
-        onSetUp: _openWardrobe,
+      return _OutfitError(
+        message: '穿搭计算失败',
+        onRetry: () => ref.invalidate(outfitDeckProvider),
       );
     }
     final deck = deckAsync.value ?? const <OutfitRecommendation>[];
     if (deck.isEmpty) {
-      return OutfitEmptyCard(onSetUp: _openWardrobe);
+      return _OutfitEmpty(onAddWardrobe: () => _openWardrobe(context));
     }
-    final i = _index.clamp(0, deck.length - 1);
-    final rec = deck[i];
-    return _buildUnlocked(
-      view: OutfitView.fromRecommendation(rec),
-      rec: rec,
+    return _CompactOutfitSection(
+      view: OutfitView.fromRecommendation(deck.first),
+      rec: deck.first,
       manual: false,
-      deck: deck,
-      badgeFor: badgeFor,
+      locked: false,
     );
-  }
-
-  Widget _buildLocked(
-    OutfitView view,
-    String? Function(String partId) badgeFor,
-  ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        OutfitCard(
-          view: view,
-          locked: true,
-          busy: _busy,
-          onToggleLock: _toggleLock,
-          // 保留按钮但禁用；解锁后才恢复。
-          onShuffle: () {},
-          shuffleEnabled: false,
-          onAdjust: _openWardrobe,
-          // 锁定时「换装」按钮禁用；长按模型只给中文提示（不开试衣间）。
-          onOpenFitting: null,
-          badgeFor: badgeFor,
-          onPartLongPress: (_) => _showLockedHint(),
-        ),
-        const SizedBox(height: 10),
-        _OutfitFeedbackBar(view: view, locked: true),
-      ],
-    );
-  }
-
-  Widget _buildUnlocked({
-    required OutfitView view,
-    required OutfitRecommendation? rec,
-    required bool manual,
-    required List<OutfitRecommendation> deck,
-    required String? Function(String partId) badgeFor,
-  }) {
-    final canShuffle = manual ? deck.isNotEmpty : deck.length > 1;
-    final hint = deck.length > 1
-        ? '${(_index.clamp(0, deck.length - 1)) + 1}/${deck.length}'
-        : null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        OutfitCard(
-          view: view,
-          locked: false,
-          busy: _busy,
-          onToggleLock: _toggleLock,
-          onAdjust: _openWardrobe,
-          onShuffle: canShuffle ? _shuffle : null,
-          shuffleHint: manual ? null : hint,
-          shuffleEnabled: !_busy,
-          badgeFor: badgeFor,
-          onPartLongPress: (part) => _openFittingRoom(focusPart: part),
-          onOpenFitting: _busy ? null : _openFittingRoom,
-          notice: _notice,
-          showLaundryHint: deck.isNotEmpty,
-        ),
-        const SizedBox(height: 10),
-        _OutfitFeedbackBar(view: view, rec: rec, manual: manual, locked: false),
-      ],
-    );
-  }
-
-  String _partIdOfLaundry(LaundryItem item) =>
-      item.kind == LaundryKind.clothing ? 'c${item.id}' : 's${item.id}';
-
-  String _badgeLabel(LaundryItem item, DateTime now) {
-    if (item.isCleaning) return '待洗';
-    return '晾晒中（剩 ${item.remainingDays(now)} 天）';
-  }
-
-  OutfitView? _displayedView() {
-    final lock = ref.read(outfitLockProvider).value;
-    if (lock != null) return lock;
-    final manual = ref.read(manualOutfitProvider).value;
-    if (manual != null) return manual;
-    final deck = ref.read(outfitDeckProvider).value;
-    if (deck == null || deck.isEmpty) return null;
-    final i = _index.clamp(0, deck.length - 1);
-    return OutfitView.fromRecommendation(deck[i]);
-  }
-
-  Future<void> _toggleLock() async {
-    if (_busy) return;
-    final locked = ref.read(outfitLockProvider).value;
-    if (locked != null) {
-      await _unlock();
-    } else {
-      await _lock();
-    }
-  }
-
-  Future<void> _lock() async {
-    if (_busy) return;
-    final view = _displayedView();
-    if (view == null) return;
-    setState(() {
-      _busy = true;
-      _notice = null;
-    });
-    try {
-      final now = ref.read(outfitClockProvider)();
-      await ref.read(outfitRepositoryProvider).saveLock(day: now, view: view);
-      final _ = await ref.refresh(outfitLockProvider.future);
-      ref.invalidate(outfitDeckProvider);
-      ref.invalidate(outfitProvider);
-      ref.invalidate(todayOutfitProvider);
-      // 锁定成功：一次轻震（与状态切换同帧；失败不震）。
-      HapticFeedback.lightImpact();
-    } catch (_) {
-      if (mounted) _snack('锁定没成功，请再试一次', tone: AppSnackTone.danger);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _unlock() async {
-    if (_busy) return;
-    setState(() {
-      _busy = true;
-      _notice = null;
-    });
-    try {
-      final now = ref.read(outfitClockProvider)();
-      final repo = ref.read(outfitRepositoryProvider);
-      await repo.clearLock(now);
-      // 解锁回到与未锁定完全相同的 recompute 入口：推荐覆盖手动、第 1 套。
-      await repo.clearManual(now);
-      final _ = await ref.refresh(outfitLockProvider.future);
-      ref.invalidate(manualOutfitProvider);
-      ref.invalidate(outfitProvider);
-      final _ = await ref.refresh(outfitDeckProvider.future);
-      ref.invalidate(todayOutfitProvider);
-      // 解锁成功：一次轻震（与状态切换同帧；失败不震）。
-      HapticFeedback.lightImpact();
-      if (mounted) {
-        setState(() {
-          _index = 0;
-          _manualBaseIndex = 0;
-        });
-      }
-    } catch (_) {
-      if (mounted) _snack('解锁没成功，请再试一次', tone: AppSnackTone.danger);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _shuffle() async {
-    if (_busy) return;
-    final locked = ref.read(outfitLockProvider).value;
-    if (locked != null) {
-      _showLockedHint();
-      return;
-    }
-    final deck =
-        ref.read(outfitDeckProvider).value ?? const <OutfitRecommendation>[];
-    final manual = ref.read(manualOutfitProvider).value;
-
-    // 手动方案下按「换一套」= 明确覆盖手动结果，回到推荐并提示。
-    if (manual != null) {
-      if (deck.isEmpty) return;
-      final nextIndex = _nextDeckIndexForManual(manual, deck);
-      final rec = deck[nextIndex];
-      setState(() {
-        _busy = true;
-        _notice = null;
-      });
-      try {
-        final now = ref.read(outfitClockProvider)();
-        final city = await ref.read(defaultCityProvider.future);
-        await ref
-            .read(outfitRepositoryProvider)
-            .saveToday(
-              rec: rec,
-              day: now,
-              cityName: city?.name ?? '',
-              cityId: city?.id,
-            );
-        final _ = await ref.refresh(manualOutfitProvider.future);
-        ref.invalidate(todayOutfitProvider);
-        if (mounted) {
-          setState(() {
-            _index = nextIndex;
-            _notice = '已换回推荐搭配，手动调整已覆盖';
-          });
-        }
-      } catch (_) {
-        if (mounted) _snack('换一套没成功，请再试一次', tone: AppSnackTone.danger);
-      } finally {
-        if (mounted) setState(() => _busy = false);
-      }
-      return;
-    }
-
-    if (deck.length < 2) return;
-    setState(() {
-      _index = (_index + 1) % deck.length;
-      _notice = null;
-    });
-  }
-
-  /// 手动那套之后按「换一套」：优先跳到与手动件不同的下一套推荐。
-  int _nextDeckIndexForManual(
-    OutfitView manual,
-    List<OutfitRecommendation> deck,
-  ) {
-    final manualIds = manual.parts
-        .where(
-          (p) =>
-              p.slot != OutfitPartSlot.shoe &&
-              p.slot != OutfitPartSlot.head &&
-              p.slot != OutfitPartSlot.accessory,
-        )
-        .map((p) => p.id)
-        .toSet();
-    for (var step = 1; step <= deck.length; step++) {
-      final idx = (_manualBaseIndex + step) % deck.length;
-      final ids = deck[idx].solution.garments.map((g) => g.id).toSet();
-      if (ids.length != manualIds.length || !ids.containsAll(manualIds)) {
-        return idx;
-      }
-    }
-    return (_manualBaseIndex + 1) % deck.length;
-  }
-
-  /// R22：打开试衣间（双栏拖拽换装）。
-  ///
-  /// 入口一：穿搭卡「换装」按钮（不带定位）；入口二：长按模型任一部位
-  /// （[focusPart] 带入定位到该部位/层）。试衣间内部自己保存手动方案并
-  /// invalidate `manualOutfitProvider` / `todayOutfitProvider`，返回后首页
-  /// 直接读最新手动套。
-  Future<void> _openFittingRoom({OutfitPartView? focusPart}) async {
-    if (_busy) return;
-    if (ref.read(outfitLockProvider).value != null) {
-      _showLockedHint();
-      return;
-    }
-    final view = _displayedView();
-    if (view == null) return;
-    final wasManual = ref.read(manualOutfitProvider).value != null;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => FittingRoomPage(
-          initialView: view,
-          focusPart: focusPart,
-          focusSlot: focusPart?.slot,
-        ),
-      ),
-    );
-    if (!mounted) return;
-    if (!wasManual) {
-      // 从推荐套进试衣间、换装后成了手动套：记住基准套，「换一套」从它往后翻。
-      final nowManual = ref.read(manualOutfitProvider).value != null;
-      if (nowManual) _manualBaseIndex = _index;
-    }
-    setState(() => _notice = null);
-  }
-
-  void _showLockedHint() {
-    _snack('已锁定，解锁后才能换一套、反馈或换装');
-  }
-
-  void _snack(String message, {AppSnackTone tone = AppSnackTone.neutral}) {
-    AppSnackBar.show(context, message, tone: tone, replaceCurrent: true);
-  }
-
-  void _openWardrobe() {
-    Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => const WardrobePage()));
   }
 }
 
-class _OutfitFeedbackBar extends ConsumerWidget {
-  const _OutfitFeedbackBar({
+void _openWardrobe(BuildContext context) {
+  Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => const WardrobePage()));
+}
+
+/// 分区头：标题「今天穿什么」+ 右侧保暖值（有 rWear 才显示）。
+class _OutfitSectionHeader extends StatelessWidget {
+  const _OutfitSectionHeader({this.clo});
+
+  final double? clo;
+
+  @override
+  Widget build(BuildContext context) {
+    final mochi = AppThemeTokens.of(context).mochi;
+    return SectionHeader(
+      title: '今天穿什么',
+      padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+      trailing: clo == null
+          ? null
+          : Text(
+              '保暖 ${clo!.toStringAsFixed(2)} clo',
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: mochi.ink2),
+            ),
+    );
+  }
+}
+
+class _OutfitLoading extends StatelessWidget {
+  const _OutfitLoading();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _OutfitSectionHeader(),
+        MochiGroupCard(
+          padding: EdgeInsets.zero,
+          child: const SizedBox(
+            height: 140,
+            child: Center(child: CircularProgressIndicator()),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _OutfitError extends StatelessWidget {
+  const _OutfitError({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _OutfitSectionHeader(),
+        MochiGroupCard(
+          padding: EdgeInsets.zero,
+          child: MochiErrorState(
+            title: message,
+            message: '请稍后重试',
+            icon: UnipageIcons.warning,
+            compact: true,
+            onRetry: onRetry,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 还算不出来时的引导卡（衣柜空 / 全在洗 / 缺天气）：提示去衣橱添加。
+class _OutfitEmpty extends StatelessWidget {
+  const _OutfitEmpty({required this.onAddWardrobe});
+
+  final VoidCallback onAddWardrobe;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _OutfitSectionHeader(),
+        MochiGroupCard(
+          padding: EdgeInsets.zero,
+          child: EmptyState(
+            icon: UnipageIcons.hanger,
+            title: '还不能给出搭配',
+            message: '衣橱里至少要有一件上身、一件外层、一件下装。',
+            compact: true,
+            actions: [
+              MochiSecondaryButton(
+                label: '去衣橱添加',
+                icon: UnipageIcons.wardrobe,
+                onPressed: onAddWardrobe,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CompactOutfitSection extends ConsumerWidget {
+  const _CompactOutfitSection({
     required this.view,
-    this.rec,
-    this.manual = false,
+    required this.rec,
+    required this.manual,
     required this.locked,
   });
 
@@ -412,13 +215,15 @@ class _OutfitFeedbackBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final mochi = AppThemeTokens.of(context).mochi;
+
     final now = ref.watch(outfitClockProvider)();
     final todayKey = outfitDateKey(now);
     // 提示条只显示「同日同城」的反馈：跨天/换城市后旧数值不显示（R26 批复补充 2）。
     // defaultCityProvider 还在加载（或没有城市）时 `.value` 为 null。
     final cityId = ref.watch(defaultCityProvider).value?.id;
     final vote = ref.watch(outfitFeedbackProvider);
-    final key = manual
+    final voteKey = manual
         ? outfitViewVoteKey(view)
         : (rec == null ? null : outfitVoteKey(rec!));
     // R26：冷/热反馈会立刻按新偏置重算，推荐套的 key 随之改变（可能换一套），
@@ -428,114 +233,289 @@ class _OutfitFeedbackBar extends ConsumerWidget {
     // 锁定视图没有 key，自动隐藏。
     final mine =
         vote != null &&
-        key != null &&
+        voteKey != null &&
         vote.dayKey == todayKey &&
         vote.cityId == cityId &&
-        (vote.key == key ||
+        (vote.key == voteKey ||
             (vote.calibration != null && vote.manual == manual));
+    final selectedIndex = mine ? _feedbackIndex(vote.feedback) : 1;
+
+    // 当前天气：与天气 hero 同一 now / 同一 weatherNowOf；无数据不显示。
+    WeatherNow? weatherNow;
+    final weatherResult = ref.watch(weatherProvider).value;
+    if (weatherResult != null && weatherResult.hasData) {
+      weatherNow = weatherNowOf(weatherResult.weather!.hours, now);
+    }
+
+    // 标题：主要上装（外 → 内，最多 3 件）真实名称；其余件名作副文。
+    final titleParts = _mainParts(view);
+    final titleIds = <String>{for (final p in titleParts) p.id};
+    final remaining = <String>[
+      for (final p in view.parts)
+        if (!titleIds.contains(p.id)) p.name,
+    ];
+    final title = titleParts.isEmpty
+        ? '今天穿什么'
+        : titleParts.map((p) => p.name).join(' + ');
+    final rWear = view.rWear;
+    final subtitle = remaining.isNotEmpty
+        ? remaining.join(' · ')
+        : '共 ${view.parts.length} 件'
+              '${rWear == null ? '' : ' · 保暖 ${rWear.toStringAsFixed(2)} clo'}';
+
+    final fitLabel = view.fitLabel.trim();
+    final showFitBadge = fitLabel.isNotEmpty;
+    final showManualBadge = view.isManual;
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.xs,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text('这身怎么样？', style: theme.textTheme.bodySmall),
-            for (final f in const [
-              Feedback.slightlyCold,
-              Feedback.justRight,
-              Feedback.slightlyHot,
-            ])
-              ActionChip(
-                key: Key('outfit-feedback-${f.name}'),
-                label: Text(_feedbackLabel(f)),
-                labelStyle: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: locked
-                      ? theme.colorScheme.onSurfaceVariant
-                      : theme.colorScheme.onSurface,
+        _OutfitSectionHeader(clo: rWear),
+        MochiGroupCard(
+          padding: EdgeInsets.zero,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const MochiIconBlock(
+                      icon: UnipageIcons.tshirt,
+                      tone: MochiIconTone.orange,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              color: mochi.ink,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: mochi.ink2,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (showFitBadge) ...[
+                      const SizedBox(width: 8),
+                      AppBadge(
+                        key: const Key('outfit-fit-badge'),
+                        label: fitLabel,
+                        tone: _fitTone(fitLabel),
+                        icon: _fitIcon(fitLabel),
+                      ),
+                    ],
+                  ],
                 ),
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm,
-                  vertical: AppSpacing.xs,
-                ),
-                labelPadding: const EdgeInsets.symmetric(horizontal: 2),
-                onPressed: locked ? null : () => _submit(ref, f),
               ),
-            TextButton.icon(
-              key: const Key('outfit-feedback-reset'),
-              onPressed: () => _confirmReset(context, ref),
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm,
-                  vertical: AppSpacing.xs,
+              if (showManualBadge || locked)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+                  child: Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (showManualBadge)
+                        const AppBadge(
+                          key: Key('outfit-manual-badge'),
+                          label: kManualBadgeLabel,
+                          tone: AppBadgeTone.brand,
+                        ),
+                      if (locked)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              UnipageIcons.lock,
+                              size: 14,
+                              color: mochi.primary,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              '已锁定',
+                              key: const Key('outfit-lock-status'),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: mochi.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
                 ),
-                minimumSize: const Size(0, AppSizes.touchTarget),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                foregroundColor: theme.colorScheme.onSurfaceVariant,
+              if (locked)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
+                  child: Text(
+                    '已锁定，去试衣间可解锁；解锁后才能反馈',
+                    key: const Key('outfit-locked-hint'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: mochi.ink2,
+                    ),
+                  ),
+                ),
+              if (weatherNow != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+                  child: WeatherNowRow(
+                    key: const Key('outfit-weather-now'),
+                    now: weatherNow,
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+                child: MochiSegmented(
+                  labels: const ['有点冷', '正好', '有点热'],
+                  selectedIndex: selectedIndex,
+                  enabled: !locked,
+                  itemKeys: const [
+                    Key('outfit-feedback-slightlyCold'),
+                    Key('outfit-feedback-justRight'),
+                    Key('outfit-feedback-slightlyHot'),
+                  ],
+                  onChanged: (index) => _submit(ref, index),
+                ),
               ),
-              icon: const Icon(PhosphorRegular.arrowCounterClockwise, size: 16),
-              label: const Text('重置校准'),
-            ),
-          ],
+              if (locked)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+                  child: Text(
+                    '已锁定，解锁后可反馈',
+                    key: const Key('outfit-feedback-locked-hint'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: mochi.primary,
+                    ),
+                  ),
+                ),
+              if (mine)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+                  child: AppReveal(
+                    child: Text(
+                      _feedbackResultText(vote),
+                      key: const Key('outfit-feedback-result'),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: mochi.primary,
+                      ),
+                    ),
+                  ),
+                ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: TextButton.icon(
+                    key: const Key('outfit-feedback-reset'),
+                    onPressed: () => _confirmReset(context, ref),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      minimumSize: const Size(0, AppSizes.touchTarget),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      foregroundColor: mochi.ink2,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                      ),
+                    ),
+                    icon: const Icon(UnipageIcons.reset, size: 16),
+                    label: const Text('重置校准'),
+                  ),
+                ),
+              ),
+              if (view.manualHint != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                  child: AppReveal(
+                    child: MochiNotice(
+                      key: const Key('outfit-manual-hint'),
+                      text: view.manualHint!,
+                      icon: UnipageIcons.info,
+                      tone: MochiNoticeTone.warning,
+                    ),
+                  ),
+                ),
+              Divider(height: 1, thickness: 1, color: mochi.divider),
+              InkWell(
+                key: const Key('home-enter-fitting'),
+                onTap: () => _enterFitting(context),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: AppSizes.touchTarget,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      children: [
+                        const MochiIconBlock(
+                          icon: UnipageIcons.hanger,
+                          tone: MochiIconTone.purple,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            '进入试衣间',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontSize: 13,
+                              color: mochi.primaryText,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          UnipageIcons.chevronRight,
+                          size: 16,
+                          color: mochi.ink3,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
-        if (locked)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.xs),
-            child: AppReveal(
-              child: Text(
-                '已锁定，解锁后可反馈',
-                key: const Key('outfit-feedback-locked-hint'),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.primary,
-                ),
-              ),
-            ),
-          ),
-        if (mine)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.xs),
-            child: AppReveal(
-              child: Text(
-                _feedbackResultText(vote),
-                key: const Key('outfit-feedback-result'),
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.primary,
-                ),
-              ),
-            ),
-          ),
       ],
     );
   }
 
-  /// 带符号两位小数（clo）：正/零用 `+`，负用 `-`；避免 `-0.00`。
-  String _signedClo(double v) {
-    final fixed = v.toStringAsFixed(2);
-    if (fixed == '-0.00' || fixed == '0.00') return '+0.00';
-    return v < 0 ? fixed : '+$fixed';
-  }
-
-  /// 反馈结果提示：本次实际生效增量 + 该温度段累计偏置（到上限时标注）。
-  ///
-  /// 自动套：`已记下：有点冷 · 需求偏置 +0.03 clo（本温度段累计 +0.06 clo），已按新偏置重算`
-  /// 手动套：`已记下：有点冷 · 需求偏置 +0.03 clo（本温度段累计 +0.06 clo），不改当前手动搭配，会用于之后推荐校准`
-  String _feedbackResultText(FeedbackVote vote) {
-    final label = _feedbackLabel(vote.feedback);
-    final cal = vote.calibration;
-    final detail = cal == null
-        ? ''
-        : ' · 需求偏置 ${_signedClo(cal.delta)} clo'
-            '（本温度段累计 ${_signedClo(cal.after)} clo'
-            '${cal.after.abs() >= OutfitRepository.maxBias - 1e-9 ? '，已达上限' : ''}）';
-    return vote.manual
-        ? '已记下：$label$detail，不改当前手动搭配，会用于之后推荐校准'
-        : '已记下：$label$detail，已按新偏置重算';
+  Future<void> _submit(WidgetRef ref, int index) async {
+    if (locked) return;
+    final feedback = switch (index) {
+      0 => Feedback.slightlyCold,
+      2 => Feedback.slightlyHot,
+      _ => Feedback.justRight,
+    };
+    // 反馈分段：一次选择感轻震（每语义一次）。
+    HapticFeedback.selectionClick();
+    if (manual) {
+      await ref
+          .read(outfitFeedbackProvider.notifier)
+          .submitManual(view: view, feedback: feedback);
+    } else if (rec != null) {
+      await ref
+          .read(outfitFeedbackProvider.notifier)
+          .submit(rec: rec!, feedback: feedback);
+    }
   }
 
   /// 「重置校准」确认：取消无副作用；确认清库、清提示并按默认算法重算推荐。
@@ -565,41 +545,87 @@ class _OutfitFeedbackBar extends ConsumerWidget {
     AppSnackBar.show(context, '已重置校准', replaceCurrent: true);
   }
 
-  Future<void> _submit(WidgetRef ref, Feedback feedback) async {
-    if (locked) return;
-    // 反馈 chip：一次选择感轻震（每语义一次）。
-    HapticFeedback.selectionClick();
-    if (manual) {
-      await ref
-          .read(outfitFeedbackProvider.notifier)
-          .submitManual(view: view, feedback: feedback);
-    } else if (rec != null) {
-      await ref
-          .read(outfitFeedbackProvider.notifier)
-          .submit(rec: rec!, feedback: feedback);
-    }
+  void _enterFitting(BuildContext context) {
+    // 壳层内切到试衣间 Tab；独立场景（无壳层）回退到概览页。
+    if (openShellTab(context, ShellTab.fitting)) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const FittingOverviewPage()),
+    );
   }
-
-  String _feedbackLabel(Feedback f) => switch (f) {
-    Feedback.veryCold => '很冷',
-    Feedback.slightlyCold => '有点冷',
-    Feedback.justRight => '正好',
-    Feedback.slightlyHot => '有点热',
-    Feedback.veryHot => '很热',
-  };
 }
 
-class _LoadingCard extends StatelessWidget {
-  const _LoadingCard({this.height = 180});
-
-  final double height;
-
-  @override
-  Widget build(BuildContext context) => AppCard(
-    padding: EdgeInsets.zero,
-    child: SizedBox(
-      height: height,
-      child: const Center(child: CircularProgressIndicator()),
-    ),
-  );
+/// 带符号两位小数（clo）：正/零用 `+`，负用 `-`；避免 `-0.00`。
+String _signedClo(double v) {
+  final fixed = v.toStringAsFixed(2);
+  if (fixed == '-0.00' || fixed == '0.00') return '+0.00';
+  return v < 0 ? fixed : '+$fixed';
 }
+
+/// 反馈结果提示：本次实际生效增量 + 该温度段累计偏置（到上限时标注）。
+///
+/// 自动套：`已记下：有点冷 · 需求偏置 +0.03 clo（本温度段累计 +0.06 clo），已按新偏置重算`
+/// 手动套：`已记下：有点冷 · 需求偏置 +0.03 clo（本温度段累计 +0.06 clo），不改当前手动搭配，会用于之后推荐校准`
+String _feedbackResultText(FeedbackVote vote) {
+  final label = _feedbackLabel(vote.feedback);
+  final cal = vote.calibration;
+  final detail = cal == null
+      ? ''
+      : ' · 需求偏置 ${_signedClo(cal.delta)} clo'
+            '（本温度段累计 ${_signedClo(cal.after)} clo'
+            '${cal.after.abs() >= OutfitRepository.maxBias - 1e-9 ? '，已达上限' : ''}）';
+  return vote.manual
+      ? '已记下：$label$detail，不改当前手动搭配，会用于之后推荐校准'
+      : '已记下：$label$detail，已按新偏置重算';
+}
+
+String _feedbackLabel(Feedback f) => switch (f) {
+  Feedback.veryCold => '很冷',
+  Feedback.slightlyCold => '有点冷',
+  Feedback.justRight => '正好',
+  Feedback.slightlyHot => '有点热',
+  Feedback.veryHot => '很热',
+};
+
+/// 反馈分段选中档：冷 → 0、正好 → 1、热 → 2。
+int _feedbackIndex(Feedback feedback) => switch (feedback) {
+  Feedback.veryCold || Feedback.slightlyCold => 0,
+  Feedback.slightlyHot || Feedback.veryHot => 2,
+  Feedback.justRight => 1,
+};
+
+/// 主标题件：上装按 外 → 内 取最多 3 件；没有上装时退回其它件。
+List<OutfitPartView> _mainParts(OutfitView view) {
+  final uppers = <OutfitPartView>[
+    ...view.partsInSlot(OutfitPartSlot.upperShell),
+    ...view.partsInSlot(OutfitPartSlot.upperOuter),
+    ...view.partsInSlot(OutfitPartSlot.upperMid),
+    ...view.partsInSlot(OutfitPartSlot.upperInner),
+  ];
+  final source = uppers.isNotEmpty ? uppers : view.parts;
+  return source.take(3).toList(growable: false);
+}
+
+/// 适配度徽标语义色：手动=品牌；刚刚好/正好=成功；缺件=危险；偏冷/偏热/薄/厚=警告。
+AppBadgeTone _fitTone(String label) {
+  if (label == kManualFitLabel || label == kManualBadgeLabel) {
+    return AppBadgeTone.brand;
+  }
+  if (label.contains('刚刚好') || label.contains('正好') || label.contains('合适')) {
+    return AppBadgeTone.success;
+  }
+  if (label.contains('缺')) return AppBadgeTone.danger;
+  if (label.contains('偏冷') ||
+      label.contains('偏热') ||
+      label.contains('薄') ||
+      label.contains('厚')) {
+    return AppBadgeTone.warning;
+  }
+  return AppBadgeTone.neutral;
+}
+
+IconData _fitIcon(String label) => switch (_fitTone(label)) {
+  AppBadgeTone.success => UnipageIcons.checkCircle,
+  AppBadgeTone.warning => UnipageIcons.warning,
+  AppBadgeTone.danger => UnipageIcons.closeCircle,
+  _ => UnipageIcons.info,
+};

@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import '../../../app/icons/phosphor_icons.dart';
+import '../../../app/icons/unipage_icons.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -850,7 +850,11 @@ class OutfitMannequin extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(PhosphorFill.lock, size: 10, color: scheme.onSecondaryContainer),
+                  Icon(
+                    UnipageIcons.lock,
+                    size: 10,
+                    color: scheme.onSecondaryContainer,
+                  ),
                   const SizedBox(width: 2),
                   Text(
                     '已锁定',

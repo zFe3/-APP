@@ -3,23 +3,25 @@ import 'package:material_ui/material_ui.dart';
 import '../design_tokens.dart';
 import 'app_motion.dart';
 
-/// 卡片层级：纸面（默认，带细描边 + 亮色极轻阴影）或太阳底（内嵌/次级块）。
+/// 卡片层级：纸面（Mochi 26dp 分组卡，无阴影无描边）或太阳底（卡内二级块，
+/// `--card-2`：亮 `#F7F8FB` / 暗 `#2C2C2E`，16dp 圆角，无阴影无描边）。
 enum AppCardTone {
-  /// 页面上的主要纸面：白纸（亮）/ 深纸（暗）+ 细描边；亮色带极轻阴影。
+  /// 页面上的主要纸面：卡底（亮白 / 暗 `#1C1C1E`）+ 26dp 圆角。
   raised,
 
-  /// 太阳底：卡片内部的次级块（提示条、统计块、分组底），无阴影无描边。
+  /// 卡内二级块：`--card-2`（亮 `#F7F8FB` / 暗 `#2C2C2E`），无阴影无描边。
   inset,
 }
 
-/// 统一卡片：圆角/描边/阴影从主题包令牌读（默认 B：20、1px、柔影两层）；可点卡片带 0.985 按压反馈。
+/// 兼容旧 API 的统一卡片；新代码可直接用 `MochiGroupCard`。
 ///
-/// 替换各页裸 `Card`，保证「窗口（画布）/ 卡片（纸面）/ 内容」三层一致。
+/// Mochi 口径：正文卡片无阴影无描边；圆角从主题包令牌读（默认 26）。
+/// 可点卡片带 0.985 按压反馈。
 class AppCard extends StatelessWidget {
   const AppCard({
     super.key,
     required this.child,
-    this.padding = AppSpacing.cardPadding,
+    this.padding = const EdgeInsets.all(14),
     this.margin = EdgeInsets.zero,
     this.onTap,
     this.tone = AppCardTone.raised,
@@ -35,6 +37,7 @@ class AppCard extends StatelessWidget {
   final EdgeInsetsGeometry margin;
   final VoidCallback? onTap;
   final AppCardTone tone;
+
   /// 覆盖主题包的卡片圆角（默认取 `AppThemeTokens.shapes.cardRadius`）。
   final double? radius;
   final double pressScale;
@@ -46,20 +49,14 @@ class AppCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
     final tokens = AppThemeTokens.of(context);
-    final radiusBorder =
-        BorderRadius.circular(radius ?? tokens.shapes.cardRadius);
-    final bg = color ??
-        (tone == AppCardTone.inset
-            ? AppColors.sunkenOf(context)
-            : AppColors.cardOf(context));
-    final side = tone == AppCardTone.inset
-        ? BorderSide.none
-        : BorderSide(color: scheme.outlineVariant, width: AppSizes.border);
-    final shape = RoundedRectangleBorder(borderRadius: radiusBorder, side: side);
+    final mochi = tokens.mochi;
+    final defaultRadius = tone == AppCardTone.inset
+        ? AppRadius.innerOf(tokens.shapes.cardRadius, 10) // 26 − 10 = 16
+        : tokens.shapes.cardRadius;
+    final radiusBorder = BorderRadius.circular(radius ?? defaultRadius);
+    final bg = color ?? (tone == AppCardTone.inset ? mochi.card2 : mochi.card);
+    final shape = RoundedRectangleBorder(borderRadius: radiusBorder);
 
     Widget body = Material(
       color: bg,
@@ -70,9 +67,8 @@ class AppCard extends StatelessWidget {
           : InkWell(onTap: onTap, child: Padding(padding: padding, child: child)),
     );
 
-    if (tone == AppCardTone.raised &&
-        !isDark &&
-        tokens.cardShadows.isNotEmpty) {
+    // Mochi：正文卡片无阴影、无描边（tokens.cardShadows 为空列表时自动不投影）。
+    if (tone == AppCardTone.raised && tokens.cardShadows.isNotEmpty) {
       body = DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: radiusBorder,

@@ -5,9 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/providers.dart';
+import '../../app/shell_tab.dart';
 import '../../core/constants/guide_versions.dart';
 import '../../data/db/app_database.dart';
 import '../timetable/timetable_page.dart';
+import '../todo/todo_page.dart';
 import 'guide_anchors.dart';
 import 'guide_content.dart';
 import 'guide_controller.dart';
@@ -20,8 +22,9 @@ import 'quick_start_guide_overlay.dart';
 /// 1. **首启自动弹**：档案加载完成且 `guide_version < kCurrentGuideVersion`
 ///    时自动 `startFirstRun()`（本次运行只处理一次；加载中 / 无档案不处理，
 ///    等首启完成 invalidate `profileProvider` 后再触发）。
-/// 2. **路由联动**：课表步（第 3 步）自动 push `TimetablePage`；离开课表步
-///    或引导结束 / 从设置·帮助中心重放时 `popUntil(isFirst)` 回首页。
+/// 2. **路由联动**（R28 2B）：有壳层时按步骤切 Tab（今天/课表/待办），引导结束
+///    回「今天」Tab；无壳层（单页/旧嵌入）时回退到 push `TimetablePage` /
+///    `TodoPage`，离开或结束时 `popUntil(isFirst)` 回首页。
 /// 3. **逐帧测量**（R21 补丁 W2）：引导激活期间挂一个 persistent frame
 ///    callback，每帧结束后按当前步骤重测锚点（含滚动、异步加载、转场），
 ///    矩形变了才 setState；变化后补一帧确认稳定。引导关闭即摘掉，空闲时
@@ -58,8 +61,8 @@ class _QuickStartGuideHostState extends ConsumerState<QuickStartGuideHost>
   /// 首启自动弹本次运行只处理一次。
   bool _autoHandled = false;
 
-  /// 是否由引导宿主推入了课表页（离开课表步 / 引导结束时负责 pop 回首页）。
-  bool _timetablePushed = false;
+  /// 是否由引导宿主推入了独立页（无壳层回退：课表/待办）。
+  bool _pushedPage = false;
 
   /// 步骤/会话变化后的路由同步每帧只排一次。
   bool _syncScheduled = false;
@@ -158,42 +161,71 @@ class _QuickStartGuideHostState extends ConsumerState<QuickStartGuideHost>
     });
   }
 
-  /// 让路由栈与当前引导步骤一致：课表步 push 课表；其余情况回首页。
+  /// 让页面/路由与当前引导步骤一致。
+  ///
+  /// 有壳层（正常 App）：按步骤切 Tab（今天 / 课表 / 待办），引导结束回今天；
+  /// 无壳层（单页/旧嵌入测试）：回退到 push 独立页 + `popUntil(isFirst)`。
   void _syncRoute() {
     final nav = widget.navigatorKey.currentState;
     if (nav == null) return;
+    final shellAttached = ref.read(shellAttachedProvider);
     final session = ref.read(guideControllerProvider);
+    final tabs = ref.read(shellTabProvider.notifier);
+
     if (session == null) {
-      // 引导结束（完成/跳过）：回首页（例如在课表步结束，或重放时从设置/帮助页开始）。
-      if (_timetablePushed || nav.canPop()) {
+      // 引导结束（完成/跳过）：回今天（有壳层切 Tab；无壳层 pop 回首页）。
+      if (shellAttached) {
+        if (ref.read(shellTabProvider) != ShellTab.today) {
+          tabs.select(ShellTab.today);
+        }
+      } else if (_pushedPage || nav.canPop()) {
         nav.popUntil((route) => route.isFirst);
       }
-      _timetablePushed = false;
+      _pushedPage = false;
       return;
     }
+
     final step =
         kGuideSteps[session.stepIndex.clamp(0, kGuideSteps.length - 1)];
-    if (step.page == GuideStepPage.timetable) {
-      if (!_timetablePushed) {
-        _timetablePushed = true;
-        unawaited(
-          nav.push(
-            MaterialPageRoute<void>(
-              // 引导期间系统返回不 pop 课表（W4）：PopScope 让 maybePop 走
-              // doNotPop 并消费掉；引导结束 / 离开课表步由宿主 popUntil 回首页。
-              builder: (_) =>
-                  const PopScope(canPop: false, child: TimetablePage()),
-            ),
-          ),
-        );
+
+    if (shellAttached) {
+      final wanted = switch (step.page) {
+        GuideStepPage.home => ShellTab.today,
+        GuideStepPage.timetable => ShellTab.timetable,
+        GuideStepPage.todo => ShellTab.todo,
+      };
+      if (ref.read(shellTabProvider) != wanted) tabs.select(wanted);
+      // 之前无壳层时 push 过独立页：现在有壳层了，先回根。
+      if (_pushedPage || nav.canPop()) {
+        nav.popUntil((route) => route.isFirst);
       }
+      _pushedPage = false;
       return;
     }
-    // 首页步骤：从课表步回来、或从设置/帮助中心重放（路由栈里还有别的页）→ 回首页。
-    if (_timetablePushed || nav.canPop()) {
-      nav.popUntil((route) => route.isFirst);
+
+    // ---- 无壳层回退 ----
+    if (step.page == GuideStepPage.home) {
+      if (_pushedPage || nav.canPop()) {
+        nav.popUntil((route) => route.isFirst);
+      }
+      _pushedPage = false;
+      return;
     }
-    _timetablePushed = false;
+    if (!_pushedPage) {
+      _pushedPage = true;
+      final Widget page = step.page == GuideStepPage.timetable
+          ? const TimetablePage()
+          : const TodoPage();
+      unawaited(
+        nav.push(
+          MaterialPageRoute<void>(
+            // 引导期间系统返回不 pop 独立页（W4）：PopScope 让 maybePop 走
+            // doNotPop 并消费掉；引导结束 / 离开该步由宿主 popUntil 回首页。
+            builder: (_) => PopScope(canPop: false, child: page),
+          ),
+        ),
+      );
+    }
   }
 
   // ---------------------------------------------------------------------------

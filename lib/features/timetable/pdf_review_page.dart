@@ -4,6 +4,7 @@ import '../../app/design_tokens.dart';
 import '../../app/widgets/app_widgets.dart';
 import '../../domain/timetable/pdf_timetable_parser.dart';
 import '../../domain/timetable/week_mask.dart';
+import '../help/help_content.dart';
 
 /// 课表导入校对页：确认有排课的课程与它们的周次，以及没排课的课程。
 ///
@@ -27,8 +28,9 @@ class PdfReviewPage extends StatelessWidget {
     final scheduled = table.courses.where((c) => c.scheduled).toList();
     final unscheduled = table.courses.where((c) => !c.scheduled).toList();
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppPageAppBar(
         title: Text(title),
+        helpPage: HelpPage.timetable,
         actions: [
           TextButton(
             key: const ValueKey('pdf-review-save'),

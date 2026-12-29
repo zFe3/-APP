@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/city_providers.dart';
+import '../../app/icons/unipage_icons.dart';
 import '../../app/widgets/app_widgets.dart';
 import '../../data/location/location_service.dart';
 
@@ -48,6 +49,10 @@ Future<void> showCityLocationPermissionDialog(
     context: context,
     builder: (ctx) => AlertDialog(
       key: const ValueKey('city-location-denied-dialog'),
+      icon: const MochiIconBlock(
+        icon: UnipageIcons.locate,
+        tone: MochiIconTone.blue,
+      ),
       title: const Text('无法使用当前位置'),
       content: Text(message.isEmpty ? LocationMessages.denied : message),
       actions: [
@@ -83,6 +88,10 @@ Future<void> showCityLocationSettingsDialog(
     context: context,
     builder: (ctx) => AlertDialog(
       key: const ValueKey('city-location-settings-off-dialog'),
+      icon: const MochiIconBlock(
+        icon: UnipageIcons.warning,
+        tone: MochiIconTone.orange,
+      ),
       title: const Text('定位服务未开启'),
       content: Text(
         message.isEmpty ? LocationMessages.serviceDisabled : message,

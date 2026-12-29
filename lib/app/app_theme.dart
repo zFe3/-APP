@@ -4,14 +4,15 @@ import 'design_tokens.dart';
 
 /// 主题组装器：`ThemeData` 只从 [AppThemeBundle] / [AppThemeSpec] 生成。
 ///
-/// 主题包 = 一套风格的数据（id/显示名 + 亮/暗 `AppThemeSpec`：ColorScheme、语义色、
-/// 圆角、卡片阴影、字阶、组件形态）。本轮实装默认包 **B 晨光青绿**
-/// （`AppThemeBundles.freshMorningTeal`）；不提供切换入口/持久化，后续多主题时
-/// 增补 bundle 并让入口选择即可；组件/页面统一从 `Theme` 与 `AppThemeTokens` 取值。
+/// R28 阶段二 2B 起默认主题包 = **Mochi**（`AppThemeBundles.mochi`，单主题；
+/// 替换 R20/R23 的 B 晨光青绿）。不提供切换入口/持久化；组件/页面统一从
+/// `Theme` 与 [AppThemeTokens]（含 [MochiColors]）取值。
 ///
 /// 只覆盖视觉（颜色、字阶、圆角、间距、描边、阴影、按压态），不改任何业务结构。
+/// Mochi 口径：正文卡片/行/按钮/分段无阴影无描边；阴影白名单 = 底栏、浮层外框、
+/// FAB、菜单、Toast、开关拇指。
 abstract final class AppTheme {
-  /// 默认主题包（B 晨光青绿）。
+  /// 默认主题包（Mochi）。
   static AppThemeBundle get defaultBundle => AppThemeBundles.defaultBundle;
 
   static ThemeData light() => build(defaultBundle, Brightness.light);
@@ -27,29 +28,22 @@ abstract final class AppTheme {
     final semantic = spec.semantic;
     final radii = spec.radii;
     final shapes = spec.shapes;
+    final mochi = spec.mochiColors;
     final textTheme = AppTypography.textTheme(scheme, spec.type);
-    final card = scheme.surfaceContainerLowest;
-    final canvas = scheme.surface;
-    final sunken = scheme.surfaceContainer;
-    final outlineVariant = scheme.outlineVariant;
-    final outline = scheme.outline;
+    final canvas = mochi.canvas;
+    final card = mochi.card;
+    final card2 = mochi.card2;
+    final divider = mochi.divider;
+    final track = mochi.track;
 
-    final shapeCard = RoundedRectangleBorder(
-      borderRadius:
-          BorderRadius.all(Radius.circular(shapes.cardRadius)),
-      side: BorderSide(
-        color: outlineVariant,
-        width: shapes.cardBorderWidth,
-      ),
-    );
+    final radiusCard = BorderRadius.circular(shapes.cardRadius);
     final buttonShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.all(Radius.circular(shapes.buttonRadius)),
+      borderRadius: BorderRadius.circular(shapes.buttonRadius),
     );
     final textButtonShape = RoundedRectangleBorder(
-      borderRadius:
-          BorderRadius.all(Radius.circular(shapes.textButtonRadius)),
+      borderRadius: BorderRadius.circular(shapes.textButtonRadius),
     );
-    final inputRadius = BorderRadius.all(Radius.circular(shapes.inputRadius));
+    final inputRadius = BorderRadius.circular(shapes.inputRadius);
 
     final primaryButtonStyle = ButtonStyle(
       minimumSize: const WidgetStatePropertyAll(
@@ -60,10 +54,17 @@ abstract final class AppTheme {
       ),
       shape: WidgetStatePropertyAll(buttonShape),
       textStyle: WidgetStatePropertyAll(textTheme.labelLarge),
+      backgroundColor: WidgetStatePropertyAll(mochi.primary),
+      foregroundColor: WidgetStatePropertyAll(mochi.onPrimary),
+      overlayColor: WidgetStatePropertyAll(
+        mochi.onPrimary.withValues(alpha: 0.12),
+      ),
       elevation: const WidgetStatePropertyAll(0),
       animationDuration: AppMotion.press,
       tapTargetSize: MaterialTapTargetSize.padded,
     );
+
+    const minimumTouch = Size(48, 48);
 
     return ThemeData(
       useMaterial3: true,
@@ -72,7 +73,8 @@ abstract final class AppTheme {
       scaffoldBackgroundColor: canvas,
       canvasColor: canvas,
       cardColor: card,
-      dividerColor: outlineVariant,
+      dividerColor: divider,
+      disabledColor: mochi.ink3,
       textTheme: textTheme,
       extensions: <ThemeExtension<dynamic>>[
         semantic,
@@ -80,31 +82,32 @@ abstract final class AppTheme {
       ],
       appBarTheme: AppBarThemeData(
         backgroundColor: canvas,
-        foregroundColor: scheme.onSurface,
+        foregroundColor: mochi.ink,
         surfaceTintColor: canvas,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
         toolbarHeight: AppSizes.appBarHeight,
-        titleSpacing: AppSpacing.lg,
+        titleSpacing: 0,
         titleTextStyle: textTheme.titleLarge?.copyWith(
-          color: scheme.onSurface,
+          fontSize: 17,
           fontWeight: FontWeight.w700,
+          color: mochi.ink,
         ),
-        iconTheme: IconThemeData(color: scheme.onSurface, size: AppSizes.iconLg),
-        actionsIconTheme:
-            IconThemeData(color: scheme.onSurface, size: AppSizes.iconLg),
+        iconTheme: IconThemeData(color: mochi.ink, size: 22),
+        actionsIconTheme: IconThemeData(color: mochi.ink, size: 22),
       ),
       cardTheme: CardThemeData(
         color: card,
         surfaceTintColor: card,
-        shadowColor: isDark ? Colors.transparent : const Color(0xFF000000),
+        shadowColor: Colors.transparent,
         elevation: 0,
         margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
-        shape: shapeCard,
+        shape: RoundedRectangleBorder(borderRadius: radiusCard),
       ),
       filledButtonTheme: FilledButtonThemeData(style: primaryButtonStyle),
+      elevatedButtonTheme: ElevatedButtonThemeData(style: primaryButtonStyle),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: ButtonStyle(
           minimumSize: const WidgetStatePropertyAll(
@@ -118,17 +121,17 @@ abstract final class AppTheme {
           ),
           shape: WidgetStatePropertyAll(buttonShape),
           textStyle: WidgetStatePropertyAll(textTheme.labelLarge),
-          foregroundColor: WidgetStatePropertyAll(scheme.primary),
-          side: WidgetStatePropertyAll(
-            BorderSide(color: outline.withValues(alpha: 0.7), width: 1),
-          ),
+          backgroundColor: WidgetStatePropertyAll(mochi.secondaryBtn),
+          foregroundColor: WidgetStatePropertyAll(mochi.ink),
+          side: const WidgetStatePropertyAll(BorderSide.none),
           elevation: const WidgetStatePropertyAll(0),
           animationDuration: AppMotion.press,
+          tapTargetSize: MaterialTapTargetSize.padded,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: ButtonStyle(
-          minimumSize: const WidgetStatePropertyAll(Size(48, 40)),
+          minimumSize: const WidgetStatePropertyAll(Size(48, 44)),
           padding: const WidgetStatePropertyAll(
             EdgeInsets.symmetric(
               horizontal: AppSpacing.md,
@@ -137,54 +140,55 @@ abstract final class AppTheme {
           ),
           shape: WidgetStatePropertyAll(textButtonShape),
           textStyle: WidgetStatePropertyAll(textTheme.labelLarge),
-          foregroundColor: WidgetStatePropertyAll(scheme.primary),
+          foregroundColor: WidgetStatePropertyAll(
+            isDark ? mochi.primaryText : mochi.primary2,
+          ),
+          overlayColor: WidgetStatePropertyAll(
+            mochi.primary.withValues(alpha: 0.08),
+          ),
           animationDuration: AppMotion.press,
+          tapTargetSize: MaterialTapTargetSize.padded,
         ),
       ),
       iconButtonTheme: IconButtonThemeData(
         style: ButtonStyle(
-          foregroundColor: WidgetStatePropertyAll(scheme.onSurfaceVariant),
+          minimumSize: const WidgetStatePropertyAll(minimumTouch),
+          foregroundColor: WidgetStatePropertyAll(mochi.ink2),
           overlayColor: WidgetStatePropertyAll(
-            scheme.primary.withValues(alpha: 0.08),
+            mochi.primary.withValues(alpha: 0.08),
           ),
           animationDuration: AppMotion.press,
         ),
       ),
       inputDecorationTheme: InputDecorationThemeData(
         filled: true,
-        fillColor: sunken,
+        fillColor: card2,
         isDense: true,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.md,
           vertical: 14,
         ),
-        hintStyle: textTheme.bodyMedium?.copyWith(
-          color: scheme.onSurfaceVariant,
-        ),
-        labelStyle: textTheme.bodyMedium?.copyWith(
-          color: scheme.onSurfaceVariant,
-        ),
+        hintStyle: textTheme.bodyMedium?.copyWith(color: mochi.ink2),
+        labelStyle: textTheme.bodyMedium?.copyWith(color: mochi.ink2),
         floatingLabelStyle: textTheme.bodySmall?.copyWith(
-          color: scheme.primary,
+          color: isDark ? mochi.primaryText : mochi.primary2,
           fontWeight: FontWeight.w600,
         ),
-        helperStyle: textTheme.bodySmall,
-        errorStyle: textTheme.bodySmall?.copyWith(
-          color: semantic.danger,
-        ),
-        prefixIconColor: scheme.onSurfaceVariant,
-        suffixIconColor: scheme.onSurfaceVariant,
+        helperStyle: textTheme.bodySmall?.copyWith(color: mochi.ink2),
+        errorStyle: textTheme.bodySmall?.copyWith(color: semantic.danger),
+        prefixIconColor: mochi.ink2,
+        suffixIconColor: mochi.ink2,
         border: OutlineInputBorder(
           borderRadius: inputRadius,
-          borderSide: BorderSide(color: outlineVariant),
+          borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: inputRadius,
-          borderSide: BorderSide(color: outlineVariant),
+          borderSide: BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: inputRadius,
-          borderSide: BorderSide(color: scheme.primary, width: 1.5),
+          borderSide: BorderSide(color: mochi.primary, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: inputRadius,
@@ -196,21 +200,21 @@ abstract final class AppTheme {
         ),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: sunken,
-        selectedColor: scheme.primaryContainer,
-        disabledColor: sunken.withValues(alpha: 0.55),
-        checkmarkColor: scheme.primary,
-        side: BorderSide(color: outlineVariant),
+        backgroundColor: track,
+        selectedColor: mochi.primaryContainer,
+        disabledColor: track.withValues(alpha: 0.55),
+        checkmarkColor: mochi.primary,
+        side: BorderSide.none,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(shapes.chipRadius)),
+          borderRadius: BorderRadius.circular(shapes.chipRadius),
         ),
         labelStyle: textTheme.labelMedium?.copyWith(
-          color: scheme.onSurface,
-          fontWeight: FontWeight.w600,
+          color: mochi.ink2,
+          fontWeight: FontWeight.w500,
         ),
         secondaryLabelStyle: textTheme.labelMedium?.copyWith(
-          color: scheme.onPrimaryContainer,
-          fontWeight: FontWeight.w700,
+          color: isDark ? mochi.primaryText : mochi.primary2,
+          fontWeight: FontWeight.w600,
         ),
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.sm,
@@ -225,12 +229,13 @@ abstract final class AppTheme {
         surfaceTintColor: card,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius:
-              BorderRadius.all(Radius.circular(shapes.dialogRadius)),
+          borderRadius: BorderRadius.circular(shapes.dialogRadius),
         ),
-        titleTextStyle: textTheme.titleLarge?.copyWith(color: scheme.onSurface),
-        contentTextStyle:
-            textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+        titleTextStyle: textTheme.titleLarge?.copyWith(color: mochi.ink),
+        contentTextStyle: textTheme.bodyMedium?.copyWith(
+          color: mochi.ink2,
+          height: 1.5,
+        ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: card,
@@ -239,26 +244,27 @@ abstract final class AppTheme {
         elevation: 0,
         modalElevation: 0,
         showDragHandle: true,
-        dragHandleColor: scheme.onSurfaceVariant.withValues(alpha: 0.35),
+        dragHandleColor: mochi.ink3.withValues(alpha: 0.45),
         dragHandleSize: const Size(36, 4),
         shape: RoundedRectangleBorder(
-          borderRadius:
-              BorderRadius.vertical(top: Radius.circular(shapes.sheetRadius)),
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(shapes.sheetRadius),
+          ),
         ),
         clipBehavior: Clip.antiAlias,
         modalBarrierColor: Colors.black.withValues(alpha: isDark ? 0.62 : 0.4),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: scheme.inverseSurface,
-        actionTextColor: scheme.inversePrimary,
+        backgroundColor: mochi.toastBg,
+        actionTextColor: MochiColors.dark.primaryText,
         contentTextStyle: textTheme.bodyMedium?.copyWith(
-          color: scheme.onInverseSurface,
+          color: mochi.toastFg,
+          fontWeight: FontWeight.w500,
         ),
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius:
-              BorderRadius.all(Radius.circular(shapes.buttonRadius)),
+          borderRadius: BorderRadius.circular(shapes.buttonRadius),
         ),
         insetPadding: const EdgeInsets.fromLTRB(
           AppSpacing.lg,
@@ -269,31 +275,34 @@ abstract final class AppTheme {
         showCloseIcon: false,
       ),
       listTileTheme: ListTileThemeData(
-        iconColor: scheme.onSurfaceVariant,
-        textColor: scheme.onSurface,
-        titleTextStyle: textTheme.titleMedium?.copyWith(color: scheme.onSurface),
-        subtitleTextStyle:
-            textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+        iconColor: mochi.ink2,
+        textColor: mochi.ink,
+        titleTextStyle: textTheme.titleMedium?.copyWith(
+          color: mochi.ink,
+          fontSize: 15.5,
+        ),
+        subtitleTextStyle: textTheme.bodySmall?.copyWith(color: mochi.ink2),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.lg,
           vertical: AppSpacing.xs,
         ),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(shapes.inputRadius)),
+          borderRadius: BorderRadius.circular(shapes.inputRadius),
         ),
       ),
       dividerTheme: DividerThemeData(
-        color: outlineVariant,
+        color: divider,
         thickness: 1,
         space: 1,
       ),
       tooltipTheme: TooltipThemeData(
         textStyle: textTheme.bodySmall?.copyWith(
-          color: scheme.onInverseSurface,
+          color: mochi.toastFg,
+          fontSize: 11.5,
         ),
         decoration: BoxDecoration(
-          color: scheme.inverseSurface,
-          borderRadius: radii.smAll,
+          color: mochi.toastBg,
+          borderRadius: BorderRadius.circular(radii.sm),
         ),
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.sm,
@@ -302,20 +311,48 @@ abstract final class AppTheme {
         waitDuration: const Duration(milliseconds: 400),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
-        color: scheme.primary,
-        linearTrackColor: sunken,
-        circularTrackColor: sunken,
+        color: mochi.primary,
+        linearTrackColor: track,
+        circularTrackColor: track,
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return mochi.card;
+          }
+          return Colors.white;
+        }),
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return mochi.switchOff.withValues(alpha: 0.5);
+          }
+          return states.contains(WidgetState.selected)
+              ? mochi.switchOn
+              : mochi.switchOff;
+        }),
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+        overlayColor: WidgetStatePropertyAll(
+          mochi.primary.withValues(alpha: 0.08),
+        ),
+        materialTapTargetSize: MaterialTapTargetSize.padded,
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: scheme.primary,
-        foregroundColor: scheme.onPrimary,
-        elevation: 0,
-        focusElevation: 0,
-        hoverElevation: 0,
-        highlightElevation: 0,
+        backgroundColor: mochi.primary,
+        foregroundColor: mochi.onPrimary,
+        elevation: 3,
+        focusElevation: 3,
+        hoverElevation: 3,
+        highlightElevation: 3,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(shapes.fabRadius)),
+          borderRadius: BorderRadius.circular(shapes.fabRadius),
         ),
+      ),
+      // 分段/滑杆等其它组件统一跟随 Mochi 主色；不引额外包。
+      sliderTheme: SliderThemeData(
+        activeTrackColor: mochi.primary,
+        inactiveTrackColor: track,
+        thumbColor: mochi.primary,
+        overlayColor: mochi.primary.withValues(alpha: 0.12),
       ),
     );
   }

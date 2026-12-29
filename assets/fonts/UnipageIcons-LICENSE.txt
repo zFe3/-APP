@@ -1,0 +1,54 @@
+UnipageIcons — 版权与许可声明 / Copyright & License
+=====================================================
+
+一、图标与字体来源（自绘原创）
+-------------------------------
+UnipageIcons.ttf 是「学生每日总览」（Unipage）为 R28 版本制作的原创自绘图标字体，
+共 85 枚图标 / 9 组，使用 Unicode 私用区（PUA）U+E100–U+E154，每枚图标一个码位。
+
+绘图源文件为设计工作区 R28 2A 的 B 变体：
+    E:\WorkBuddy\攀登杯\协作\r28-design\stage2\icons\svg\B\*.svg
+    （位于仓库协作目录：协作/r28-design/stage2/icons/svg/B/，R28 2A）
+规格：24×24 网格，描边 1.75px，圆头端点（round cap）、圆角连接（round join），
+单色 currentColor；`accessories`（眼镜）取代旧 `scarf`；另含 hat / accessories /
+bag / wardrobe 等无旧映射的新图标。设计稿、SVG 与字形均为本项目自行绘制，
+不使用任何第三方图标库的路径、字形或字体数据。
+
+二、TTF 的生成
+--------------
+本字体文件由开发机脚本从上述自绘 SVG 轮廓化生成（脚本不随 App 分发、不在
+pubspec 中声明依赖）：
+    E:\dev\_tools\r28b\gen_icons.py
+    - 输入：stage2/icons/svg/B/*.svg + unipage-icons.json（名称、中文语义、码位）
+    - 管线：SVG 路径 → skia-pathops 描边转轮廓（1.75px 圆头）→ 合并填充形状 →
+      cu2qu 二次曲线 → TrueType glyf
+    - 输出：assets/fonts/UnipageIcons.ttf（family `UnipageIcons`，style Regular，
+      weight 400，unitsPerEm 1024，advanceWidth 1024）
+    - 自检：86 个字形（.notdef + 85 图标）全部非空、bbox 落在 0..1024、hhea 与
+      OS/2 垂直度量一致、cmap 恰为 U+E100..U+E154；并用 FreeType 实际渲染
+      16/20/24/28/42/48px 样张目视验收。
+
+因此 UnipageIcons.ttf 不含任何第三方图标路径、字形或字体数据；它完全由本项目
+自绘 SVG 经轮廓化得到。对应实现表为 lib/app/icons/unipage_icons.dart
+（85 个 static const IconData，由同一脚本生成），随 App 一起分发。
+
+三、许可与分发
+--------------
+UnipageIcons.ttf、lib/app/icons/unipage_icons.dart 及上述自绘 SVG 的著作权归
+本项目（学生每日总览 / Unipage）所有，Copyright © 2026。
+
+本项目授予「学生每日总览」应用及其衍生版本在应用内使用、复制、修改、再分发上述
+图标字体与实现表的权利（包括随 App 打包分发）。字体按「现状」提供，不附带任何
+明示或暗示的担保；作者不对使用后果承担责任。
+
+四、第三方说明
+--------------
+本字体不包含 Phosphor Icons、Material Icons、Font Awesome、Cupertino Icons 或
+任何其他第三方图标库的路径、字形或字体数据，也不依赖任何第三方图标包。
+旧版 R23 的 Phosphor 字体（Phosphor-Regular.ttf / Phosphor-Fill.ttf）及其 MIT
+许可（Phosphor-LICENSE.txt）与本字体相互独立，将在 R28 收尾阶段随旧表一并移除。
+
+五、随 App 分发
+---------------
+本文件（assets/fonts/UnipageIcons-LICENSE.txt）与 UnipageIcons.ttf 在 pubspec.yaml
+的 assets/fonts 段中声明，随 App 一起分发；如需再分发图标，请保留本声明。
