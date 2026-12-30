@@ -268,7 +268,7 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
       if (!context.mounted) return;
       AppSnackBar.show(
         context,
-        changed == 0 ? '${item.name} 已经不在可穿衣柜里' : '${item.name} 已放进脏衣篓（清洗中）',
+        changed == 0 ? '${item.name} 已经不在可穿衣橱里' : '${item.name} 已放进脏衣篓（清洗中）',
         tone: changed == 0 ? AppSnackTone.neutral : AppSnackTone.success,
       );
     } catch (_) {

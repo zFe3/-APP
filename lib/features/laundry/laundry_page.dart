@@ -133,7 +133,7 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
 
   Future<void> _markAvailable(LaundryItem item) => _run(
     () => ref.read(laundryProvider.notifier).markAvailable(item.ref),
-    success: '「${item.name}」已可穿，放回衣柜',
+    success: '「${item.name}」放回衣橱',
   );
 
   Future<void> _setDryDays(LaundryItem item, int days) => _run(

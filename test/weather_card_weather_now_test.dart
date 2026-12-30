@@ -152,7 +152,7 @@ void main() {
     expect(weatherNowOf(hours, now), isNull);
     // hero 仍渲染（weather-now 键在 kicker），但 kicker 用「天气」兜底、不冒充现象。
     expect(find.byKey(const Key('weather-now')), findsOneWidget);
-    expect(_kicker(tester), '大连 · 天气 · 天气 · 3 级风');
+    expect(_kicker(tester), '大连 · 天气 · 3 级风');
     for (final p in const ['晴', '多云', '阴', '雾', '雨', '雪', '雷雨']) {
       expect(find.textContaining(p), findsNothing, reason: '无现象时不应出现「$p」');
     }
@@ -172,7 +172,7 @@ void main() {
     );
     expect(weatherNowOf(unknown, now), isNull);
     expect(find.byKey(const Key('weather-now')), findsOneWidget);
-    expect(_kicker(tester), '大连 · 天气 · 天气 · 3 级风');
+    expect(_kicker(tester), '大连 · 天气 · 3 级风');
     expect(find.textContaining('晴'), findsNothing);
     expect(find.text('-10°'), findsOneWidget);
     expect(find.text('体感 -10° · 气温 -2 ~ -2 ℃'), findsOneWidget);
@@ -202,7 +202,7 @@ void main() {
     // hero 的 kicker 也不写「晴」（不写当前现象/当前气温）。
     expect(weatherNowOf(hours, now), isNull);
     expect(find.byKey(const Key('weather-now')), findsOneWidget);
-    expect(_kicker(tester), '大连 · 天气 · 天气 · 3 级风');
+    expect(_kicker(tester), '大连 · 天气 · 3 级风');
     expect(find.textContaining('晴'), findsNothing);
     expect(find.textContaining('当前'), findsNothing);
     expect(find.text('-2°'), findsNothing, reason: '不把昨天的当前气温当今天');

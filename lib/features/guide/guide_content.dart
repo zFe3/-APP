@@ -46,7 +46,7 @@ const List<GuideStep> kGuideSteps = <GuideStep>[
   GuideStep(
     id: 'home',
     title: '今天：天气和今天穿什么',
-    body: '最上面是此刻天气，下面「今天穿什么」已经按天气和衣柜替你搭好一套；'
+    body: '最上面是此刻天气，下面「今天穿什么」已经按天气和衣橱替你搭好一套；'
         '往下是今天和明天的课与待办。',
     anchors: [GuideAnchorIds.homeWeather],
     page: GuideStepPage.home,

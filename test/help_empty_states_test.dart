@@ -70,7 +70,7 @@ void main() {
     expect(
       find.text(
         '点课表 Tab 右上角「导入课表」，或下面两个入口导入；'
-        '导好后首页就会自动判断今天有没有体育课。',
+        '导好后今天页就会自动判断今天有没有体育课。',
       ),
       findsOneWidget,
       reason: 'nextHint 改新课表入口（课表 Tab / 导入课表）',

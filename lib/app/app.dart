@@ -89,7 +89,7 @@ class _StudentOverviewAppState extends ConsumerState<StudentOverviewApp>
     final profile = ref.watch(profileProvider);
 
     return MaterialApp(
-      title: '学生每日总览',
+      title: 'Unipage',
       debugShowCheckedModeBanner: false,
       navigatorKey: _navigatorKey,
       navigatorObservers: [appRouteObserver],

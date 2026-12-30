@@ -182,7 +182,7 @@ void main() {
     expect(find.textContaining('当前 -8℃'), findsNothing);
     // hero 的 weather-now 键仍在 kicker，但用「天气」兜底，不冒充任何现象。
     expect(find.byKey(const Key('weather-now')), findsOneWidget);
-    expect(keyText(tester, 'weather-now'), '天气 · 天气 · 3 级风');
+    expect(keyText(tester, 'weather-now'), '天气 · 3 级风');
     for (final p in const ['晴', '多云', '阴', '雾', '雨', '雪', '雷雨']) {
       expect(find.textContaining(p), findsNothing, reason: '不应硬编现象「$p」');
     }

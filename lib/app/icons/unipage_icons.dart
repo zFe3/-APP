@@ -1,6 +1,6 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
 //
-// UnipageIcons for 学生每日总览 (R28 2B: self-drawn icon set B, 1.75px round).
+// UnipageIcons for Unipage (R28 2B: self-drawn icon set B, 1.75px round).
 // Regenerate with the dev-machine script (not shipped with the app):
 //   $env:PYTHONPATH='E:\dev\_tools\r23_w1\phosphor\.pylibs'
 //   python -X utf8 E:\dev\_tools\r28b\gen_icons.py

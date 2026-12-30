@@ -62,7 +62,7 @@ class AboutPage extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '学生每日总览',
+                          '一页校园',
                           style: theme.textTheme.titleSmall?.copyWith(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w600,

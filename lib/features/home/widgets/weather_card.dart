@@ -65,7 +65,7 @@ class WeatherCard extends StatelessWidget {
     final kicker = <String>[
       if (city.isNotEmpty) city,
       '天气',
-      nowWeather?.phenomenon ?? '天气',
+      if (nowWeather != null) nowWeather.phenomenon,
       wind == 0 ? '无风' : '$wind 级风',
     ].join(' · ');
 

@@ -1358,7 +1358,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
             '这里识别出上课时间和地点，'
             '之后就能自动判断今天有没有体育课。',
         nextHint: '点课表 Tab 右上角「导入课表」，或下面两个入口导入；'
-            '导好后首页就会自动判断今天有没有体育课。',
+            '导好后今天页就会自动判断今天有没有体育课。',
         actions: [
           MochiPrimaryButton(
             key: const ValueKey('import-screenshot-empty'),
@@ -1900,7 +1900,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('清空课表？'),
-        content: const Text('清空后就只能靠首页手动选体育课了。'),
+        content: const Text('清空后就只能靠今天页手动选体育课了。'),
         actions: [
           TextButton(
             key: const ValueKey('timetable-clear-cancel'),

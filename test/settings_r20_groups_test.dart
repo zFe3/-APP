@@ -259,7 +259,7 @@ void main() {
     expect(find.byKey(const ValueKey('about-page')), findsOneWidget);
     expect(find.text('关于 Unipage'), findsOneWidget);
     expect(find.text('Unipage'), findsOneWidget);
-    expect(find.text('学生每日总览'), findsOneWidget);
+    expect(find.text('一页校园'), findsOneWidget);
     expect(find.text('v0.5.0'), findsOneWidget);
     expect(find.byKey(const ValueKey('about-version')), findsOneWidget);
     expect(
