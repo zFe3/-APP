@@ -52,7 +52,7 @@ class _PressScaleState extends State<PressScale> {
 
 /// 挂载时淡入 + 上移 4px（emil：防止内容凭空出现；离开立即消失，不拖沓）。
 ///
-/// 只用于偶发的内联提示/结果条（如「已记下」「已换回推荐搭配」），
+/// 只用于偶发的内联提示/结果条（如「已记下」「已换成下一套推荐」），
 /// 不改变布局尺寸、不阻塞交互；减弱动效时只保留 120ms 淡入、无位移。
 class AppReveal extends StatelessWidget {
   const AppReveal({

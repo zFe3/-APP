@@ -518,13 +518,16 @@ class _CompactOutfitSection extends ConsumerWidget {
     }
   }
 
-  /// 「重置校准」确认：取消无副作用；确认清库、清提示并按默认算法重算推荐。
+  /// 「重置校准」确认：取消无副作用；确认清校准、清提示，并清掉今天的手动
+  /// 搭配（回推荐首套）后按默认算法重算。
   Future<void> _confirmReset(BuildContext context, WidgetRef ref) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('重置校准？'),
-        content: const Text('把已累积的体感校准（全部温度段偏置与样本数）清零，之后推荐按默认算法'),
+        content: const Text(
+          '把已累积的体感校准（全部温度段偏置与样本数）清零，之后推荐按默认算法；今天的手动搭配会清除，回到推荐首套',
+        ),
         actions: [
           TextButton(
             key: const Key('outfit-feedback-reset-cancel'),
@@ -541,6 +544,9 @@ class _CompactOutfitSection extends ConsumerWidget {
     );
     if (ok != true || !context.mounted) return;
     await ref.read(outfitFeedbackProvider.notifier).resetCalibration();
+    final now = ref.read(outfitClockProvider)();
+    await ref.read(outfitRepositoryProvider).clearManual(now);
+    ref.invalidate(manualOutfitProvider);
     if (!context.mounted) return;
     AppSnackBar.show(context, '已重置校准', replaceCurrent: true);
   }

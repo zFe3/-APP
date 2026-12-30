@@ -1322,6 +1322,75 @@ void main() {
       );
     });
 
+    testWidgets('手动展示时重置校准：取消无副作用；确认清校准 + 清手动 → 今天回推荐首套', (
+      tester,
+    ) async {
+      await seedBin(lo: -40, hi: 0, rBias: 0.30, samples: 4);
+      await pumpHome(tester);
+      final (_, replacementName) = await seedManual(tester);
+      expect(find.byKey(const Key('outfit-manual-badge')), findsOneWidget);
+      expect(find.textContaining(replacementName), findsOneWidget);
+      expect((await outfitRow()).isManual, isTrue);
+      expect(await calibrationBins(), hasLength(1));
+      final resetCallsBefore = repo.resetCalls;
+
+      // 取消：bins/手动/今日行都不动，无「已重置校准」。
+      await tester.tap(find.byKey(const Key('outfit-feedback-reset')));
+      await tester.pumpAndSettle();
+      expect(find.text('重置校准？'), findsOneWidget);
+      expect(
+        find.text(
+          '把已累积的体感校准（全部温度段偏置与样本数）清零，之后推荐按默认算法；今天的手动搭配会清除，回到推荐首套',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('outfit-feedback-reset-cancel')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('已重置校准'), findsNothing);
+      expect(repo.resetCalls, resetCallsBefore);
+      expect(await calibrationBins(), hasLength(1));
+      expect((await outfitRow()).isManual, isTrue);
+      expect(await containerOf(tester).read(manualOutfitProvider.future), isNotNull);
+      expect(find.byKey(const Key('outfit-manual-badge')), findsOneWidget);
+      expect(find.textContaining(replacementName), findsOneWidget);
+
+      // 确认：清校准 + 清手动 → 今天回推荐首套（isManual=false、明细=首套）。
+      await tester.tap(find.byKey(const Key('outfit-feedback-reset')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('outfit-feedback-reset-confirm')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(await calibrationBins(), isEmpty);
+      expect(repo.resetCalls, resetCallsBefore + 1);
+      expect(find.byKey(const Key('outfit-manual-badge')), findsNothing);
+      expect(
+        await containerOf(tester).read(manualOutfitProvider.future),
+        isNull,
+      );
+      final rowAfter = await outfitRow();
+      expect(rowAfter.isManual, isFalse, reason: '重置后今天回推荐，不再手动');
+      final recAfter = await currentRec(tester);
+      final firstView = OutfitView.fromRecommendation(recAfter);
+      final firstOuter = firstView.firstInSlot(OutfitPartSlot.upperOuter)!;
+      final itemNames = (await db.select(db.outfitItems).get())
+          .map((e) => e.nameSnapshot)
+          .toSet();
+      expect(
+        itemNames,
+        containsAll(recAfter.solution.garments.map((g) => g.name)),
+        reason: '今日明细回到推荐首套',
+      );
+      expect(
+        itemNames,
+        isNot(contains(replacementName)),
+        reason: '旧手动件已被清除',
+      );
+      expect(find.textContaining(firstOuter.name), findsWidgets);
+      expect(find.text('已重置校准'), findsOneWidget);
+      await dismissSnack(tester);
+    });
+
     testWidgets('提示条不串模式：自动有点冷后切到手动套，旧自动提示不显示；手动套反馈为手动口径', (
       tester,
     ) async {
@@ -1383,7 +1452,9 @@ void main() {
       expect(find.byType(AlertDialog), findsOneWidget);
       expect(find.text('重置校准？'), findsOneWidget);
       expect(
-        find.text('把已累积的体感校准（全部温度段偏置与样本数）清零，之后推荐按默认算法'),
+        find.text(
+          '把已累积的体感校准（全部温度段偏置与样本数）清零，之后推荐按默认算法；今天的手动搭配会清除，回到推荐首套',
+        ),
         findsOneWidget,
       );
       expect(find.byKey(const Key('outfit-feedback-reset-cancel')), findsOneWidget);

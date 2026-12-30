@@ -206,10 +206,8 @@ WornSummary wornSummaryOf(OutfitView view) {
 }
 
 class _FittingOverviewPageState extends ConsumerState<FittingOverviewPage> {
-  /// 推荐态本地轮换到的 deck 下标（与今天页「换一套」一致，不改算法）。
-  int _index = 0;
-
-  /// 手动方案是从哪一套推荐改出来的（「换个方案」往后找不同的一套用）。
+  /// 当前展示套在推荐队列中的基准下标（「换个方案」从它的下一套开始找；
+  /// 匹配不到当前件时用它兜底，默认首套 0）。
   int _manualBaseIndex = 0;
 
   bool _busy = false;
@@ -224,9 +222,7 @@ class _FittingOverviewPageState extends ConsumerState<FittingOverviewPage> {
     final deck =
         ref.read(outfitDeckProvider).value ?? const <OutfitRecommendation>[];
     if (deck.isEmpty) return null;
-    return OutfitView.fromRecommendation(
-      deck[_index.clamp(0, deck.length - 1)],
-    );
+    return OutfitView.fromRecommendation(deck.first);
   }
 
   FittingEvaluation? _evaluate(OutfitView view) {
@@ -263,7 +259,6 @@ class _FittingOverviewPageState extends ConsumerState<FittingOverviewPage> {
     if (view == null) return;
     final eval = _evaluate(view);
     final wasManual = ref.read(manualOutfitProvider).value != null;
-    final baseIndex = _index;
     setState(() => _busy = true);
     try {
       final now = ref.read(outfitClockProvider)();
@@ -291,7 +286,7 @@ class _FittingOverviewPageState extends ConsumerState<FittingOverviewPage> {
       }
       if (!mounted) return;
       if (!wasManual) {
-        setState(() => _manualBaseIndex = baseIndex);
+        setState(() => _manualBaseIndex = 0);
       }
       _snack('已保存手动搭配', tone: AppSnackTone.success);
     } catch (_) {
@@ -305,87 +300,90 @@ class _FittingOverviewPageState extends ConsumerState<FittingOverviewPage> {
   Future<void> _shuffle() async {
     if (_busy || !mounted) return;
     if (ref.read(outfitLockProvider).value != null) return;
-    var deck =
+    final deck =
         ref.read(outfitDeckProvider).value ?? const <OutfitRecommendation>[];
-    final manual = ref.read(manualOutfitProvider).value;
-
-    // 手动方案下「换个方案」= 明确覆盖手动、回到推荐（沿用今天页既有流程）：
-    // 找一套与手动件不同的推荐存为今日推荐，manual 清掉、视图落到那套。
-    if (manual != null) {
-      setState(() => _busy = true);
-      try {
-        // 先刷新推荐队列（此时手动仍在，deck 不会改写今日落库），再挑一套与
-        // 手动件不同的推荐。保存后不再 invalidate deck：否则 deck 重建会把手动
-        // 覆盖后的今日行又写回第 1 套（沿用今天页「换一套」的落库口径）。
-        ref.invalidate(outfitDeckProvider);
-        try {
-          deck = await ref.read(outfitDeckProvider.future);
-        } catch (_) {
-          // 刷新失败就按已加载的队列继续。
-        }
-        if (deck.isEmpty) return;
-        final nextIndex = _nextDeckIndexForManual(manual, deck);
-        final rec = deck[nextIndex];
-        final now = ref.read(outfitClockProvider)();
-        final city = await _city();
-        await ref
-            .read(outfitRepositoryProvider)
-            .saveToday(
-              rec: rec,
-              day: now,
-              cityName: city.name,
-              cityId: city.id,
-            );
-        ref.invalidate(manualOutfitProvider);
-        ref.invalidate(todayOutfitProvider);
-        try {
-          await ref.read(manualOutfitProvider.future);
-        } catch (_) {
-          // 读取失败按未手动处理，下一次重建会重读。
-        }
-        if (!mounted) return;
-        setState(() => _index = nextIndex);
-        _snack('已换回推荐搭配，手动调整已覆盖');
-      } catch (_) {
-        if (!mounted) return;
-        _snack('换一套没成功，请再试一次', tone: AppSnackTone.danger);
-      } finally {
-        if (mounted) setState(() => _busy = false);
-      }
-      return;
-    }
-
-    // 推荐态：只做本地轮换（与今天页一致，不写库、不改算法）。
     if (deck.length < 2) return;
-    setState(() {
-      _index = (_index + 1) % deck.length;
-    });
+    final current = _currentView();
+    if (current == null) return;
+    final nextIndex = _nextDeckIndexForCurrent(current, deck);
+    final rec = deck[nextIndex];
+
+    setState(() => _busy = true);
+    try {
+      final now = ref.read(outfitClockProvider)();
+      final city = await _city();
+      // R30（P1）：「换个方案」= 把下一套推荐存为当日手动；今天卡/概览/三栏
+      // 都读 manualOutfitProvider，重启仍在、跨天自然失效。
+      await ref
+          .read(outfitRepositoryProvider)
+          .saveManualOutfit(
+            view: OutfitView.fromRecommendation(rec),
+            day: now,
+            cityName: city.name,
+            cityId: city.id,
+          );
+      ref.invalidate(manualOutfitProvider);
+      ref.invalidate(outfitDeckProvider);
+      ref.invalidate(todayOutfitProvider);
+      ref.invalidate(outfitProvider);
+      // 等手动方案读回来再收尾，避免概览闪回推荐/旧手动套。
+      try {
+        await ref.read(manualOutfitProvider.future);
+      } catch (_) {
+        // 读取失败不影响本次保存结果，界面按现有状态展示。
+      }
+      if (!mounted) return;
+      setState(() => _manualBaseIndex = nextIndex);
+      _snack('已换成下一套推荐，今天保持这套');
+    } catch (_) {
+      if (!mounted) return;
+      _snack('换一套没成功，请再试一次', tone: AppSnackTone.danger);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
-  /// 手动那套之后「换个方案」：从基准推荐往后找一套与手动件不同的推荐
-  /// （与今天页 `_nextDeckIndexForManual` 同一口径；包装/鞋/配件不算换了一套）。
-  int _nextDeckIndexForManual(
-    OutfitView manual,
+  /// 当前展示套在推荐队列中的基准下标：衣裤完全相同则取该套下标；
+  /// 手动改过、匹配不到时退回上次基准（默认首套 0）。
+  int _baseIndexFor(OutfitView current, List<OutfitRecommendation> deck) {
+    if (deck.isEmpty) return 0;
+    final ids = _garmentIdsOf(current);
+    for (var i = 0; i < deck.length; i++) {
+      final candidate = deck[i].solution.garments.map((g) => g.id).toSet();
+      if (_sameGarments(ids, candidate)) return i;
+    }
+    return _manualBaseIndex.clamp(0, deck.length - 1);
+  }
+
+  /// 当前展示套之后「换个方案」：从基准的下一套开始，找一套与当前件不同的
+  /// 推荐（包装/鞋/配件不算换了一套，与今天页同一口径）。
+  int _nextDeckIndexForCurrent(
+    OutfitView current,
     List<OutfitRecommendation> deck,
   ) {
-    final manualIds = manual.parts
-        .where(
-          (p) =>
-              p.slot != OutfitPartSlot.shoe &&
-              p.slot != OutfitPartSlot.head &&
-              p.slot != OutfitPartSlot.accessory,
-        )
-        .map((p) => p.id)
-        .toSet();
+    final baseIndex = _baseIndexFor(current, deck);
+    final currentIds = _garmentIdsOf(current);
     for (var step = 1; step <= deck.length; step++) {
-      final idx = (_manualBaseIndex + step) % deck.length;
+      final idx = (baseIndex + step) % deck.length;
       final ids = deck[idx].solution.garments.map((g) => g.id).toSet();
-      if (ids.length != manualIds.length || !ids.containsAll(manualIds)) {
-        return idx;
-      }
+      if (!_sameGarments(ids, currentIds)) return idx;
     }
-    return (_manualBaseIndex + 1) % deck.length;
+    return (baseIndex + 1) % deck.length;
   }
+
+  /// 「换了一套」只看衣裤：包装/鞋/配件不算（与今天页口径一致）。
+  Set<String> _garmentIdsOf(OutfitView view) => view.parts
+      .where(
+        (p) =>
+            p.slot != OutfitPartSlot.shoe &&
+            p.slot != OutfitPartSlot.head &&
+            p.slot != OutfitPartSlot.accessory,
+      )
+      .map((p) => p.id)
+      .toSet();
+
+  bool _sameGarments(Set<String> a, Set<String> b) =>
+      a.length == b.length && a.containsAll(b);
 
   Future<void> _toggleLock() async {
     if (_busy || !mounted) return;
@@ -397,9 +395,8 @@ class _FittingOverviewPageState extends ConsumerState<FittingOverviewPage> {
       final now = ref.read(outfitClockProvider)();
       final repo = ref.read(outfitRepositoryProvider);
       if (locked) {
-        // 沿用今天页解锁语义：清锁定 + 清手动 → 回推荐重算。
+        // R30：解锁只解锁定；今天的手动搭配/当前套保持（不再清手动、不再归下标）。
         await repo.clearLock(now);
-        await repo.clearManual(now);
         ref.invalidate(outfitLockProvider);
         ref.invalidate(manualOutfitProvider);
         ref.invalidate(todayOutfitProvider);
@@ -421,10 +418,6 @@ class _FittingOverviewPageState extends ConsumerState<FittingOverviewPage> {
           // 同上。
         }
         if (!mounted) return;
-        setState(() {
-          _index = 0;
-          _manualBaseIndex = 0;
-        });
         HapticFeedback.lightImpact();
         _snack('已解锁');
       } else {
@@ -461,7 +454,6 @@ class _FittingOverviewPageState extends ConsumerState<FittingOverviewPage> {
     final view = _currentView();
     if (view == null) return;
     final wasManual = ref.read(manualOutfitProvider).value != null;
-    final baseIndex = _index;
     setState(() => _busy = true);
     try {
       await Navigator.of(context).push(
@@ -481,7 +473,7 @@ class _FittingOverviewPageState extends ConsumerState<FittingOverviewPage> {
       if (!mounted) return;
       final nowManual = ref.read(manualOutfitProvider).value != null;
       if (!wasManual && nowManual) {
-        setState(() => _manualBaseIndex = baseIndex);
+        setState(() => _manualBaseIndex = 0);
       } else if (mounted) {
         setState(() {});
       }
@@ -593,26 +585,6 @@ class _FittingOverviewPageState extends ConsumerState<FittingOverviewPage> {
 
   @override
   Widget build(BuildContext context) {
-    // 推荐首套变了（换城市/体育课/衣柜变更）回到第一套，沿用今天页行为。
-    ref.listen<AsyncValue<List<OutfitRecommendation>>>(outfitDeckProvider, (
-      prev,
-      next,
-    ) {
-      final before = prev?.value;
-      final now = next.value;
-      if (before == null ||
-          before.isEmpty ||
-          now == null ||
-          now.isEmpty ||
-          _busy) {
-        return;
-      }
-      if (before.first.solution.garmentSignature !=
-          now.first.solution.garmentSignature) {
-        if (mounted) setState(() => _index = 0);
-      }
-    });
-
     final lockAsync = ref.watch(outfitLockProvider);
     final manualAsync = ref.watch(manualOutfitProvider);
     final deckAsync = ref.watch(outfitDeckProvider);
@@ -635,9 +607,7 @@ class _FittingOverviewPageState extends ConsumerState<FittingOverviewPage> {
     } else if (manual != null) {
       view = manual;
     } else if (deck.isNotEmpty) {
-      view = OutfitView.fromRecommendation(
-        deck[_index.clamp(0, deck.length - 1)],
-      );
+      view = OutfitView.fromRecommendation(deck.first);
     }
 
     // 加载判定：只等当前真正需要的数据；解锁/返回刷新时先等新值就绪，
@@ -736,7 +706,7 @@ class _FittingOverviewPageState extends ConsumerState<FittingOverviewPage> {
     } else {
       final eval = _evaluate(view);
       final worn = wornSummaryOf(view);
-      final canShuffle = manual != null ? deck.isNotEmpty : deck.length > 1;
+      final canShuffle = deck.length > 1;
       body = SingleChildScrollView(
         key: const Key('fitting-overview-ready'),
         padding: const EdgeInsets.fromLTRB(

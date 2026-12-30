@@ -20,6 +20,7 @@ import 'package:student_overview/domain/demo_wardrobe.dart';
 import 'package:student_overview/domain/fitting.dart';
 import 'package:student_overview/domain/laundry.dart';
 import 'package:student_overview/domain/models.dart';
+import 'package:student_overview/domain/outfit_service.dart';
 import 'package:student_overview/domain/outfit_view.dart';
 import 'package:student_overview/domain/weather_digest.dart';
 import 'package:student_overview/domain/weather_merger.dart';
@@ -33,7 +34,8 @@ import 'package:student_overview/features/wardrobe/wardrobe_page.dart';
 /// R28 2B 试衣间概览（C 纯概览）页面级测试。
 ///
 /// 覆盖：动态计数 / hero 评估 / 入口与返回刷新 / 保存手动搭配 /
-/// 换个方案（手动→推荐、推荐态本地轮换）/ 锁定只读与解锁 / 空态·无天气·错误·
+/// 换个方案（任意态=换下一套推荐并落库当日手动）/ 锁定只读与解锁（保留当前套）/
+/// 空态·无天气·错误·
 /// 加载 / 320×480·360×800 不溢出 / 暗色 token / 三栏既有 key 回归。
 void main() {
   late AppDatabase db;
@@ -164,6 +166,7 @@ void main() {
     bool weatherThrows = false,
     ThemeData? theme,
     OutfitRepository? outfitRepository,
+    List<OutfitRecommendation>? deckOverride,
     Future<List<Clothing>>? rowsFuture,
     bool settle = true,
   }) async {
@@ -183,6 +186,8 @@ void main() {
           }),
           if (outfitRepository != null)
             outfitRepositoryProvider.overrideWithValue(outfitRepository),
+          if (deckOverride != null)
+            outfitDeckProvider.overrideWith((ref) async => deckOverride),
           if (rowsFuture != null)
             wardrobeRowsProvider.overrideWith((ref) => rowsFuture),
         ],
@@ -689,14 +694,17 @@ void main() {
 
   // ═══════════════════════════ T7 ═══════════════════════════
 
-  testWidgets('换个方案（手动 → 推荐）：覆盖手动、落库为推荐、视图切到与手动不同的一套', (tester) async {
+  testWidgets('换个方案（手动）：换到下一套推荐并落库为当日手动（isManual=true），不改推荐算法', (
+    tester,
+  ) async {
     final manual = await seedSmallManual();
     final container = await pumpOverview(tester);
     final deck = await container.read(outfitDeckProvider.future);
     expect(deck.length, greaterThan(1));
     expect(await container.read(manualOutfitProvider.future), isNotNull);
 
-    // 期望：从基准 0 往后找第一套与手动件不同的推荐（与今天页口径一致）。
+    // 期望：以当前展示套为基准，从它的下一套开始找第一套与当前衣裤不同的推荐
+    // （包装/鞋/配件不算换了一套；手动改过、匹配不到队列时基准退回首套 0）。
     final manualIds = manual.parts
         .where(
           (p) =>
@@ -706,9 +714,17 @@ void main() {
         )
         .map((p) => p.id)
         .toSet();
-    var expectedIdx = 0;
+    var baseIdx = 0;
+    for (var i = 0; i < deck.length; i++) {
+      final ids = deck[i].solution.garments.map((g) => g.id).toSet();
+      if (ids.length == manualIds.length && ids.containsAll(manualIds)) {
+        baseIdx = i;
+        break;
+      }
+    }
+    var expectedIdx = (baseIdx + 1) % deck.length;
     for (var step = 1; step <= deck.length; step++) {
-      final idx = step % deck.length;
+      final idx = (baseIdx + step) % deck.length;
       final ids = deck[idx].solution.garments.map((g) => g.id).toSet();
       if (ids.length != manualIds.length || !ids.containsAll(manualIds)) {
         expectedIdx = idx;
@@ -716,22 +732,29 @@ void main() {
       }
     }
     final expected = deck[expectedIdx];
+    final expectedView = OutfitView.fromRecommendation(expected);
 
     await tester.tap(k('fitting-overview-shuffle'));
     await tester.pumpAndSettle();
-    expect(find.text('已换回推荐搭配，手动调整已覆盖'), findsOneWidget);
+    expect(find.text('已换成下一套推荐，今天保持这套'), findsOneWidget);
 
     final repo = OutfitRepository(db);
-    expect(await container.read(manualOutfitProvider.future), isNull);
-    expect(await repo.manualView(now), isNull);
+    final manualAfter = await container.read(manualOutfitProvider.future);
+    expect(manualAfter, isNotNull, reason: '手动态换个方案仍存为当日手动');
+    expect(manualAfter!.isManual, isTrue);
+    expect(
+      manualAfter.parts.map((p) => p.id).toSet(),
+      expectedView.parts.map((p) => p.id).toSet(),
+      reason: '换到的那套推荐写为当日手动明细',
+    );
+    expect(await repo.manualView(now), isNotNull);
     final log = await repo.today(outfitDateKey(now));
     expect(log, isNotNull);
-    expect(log!.isManual, isFalse);
+    expect(log!.isManual, isTrue, reason: '换个方案后今日行仍是手动');
     expect(log.rNeed, closeTo(expected.solution.rNeed, 1e-9));
     expect(log.rWear, closeTo(expected.solution.rWear, 1e-9));
 
-    // 视图落到刚保存的推荐那套：摘要/评估按该套重算。
-    final expectedView = OutfitView.fromRecommendation(expected);
+    // 视图落到刚保存的推荐那套：摘要/评估按该套重算，且仍为手动态。
     final worn = wornSummaryOf(expectedView);
     final eval = await evalOf(expectedView);
     expect(
@@ -757,12 +780,15 @@ void main() {
 
   // ═══════════════════════════ T8 ═══════════════════════════
 
-  testWidgets('换个方案（推荐态）：本地轮换 deck 索引，不改写今日落库', (tester) async {
+  testWidgets('换个方案（推荐态）：写入当日手动（isManual=true、明细=换到的那套）；视图切到该套', (
+    tester,
+  ) async {
     final container = await pumpOverview(tester);
     final deck = await container.read(outfitDeckProvider.future);
     expect(deck.length, greaterThan(1));
     final beforeLog = await OutfitRepository(db).today(outfitDateKey(now));
     expect(beforeLog, isNotNull);
+    expect(beforeLog!.isManual, isFalse);
     final before = OutfitView.fromRecommendation(deck.first);
     final after = OutfitView.fromRecommendation(deck[1]);
     final beforeWorn = wornSummaryOf(before);
@@ -775,6 +801,7 @@ void main() {
 
     await tester.tap(k('fitting-overview-shuffle'));
     await tester.pumpAndSettle();
+    expect(find.text('已换成下一套推荐，今天保持这套'), findsOneWidget);
 
     expect(
       textOf(tester, 'fitting-overview-worn-count'),
@@ -791,22 +818,84 @@ void main() {
       find.textContaining('· 上外${afterWorn.upper.last.name}'),
       findsOneWidget,
     );
-    // 推荐态本地轮换：DB 仍是原来那套推荐（不额外写坏数据）。
+    // 推荐态换个方案：写为当日手动（isManual=true、明细=换到的那套），仍不漂移推荐
+    // 算法之外的字段。
+    final repo = OutfitRepository(db);
+    final manualAfter = await container.read(manualOutfitProvider.future);
+    expect(manualAfter, isNotNull);
+    expect(manualAfter!.isManual, isTrue);
+    expect(
+      manualAfter.parts.map((p) => p.id).toSet(),
+      after.parts.map((p) => p.id).toSet(),
+    );
     final afterLog = await OutfitRepository(db).today(outfitDateKey(now));
-    expect(afterLog!.isManual, isFalse);
-    expect(afterLog.rNeed, closeTo(beforeLog!.rNeed, 1e-9));
-    expect(afterLog.rWear, closeTo(beforeLog.rWear, 1e-9));
-    expect(await container.read(manualOutfitProvider.future), isNull);
+    expect(afterLog!.id, beforeLog.id, reason: '仍写同一行今日 outfit');
+    expect(afterLog.isManual, isTrue);
+    expect(afterLog.rNeed, closeTo(deck[1].solution.rNeed, 1e-9));
+    expect(afterLog.rWear, closeTo(deck[1].solution.rWear, 1e-9));
+    final itemNames = (await db.select(db.outfitItems).get())
+        .map((e) => e.nameSnapshot)
+        .toSet();
+    expect(
+      itemNames,
+      containsAll(deck[1].solution.garments.map((g) => g.name)),
+      reason: '今日明细 = 换到那套推荐的衣裤',
+    );
+    expect(await repo.today(outfitDateKey(now)), isNotNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  // ═══════════════════════════ T8b（R30 P1） ═══════════════════════════
+
+  testWidgets('R30 P1：换个方案落库后今天卡/概览同套；杀进程重开仍该套', (tester) async {
+    final container = await pumpOverview(tester);
+    final deck = await container.read(outfitDeckProvider.future);
+    expect(deck.length, greaterThan(1));
+    final target = OutfitView.fromRecommendation(deck[1]);
+    final targetOuter = target.firstInSlot(OutfitPartSlot.upperOuter)!;
+    final targetWorn = wornSummaryOf(target);
+
+    await tester.tap(k('fitting-overview-shuffle'));
+    await tester.pumpAndSettle();
+    expect(find.text('已换成下一套推荐，今天保持这套'), findsOneWidget);
+    final manual = await container.read(manualOutfitProvider.future);
+    expect(manual, isNotNull);
+    expect(manual!.isManual, isTrue);
+    expect(
+      manual.parts.map((p) => p.id).toSet(),
+      target.parts.map((p) => p.id).toSet(),
+    );
+
+    // 今天卡：与概览同一套（手动徽标 + 同一外层件）。
+    await pumpToday(tester);
+    expect(k('outfit-manual-badge'), findsOneWidget);
+    expect(k('outfit-manual-hint'), findsOneWidget);
+    expect(find.textContaining(targetOuter.name), findsWidgets);
+
+    // 杀进程重开（新 ProviderScope/新容器）：仍该套。
+    final restarted = await pumpOverview(tester);
+    final afterRestart = await restarted.read(manualOutfitProvider.future);
+    expect(afterRestart, isNotNull);
+    expect(afterRestart!.isManual, isTrue);
+    expect(
+      afterRestart.parts.map((p) => p.id).toSet(),
+      target.parts.map((p) => p.id).toSet(),
+    );
+    expect(
+      textOf(tester, 'fitting-overview-worn-count'),
+      '已穿 ${targetWorn.slotCount} / 9 槽',
+    );
+    expect(find.textContaining('· 上外${targetOuter.name}'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   // ═══════════════════════════ T9 ═══════════════════════════
 
-  testWidgets('锁定只读：写 outfit_locks、换装/两行/衣柜门/保存/换方案禁用；衣橱/脏衣篓仍可进；解锁回推荐', (
+  testWidgets('锁定只读：写 outfit_locks、换装/两行/衣柜门/保存/换方案禁用；衣橱/脏衣篓仍可进；解锁仅解锁定、保留手动套', (
     tester,
   ) async {
     final container = await pumpOverview(tester, size: const Size(390, 844));
-    // 先保存成手动套，验证解锁会按既有语义清手动回推荐。
+    // 先保存成手动套，验证解锁保留手动套、不清当前搭配。
     await tester.tap(k('fitting-overview-save'));
     await tester.pumpAndSettle();
     await waitSnackBarGone(tester);
@@ -893,14 +982,18 @@ void main() {
     await backFromRoute(tester);
     expect(k('fitting-overview-lock-hint'), findsOneWidget);
 
-    // 解锁：清锁定 + 清手动，回推荐重算；入口恢复可点。
+    // 解锁：只解锁定，保留手动套/当前套；入口恢复可点。
     await tester.tap(k('fitting-overview-lock'));
     await tester.pumpAndSettle();
+    expect(find.text('已解锁'), findsOneWidget);
     expect(await db.select(db.outfitLocks).get(), isEmpty);
     expect(await repo.activeLock(now), isNull);
-    expect(await container.read(manualOutfitProvider.future), isNull);
+    final manualAfter = await container.read(manualOutfitProvider.future);
+    expect(manualAfter, isNotNull, reason: '解锁不再清手动');
+    expect(manualAfter!.isManual, isTrue);
     final log = await repo.today(outfitDateKey(now));
-    expect(log!.isManual, isFalse);
+    expect(log!.isManual, isTrue, reason: '解锁保留今日手动行');
+    expect(await repo.manualView(now), isNotNull);
     final deck = await container.read(outfitDeckProvider.future);
     expect(deck, isNotEmpty);
     expect(k('fitting-overview-lock-hint'), findsNothing);
@@ -919,7 +1012,7 @@ void main() {
     );
     expect(
       textOf(tester, 'fitting-overview-worn-count'),
-      '已穿 ${wornSummaryOf(OutfitView.fromRecommendation(deck.first)).slotCount} / 9 槽',
+      '已穿 ${wornSummaryOf(manualAfter).slotCount} / 9 槽',
     );
     expect(tester.takeException(), isNull);
   });
@@ -1064,6 +1157,76 @@ void main() {
     expect(await container.read(manualOutfitProvider.future), isNotNull);
   });
 
+  // ═══════════════════════════ T12b（R30 P1） ═══════════════════════════
+
+  testWidgets('R30 P1：deck 仅 1 套时「换个方案」禁用、不写库（推荐态/手动态）', (
+    tester,
+  ) async {
+    final seedContainer = await pumpOverview(tester);
+    final deck = await seedContainer.read(outfitDeckProvider.future);
+    expect(deck, isNotEmpty);
+    final only = deck.first;
+    final repo = OutfitRepository(db);
+    final logBefore = await repo.today(outfitDateKey(now));
+    expect(logBefore, isNotNull);
+    final itemsBefore = (await db.select(db.outfitItems).get())
+        .map((e) => e.nameSnapshot)
+        .toList();
+
+    // 推荐态：只有 1 套 → 按钮禁用；点击不写库。
+    final container = await pumpOverview(tester, deckOverride: [only]);
+    expect(
+      tester
+          .widget<MochiSecondaryButton>(k('fitting-overview-shuffle'))
+          .onPressed,
+      isNull,
+    );
+    await tester.tap(k('fitting-overview-shuffle'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    final logAfter = await repo.today(outfitDateKey(now));
+    expect(logAfter!.isManual, isFalse);
+    expect(logAfter.rNeed, closeTo(logBefore!.rNeed, 1e-9));
+    expect(logAfter.rWear, closeTo(logBefore.rWear, 1e-9));
+    expect(
+      (await db.select(db.outfitItems).get()).map((e) => e.nameSnapshot),
+      itemsBefore,
+    );
+    expect(await container.read(manualOutfitProvider.future), isNull);
+
+    // 手动态：同样只有 1 套 → 按钮禁用；不覆盖手动、不写库。
+    final manual = await seedSmallManual();
+    container.invalidate(manualOutfitProvider);
+    await tester.pumpAndSettle();
+    final manualRowBefore = await repo.today(outfitDateKey(now));
+    expect(manualRowBefore!.isManual, isTrue);
+    expect(manualRowBefore.rNeed, closeTo(0.57, 1e-9));
+    final manualItemsBefore = (await db.select(db.outfitItems).get())
+        .map((e) => e.nameSnapshot)
+        .toList();
+    expect(
+      tester
+          .widget<MochiSecondaryButton>(k('fitting-overview-shuffle'))
+          .onPressed,
+      isNull,
+    );
+    await tester.tap(k('fitting-overview-shuffle'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    final manualRowAfter = await repo.today(outfitDateKey(now));
+    expect(manualRowAfter!.isManual, isTrue);
+    expect(manualRowAfter.rNeed, closeTo(0.57, 1e-9));
+    expect(
+      (await db.select(db.outfitItems).get()).map((e) => e.nameSnapshot),
+      manualItemsBefore,
+    );
+    final manualAfter = await container.read(manualOutfitProvider.future);
+    expect(manualAfter, isNotNull);
+    expect(
+      manualAfter!.parts.map((p) => p.id).toSet(),
+      manual.parts.map((p) => p.id).toSet(),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   // ═══════════════════════════ T13 ═══════════════════════════
 
   testWidgets('加载中显示 loading；天气失败（无手动/锁定）→ 错误态 + 重试', (tester) async {
@@ -1126,7 +1289,7 @@ void main() {
 
   // ═══════════════════════════ T15（语义①） ═══════════════════════════
 
-  testWidgets('锁定手动套：快照=当前手动（非推荐）；重启仍锁；解锁回推荐', (tester) async {
+  testWidgets('锁定手动套：快照=当前手动（非推荐）；重启仍锁；解锁保留当前手动套', (tester) async {
     final manual = await seedSmallManual();
     final manualIds = manual.parts.map((p) => p.id).toSet();
     final container = await pumpOverview(tester, size: const Size(390, 844));
@@ -1224,31 +1387,30 @@ void main() {
       reason: '锁定期间不读手动方案（展示锁定快照）',
     );
 
-    // 解锁：清锁定 + 清手动 → 回推荐首套。
+    // 解锁：只解锁定，保留当前手动套；今天/概览仍是这套、可继续编辑。
     await tester.tap(k('fitting-overview-lock'));
     await tester.pumpAndSettle();
+    expect(find.text('已解锁'), findsOneWidget);
     expect(await db.select(db.outfitLocks).get(), isEmpty);
     expect(await repo.activeLock(now), isNull);
-    expect(await restarted.read(manualOutfitProvider.future), isNull);
+    final manualAfter = await restarted.read(manualOutfitProvider.future);
+    expect(manualAfter, isNotNull, reason: '解锁不再清手动');
+    expect(manualAfter!.isManual, isTrue);
+    expect(manualAfter.parts.map((p) => p.id).toSet(), manualIds);
     final log = await repo.today(outfitDateKey(now));
     expect(log, isNotNull);
-    expect(log!.isManual, isFalse);
-    final deckAfter = await restarted.read(outfitDeckProvider.future);
-    expect(deckAfter, isNotEmpty);
-    final recAfter = OutfitView.fromRecommendation(deckAfter.first);
-    expect(
-      textOf(tester, 'fitting-overview-worn-count'),
-      '已穿 ${wornSummaryOf(recAfter).slotCount} / 9 槽',
-      reason: '解锁后按推荐首套重新计数',
-    );
+    expect(log!.isManual, isTrue, reason: '解锁保留今日手动行');
+    expect(await restarted.read(outfitDeckProvider.future), isNotEmpty);
+    expect(textOf(tester, 'fitting-overview-worn-count'), '已穿 3 / 9 槽');
     expect(
       find.descendant(
         of: k('fitting-overview-worn-upper'),
         matching: find.text('薄长袖'),
       ),
-      findsNothing,
-      reason: '解锁后不再展示手动套（回推荐）',
+      findsOneWidget,
+      reason: '解锁后仍展示手动套',
     );
+    expect(k('fitting-overview-lock-hint'), findsNothing);
     expect(
       find.descendant(
         of: k('fitting-overview-lock'),
@@ -1256,6 +1418,7 @@ void main() {
       ),
       findsOneWidget,
     );
+    expect(tester.widget<InkWell>(k('fitting-overview-edit')).onTap, isNotNull);
     expect(tester.takeException(), isNull);
   });
 
