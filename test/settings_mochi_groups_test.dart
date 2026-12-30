@@ -188,8 +188,8 @@ void main() {
       expect(find.byKey(const ValueKey('app-page-back')), findsNothing);
       expect(find.text('Unipage'), findsOneWidget);
       expect(find.text('设置'), findsOneWidget);
-      expect(find.text('把一页调成你的 · v0.5.0'), findsOneWidget);
-      expect(find.text('v0.5.0'), findsOneWidget);
+      expect(find.text('把一页调成你的 · v0.5.1'), findsOneWidget);
+      expect(find.text('v0.5.1'), findsOneWidget);
 
       // 真实初始状态（不写死示例）：未选城市 / Open-Meteo / 未填写。
       expect(find.text('未选择'), findsOneWidget);
@@ -716,7 +716,7 @@ void main() {
       expect(find.text('关于 Unipage'), findsOneWidget);
       expect(find.text('Unipage'), findsOneWidget);
       expect(find.text('一页校园'), findsOneWidget);
-      expect(find.text('v0.5.0'), findsOneWidget);
+      expect(find.text('v0.5.1'), findsOneWidget);
       expect(
         find.text('数据只保存在本机；天气来自 Open-Meteo 与和风天气；无需登录、不上传。'),
         findsOneWidget,

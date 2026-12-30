@@ -8,7 +8,7 @@ import '../help/help_content.dart';
 /// 应用版本名（W5 升版本时由 lead 同步；设置副标题、关于行与关于页共用）。
 ///
 /// 与 `pubspec.yaml` 的 `versionName` 保持同值；`versionCode` 不进 UI。
-const String kAppVersionName = '0.5.0';
+const String kAppVersionName = '0.5.1';
 
 /// 关于 Unipage：品牌、版本、隐私说明、图标自绘声明与第三方开源说明。
 ///

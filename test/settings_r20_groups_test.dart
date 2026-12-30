@@ -20,7 +20,7 @@ import 'support/reminder_fakes.dart';
 ///   「关于」之前；「提醒权限」在「提醒与天气」组头；
 /// - §5-1 锁定换装提醒：明确禁用占位——整行不可点（无 onTap/InkWell）、
 ///   `Switch.onChanged == null`、副文「暂未开放 · 后续版本接入」；
-/// - 旧 3 条贴士静态卡清零；关于行/关于页显示 `v0.5.0`（§5-9），关于页文案逐字、
+/// - 旧 3 条贴士静态卡清零；关于行/关于页显示 `v0.5.1`（§5-9），关于页文案逐字、
 ///   静态卡无点击入口；帮助中心不显示版本号；
 /// - 旧权限行/凭据输入框/内联文案迁入弹层（旧 Key 在弹层内保留），底部「保存」
 ///   仍恰好 1 个且固定在 `bottomNavigationBar`（不在滚动区）。
@@ -220,7 +220,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('旧 3 条贴士卡清零；关于行/关于页显示 v0.5.0、隐私文案逐字；帮助中心不显示版本号', (
+  testWidgets('旧 3 条贴士卡清零；关于行/关于页显示 v0.5.1、隐私文案逐字；帮助中心不显示版本号', (
     tester,
   ) async {
     await pumpSettings(tester);
@@ -241,16 +241,16 @@ void main() {
       reason: '旧静态 AppCard 贴士/关于卡已移除',
     );
 
-    // §5-9 版本口径：设置页副标题 + 关于行行尾显示 v0.5.0。
-    expect(find.text('把一页调成你的 · v0.5.0'), findsOneWidget);
-    expect(find.text('v0.5.0'), findsOneWidget);
+    // §5-9 版本口径：设置页副标题 + 关于行行尾显示 v0.5.1。
+    expect(find.text('把一页调成你的 · v0.5.1'), findsOneWidget);
+    expect(find.text('v0.5.1'), findsOneWidget);
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('settings-about-row')),
-        matching: find.text('v0.5.0'),
+        matching: find.text('v0.5.1'),
       ),
       findsOneWidget,
-      reason: '关于行行尾显示当前版本 v0.5.0',
+      reason: '关于行行尾显示当前版本 v0.5.1',
     );
 
     // 关于页：品牌/版本/隐私与开源文案逐字存在；文案卡静态无点击入口。
@@ -260,13 +260,13 @@ void main() {
     expect(find.text('关于 Unipage'), findsOneWidget);
     expect(find.text('Unipage'), findsOneWidget);
     expect(find.text('一页校园'), findsOneWidget);
-    expect(find.text('v0.5.0'), findsOneWidget);
+    expect(find.text('v0.5.1'), findsOneWidget);
     expect(find.byKey(const ValueKey('about-version')), findsOneWidget);
     expect(
       tester
           .widget<Text>(find.byKey(const ValueKey('about-version')))
           .data,
-      'v0.5.0',
+      'v0.5.1',
     );
     expect(find.text(aboutBody), findsOneWidget);
     expect(find.text(privacyBody), findsOneWidget);
@@ -292,7 +292,7 @@ void main() {
     expect(find.byKey(const ValueKey('help-center-page')), findsOneWidget);
     expect(find.text('使用帮助'), findsOneWidget);
     expect(
-      find.textContaining('v0.5.0'),
+      find.textContaining('v0.5.1'),
       findsNothing,
       reason: '帮助中心不显示版本号',
     );
