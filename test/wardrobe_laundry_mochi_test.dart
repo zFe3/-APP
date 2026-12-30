@@ -14,7 +14,6 @@ import 'package:student_overview/data/repositories/wardrobe_repository.dart';
 import 'package:student_overview/domain/laundry.dart';
 import 'package:student_overview/domain/models.dart';
 import 'package:student_overview/domain/outfit_view.dart';
-import 'package:student_overview/features/laundry/laundry_basket_button.dart';
 import 'package:student_overview/features/laundry/laundry_page.dart';
 import 'package:student_overview/features/wardrobe/item_form.dart';
 import 'package:student_overview/features/wardrobe/wardrobe_page.dart';
@@ -23,8 +22,9 @@ import 'package:student_overview/features/wardrobe/wardrobe_page.dart';
 ///
 /// 覆盖：空态 / nextHint 新入口、二级页返回 + `?` 帮助弹层、衣橱行与 28dp 图标块、
 /// 列表与分类渲染、添加 FAB → 表单写库、从常用清单添加、编辑 / 移除 / 放进脏衣篓、
-/// 脏衣篓两段 / 一键洗 / 单件已洗完 / 改天数 / 已可穿、LaundryBasketButton 皮肤与
-/// 拖入、320×480 与 360×800 滚动前后不 overflow、暗色、旧入口文案清零。
+/// 脏衣篓两段 / 一键洗 / 单件已洗完 / 改天数 / 已可穿、320×480 与 360×800
+/// 滚动前后不 overflow、暗色、旧入口文案清零（R30 W4 已删旧脏衣篓按钮组件与
+/// 其皮肤/拖入用例）。
 ///
 /// 不修改任何既有测试；业务/仓储/状态机断言保持与旧测同口径。
 void main() {
@@ -870,49 +870,6 @@ void main() {
       expect(tester.widget<Text>(countdown).data, '还剩 2 天');
       expect(find.byType(MochiIconBlock), findsWidgets);
     });
-
-    testWidgets('LaundryBasketButton：Mochi 皮肤（28dp 图标块）+ 角标 + 拖入落库 + 点击进脏衣篓', (
-      tester,
-    ) async {
-      final a = await addCoat('外套A');
-      final ref = coatRef(a, '外套A');
-      await pumpPage(tester, _BasketDragHost(item: ref), size: const Size(360, 800));
-      expect(tester.takeException(), isNull);
-
-      // 皮肤：token 胶囊 + 28dp 图标块 + 原 Key；无待洗件时无角标。
-      expect(find.byKey(const Key('laundry-basket-button')), findsOneWidget);
-      expect(find.byType(MochiIconBlock), findsOneWidget);
-      expect(tester.getSize(find.byType(MochiIconBlock)), const Size(28, 28));
-      expect(find.byKey(const Key('laundry-basket-count')), findsNothing);
-      expect(find.text('脏衣篓'), findsOneWidget);
-
-      // 拖入一件：落库为清洗中，角标出现。
-      final from = tester.getCenter(find.text('drag-source'));
-      final to = tester.getCenter(find.byKey(const Key('laundry-basket-button')));
-      final gesture = await tester.startGesture(from);
-      await tester.pump(const Duration(milliseconds: 50));
-      await gesture.moveTo(to);
-      await tester.pump(const Duration(milliseconds: 200));
-      await gesture.up();
-      await tester.pumpAndSettle();
-
-      final row = await clothingRow(a);
-      expect(row.status, WearStatus.laundry);
-      expect(row.laundryDoneAt, isNull, reason: '拖进篮子 = 清洗中');
-      final badge = find.byKey(const Key('laundry-basket-count'));
-      expect(badge, findsOneWidget);
-      expect(
-        find.descendant(of: badge, matching: find.text('1')),
-        findsOneWidget,
-      );
-
-      // 点篮子进脏衣篓：该件出现在「清洗中（待洗）」。
-      await tester.tap(find.byKey(const Key('laundry-basket-button')));
-      await tester.pumpAndSettle();
-      expect(find.byType(LaundryPage), findsOneWidget);
-      expect(find.text('清洗中（待洗）'), findsOneWidget);
-      expect(find.byKey(Key('laundry-item-clothing-$a')), findsOneWidget);
-    });
   });
 
   // ---------------------------------------------------------------------------
@@ -1001,37 +958,6 @@ class _Launcher extends StatelessWidget {
           MaterialPageRoute<void>(builder: (_) => page),
         ),
         child: Text(label),
-      ),
-    ),
-  );
-}
-
-/// 小壳子：`Draggable<LaundryRef>` + 脏衣篓按钮，验证拖入仍落库。
-class _BasketDragHost extends StatelessWidget {
-  const _BasketDragHost({required this.item});
-
-  final LaundryRef item;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Draggable<LaundryRef>(
-            data: item,
-            feedback: const Material(
-              child: SizedBox(
-                width: 64,
-                height: 40,
-                child: Center(child: Text('drag')),
-              ),
-            ),
-            child: const Text('drag-source'),
-          ),
-          const SizedBox(height: 24),
-          const LaundryBasketButton(),
-        ],
       ),
     ),
   );

@@ -173,7 +173,7 @@
 ### 7.3 文案修正 A（R27 遗留，2026-12-29 授权）
 
 - 三栏无脏衣篓落点；**只写**：衣橱「更多 → 放进脏衣篓」（锁定仍可放、标「待洗」不补位；解锁后重算；洗完晾够自动回可穿）；试衣间概览「脏衣篓」卡看洗护。
-- 已改 `help_content.dart`（试衣间·脏衣篓/洗衣·怎么把衣服放进来/FAQ 标题+正文）与 `laundry_page.dart` 空态 message/nextHint。**禁写**「三栏拖进脏衣篓」「锁定后拖进去只标待洗」；旧 `LaundryBasketButton` 无页面调用（遗留，不作入口）。
+- 已改 `help_content.dart`（试衣间·脏衣篓/洗衣·怎么把衣服放进来/FAQ 标题+正文）与 `laundry_page.dart` 空态 message/nextHint。**禁写**「三栏拖进脏衣篓」「锁定后拖进去只标待洗」；旧 `LaundryBasketButton` 无页面调用，R30 W4 **已删除**（`lib/features/laundry/laundry_basket_button.dart` 与 1 条测试），不作入口。
 
 ### 7.4 明确不做
 
