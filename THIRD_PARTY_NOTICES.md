@@ -9,7 +9,8 @@
 ## Dart / Flutter 依赖（`pubspec.yaml` / `pubspec.lock`）
 
 - **MIT**：`drift`、`drift_flutter`、`sqlite3_flutter_libs`、`sqlite3`、`flutter_riverpod`、`riverpod`、`archive`、`excel`、`geolocator`、`workmanager`、`cupertino_icons`
-- **BSD-3-Clause**：`go_router`、`path_provider`、`http`、`intl`、`image_picker`、`material_ui`、`flutter_local_notifications`、`flutter_secure_storage`、`timezone`、`flutter_lints`（开发依赖）
+- **BSD-3-Clause**：`go_router`、`path_provider`、`http`、`intl`、`image_picker`、`material_ui`、`flutter_local_notifications`、`flutter_secure_storage`、`flutter_lints`（开发依赖）
+- **BSD-2-Clause**：`timezone`
 - **Apache-2.0**：`paddle_ocr_native`（见其包内 `LICENSE` 与 `NOTICE`；其内嵌 PaddleOCR / PP-OCR 模型、ONNX Runtime、OpenCV 等第三方组件亦见该 `NOTICE`）
 - **开发依赖**：`drift_dev`（MIT）、`build_runner`（BSD-3-Clause）；其余传递依赖见各包内 `LICENSE` / pub 发布元数据
 
