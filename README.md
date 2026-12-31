@@ -378,4 +378,8 @@ flutter build apk --release
 
 ## License
 
-[The Unlicense](LICENSE) —— 公有领域，随意取用。
+本项目自 2026-12-31 起（v0.5.1 之后的提交与后续版本）采用 [Apache License 2.0](LICENSE)（SPDX：`Apache-2.0`）。
+- 允许商用、修改、分发；再分发须保留版权与许可声明、附上 [NOTICE](NOTICE)，并对修改过的文件注明已修改。
+- 包含贡献者的明示专利授权；不授予使用 “Unipage” 名称与图标作为商标的权利。
+- 第三方组件/字体按各自许可（`assets/fonts/UnipageIcons-LICENSE.txt`、`docs/ui/skills/*/LICENSE` 等）。
+- 历史：v0.5.1 及更早的发布版本按当时的 Unlicense 提供，已发布的 tag 不追溯。
